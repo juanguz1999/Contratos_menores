@@ -10,7 +10,7 @@ import zipfile
 from urllib.parse import unquote
 from pathlib import Path
 
-from _base import PruebaIntegracion, CARPETA_SUBIDAS, PDF_MINIMO
+from _base import PruebaIntegracion, PDF_MINIMO
 
 from app.services.tdr import config_bienes, config_servicios, ia
 
@@ -512,7 +512,7 @@ class VerificacionSecuencial(BaseQA):
 
     def test_flujo_completo(self):
         import fitz
-        ruta_original = Path(CARPETA_SUBIDAS) / "tdr-sin-hoja.pdf"
+        ruta_original = self.carpeta_subidas / "tdr-sin-hoja.pdf"
         with fitz.open() as pdf:
             pdf.new_page()
             pdf.save(ruta_original)
@@ -739,7 +739,7 @@ class AnexosTdr(BaseQA):
 
     def test_firma_del_anexo_al_verlo(self):
         # Al ver un anexo en el visor, el panel de firma muestra la de ese anexo.
-        ruta = Path(CARPETA_SUBIDAS) / "anexo-firma-qa.pdf"
+        ruta = self.carpeta_subidas / "anexo-firma-qa.pdf"
         ruta.write_bytes(PDF_MINIMO)
         t = self.tdr(self.autor, informe_url_archivo=str(ruta), informe_nombre_archivo=ruta.name)
         r = self.cliente(self.a1.correo).get(f"/tdr-eett/{t.id}/anexo/informe/firma")
