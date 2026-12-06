@@ -939,11 +939,12 @@ def subir(
             usuario_id=usuario.id,
         )
     )
+    detalle_jefe = "Jefe del área que firma asignado. " if fo.FIRMA_JEFE_AREA in roles_firma else ""
     _auditar(
         request, db, usuario, tdr,
         "TDR_FIRMADO_CARGADO",
         f"{codigo} ({tipo}) cargado para validación: {denominacion} — {file.filename}. "
-        f"{_texto_firma(analisis)} Jefe del área que firma: {jefe.correo}. "
+        f"{_texto_firma(analisis)} {detalle_jefe}"
         "La propuesta de proveedores se registrará después de la aprobación del TDR/EETT.",
     )
     db.commit()

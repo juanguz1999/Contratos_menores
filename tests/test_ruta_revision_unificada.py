@@ -1,14 +1,15 @@
 """La misma ruta por especialidades rige los PDF subidos y los documentos elaborados."""
 
-from _qa_datos import BaseQA
+from _qa_datos import BaseQA, firma_falsa
 
 from app.models import ConfiguracionRevisionPaso
-from app.services import documentos_tecnicos as dt
+from app.services import documentos_tecnicos as dt, firma_digital
 
 
 class RutaRevisionUnificada(BaseQA):
     def setUp(self):
         super().setUp()
+        self.parchar(firma_digital, "validar_pdf", firma_falsa("SIN_FIRMA"))
         self.autor = self.usuario("USUARIO", "Autor QA")
         self.jefe = self.usuario("USUARIO", "Jefe QA")
         self.compras = self.usuario("ANALISTA_COMPRAS", "Compras QA")
