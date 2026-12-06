@@ -63,3 +63,9 @@ A = bug real de aplicación; B = prueba probablemente obsoleta; C = entorno/depe
 - Las discrepancias de selectores, textos y rutas se clasifican B solo cuando el fallo apunta al contrato de la prueba; antes de actualizarla se debe comprobar que la capacidad de usuario siga disponible.
 - Los casos D necesitan contrastar fixtures, reglas vigentes y respuesta real antes de corregir aplicación o prueba.
 - Las salidas extensas se usaron solo para elaborar esta tabla y se retiraron al terminar el diagnóstico; la evidencia relevante está resumida arriba.
+
+## Avance
+
+Se apartaron sin cambios de contenido siete archivos que importaban la fixture inexistente `test_documentos_tecnicos.FlujoHTTP`: `test_editor_ia.py`, `qa_vistas_adicionales.py`, `qa_usabilidad_documentos.py`, `qa_ui_documentos.py`, `qa_mobile_global.py`, `qa_editor_ia.py` y `qa_ayuda_tdr.py`. Están en `tests/_pendientes/`, excluidos de la recolección mediante `pytest.ini`, con una nota para reescribirlos sobre `tests/_base.py` durante el refactor de cada módulo. Se añadió `requirements-dev.txt` con `-r requirements.txt` y `pytest==9.2.0`.
+
+Nueva ejecución completa, sin `--continue-on-collection-errors`: `.venv\Scripts\python.exe -m pytest -q --tb=short --disable-warnings`. Resultado real: **210 aprobadas, 42 fallidas, 0 errores de recolección y 132 subpruebas aprobadas**; código de salida 1, duración 124,92 s. Frente a la línea base: **mismas 210 aprobadas y 42 fallidas; el único error de recolección desapareció**. Las pruebas apartadas no se ejecutaron y la suite sigue sin pasar. `npm run build` terminó correctamente (9,52 s).
