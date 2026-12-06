@@ -4,6 +4,7 @@ import io
 import json
 import secrets
 import unittest
+import pytest
 from unittest.mock import patch
 from datetime import datetime
 import zipfile
@@ -906,7 +907,30 @@ class CambioDeFlujo(BaseQA):
 
     def test_quitar_rol(self):
         self.admin.post(f"/admin/usuarios/{self.a2.id}/rol", data={"roles": ["USUARIO"]})
-        self.comprobar_cierre()
+        self.assertEqual(self.leer_tdr(self.t.id)["Estado"], "PENDIENTE_VERIFICACION")
+        self.assertEqual(self.leer_tdr(self.otro.id)["Estado"], "PENDIENTE_VERIFICACION")
+
+    def test_quitar_rol_con_otros_titulares_conserva_pendientes(self):
+        otro_titular = self.usuario("ANALISTA_COMPRAS", "Otro titular")
+        self.admin.post(f"/admin/usuarios/{self.a2.id}/rol", data={"roles": ["USUARIO"]})
+        self.assertEqual(self.leer_tdr(self.t.id)["Estado"], "PENDIENTE_VERIFICACION")
+        self.assertEqual(self.leer_tdr(self.otro.id)["Estado"], "PENDIENTE_VERIFICACION")
+        self.assertEqual(self.sql("SELECT Estado FROM cm.Expediente WHERE ExpedienteId=:i",
+                                  i=self.expediente(self.autor, "PENDIENTE_APROBACION").id).scalar(),
+                         "PENDIENTE_APROBACION")
+        self.assertTrue(otro_titular.activo)
+
+    def test_quitar_rol_al_ultimo_titular_advierte_sin_cerrar(self):
+        expediente = self.expediente(self.autor, "PENDIENTE_APROBACION")
+        self.sql("DELETE FROM cm.UsuarioRol WHERE Rol='ANALISTA_COMPRAS' "
+                 "AND UsuarioId NOT IN (:a, :b)", a=self.a1.id, b=self.a2.id)
+        self.admin.post(f"/admin/usuarios/{self.a1.id}/rol", data={"roles": ["USUARIO"]})
+        self.admin.post(f"/admin/usuarios/{self.a2.id}/rol", data={"roles": ["USUARIO"]})
+        self.assertEqual(self.leer_tdr(self.t.id)["Estado"], "PENDIENTE_VERIFICACION")
+        self.assertEqual(self.leer_tdr(self.otro.id)["Estado"], "PENDIENTE_VERIFICACION")
+        self.assertEqual(self.sql("SELECT Estado FROM cm.Expediente WHERE ExpedienteId=:i",
+                                  i=expediente.id).scalar(), "PENDIENTE_APROBACION")
+        self.assertTrue(any("sin responsables" in m.lower() for m in self.flashes(self.admin)))
 
     def test_reordenar_con_datos_completos(self):
         # Ambos ya aprobaron pero el TDR quedó pendiente: reordenar lo cierra.
@@ -918,6 +942,20 @@ class CambioDeFlujo(BaseQA):
         orden = [r[0] for r in self.sql(
             "SELECT UsuarioId FROM cm.AprobadorFlujo WHERE Flujo='TDR' ORDER BY Orden")]
         self.assertEqual(orden, [self.a2.id, self.a1.id])
+
+    def test_mover_paso_pendiente_cambia_turno_del_tdr_en_curso(self):
+        from app.services import flujos
+        self.admin.post(f"/admin/flujos/paso/{self.filas[1].id}/mover", data={"direccion": "subir"})
+        self.db.refresh(self.t)
+        personas = flujos.pasos(self.db, "TDR")
+        self.assertEqual([u.id for u in personas], [self.a2.id, self.a1.id])
+        self.assertEqual(flujos.progreso_tdr(self.t, personas)["persona_actual"].id, self.a2.id)
+        self.assertEqual(self.leer_tdr(self.t.id)["Estado"], "PENDIENTE_VERIFICACION")
+
+    @pytest.mark.xfail(reason="BUG: eliminar un paso con TDR en curso lo pasa a firma automáticamente", strict=True)
+    def test_eliminar_paso_pendiente_no_deberia_cerrar_tdr_en_curso(self):
+        self.admin.post(f"/admin/flujos/paso/{self.filas[1].id}/quitar")
+        self.assertEqual(self.leer_tdr(self.t.id)["Estado"], "PENDIENTE_VERIFICACION")
 
 
 if __name__ == "__main__":
