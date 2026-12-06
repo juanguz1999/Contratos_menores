@@ -1,0 +1,22 @@
+{# Contenido de una pestaña cuya etapa todavía no empieza. #}
+{% set etapa = etapa_bloqueada | default("proveedores") %}
+<section class="card card-detail etapa-bloqueada">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-lock-keyhole"></use></svg>
+    {% if etapa == "ficha" %}
+        <strong>La ficha presupuestal se genera después de seleccionar al proveedor</strong>
+        <p>{% if estado == "CANCELADO" %}El expediente está cancelado; no se generará ficha presupuestal.{% else %}Cuando se registre la selección del proveedor, aquí se generará la ficha presupuestal y la firmarán el analista, el Jefe del Departamento de Administración y Logística y Presupuesto.{% endif %}</p>
+    {% elif etapa == "orden" and estado == "PENDIENTE_FICHA_PRESUPUESTAL" %}
+        <strong>La orden se registra cuando Presupuesto apruebe la ficha</strong>
+        <p>Primero la ficha presupuestal debe tener sus tres firmas: analista, Jefe del Departamento de Administración y Logística y Presupuesto (que la aprueba al firmar).</p>
+        <a class="btn ghost" href="#tab-ficha" data-ir-tab="ficha">Ver la ficha presupuestal</a>
+    {% elif etapa == "orden" %}
+        <strong>La orden se registra después de seleccionar al proveedor</strong>
+        <p>{% if estado == "CANCELADO" %}El expediente está cancelado; no se emitirá orden.{% else %}Cuando se registre la selección del proveedor y Presupuesto apruebe la ficha, aquí se registrará la orden de compra, servicio o contrato y se notificará para cerrar el expediente.{% endif %}</p>
+    {% else %}
+        <strong>Disponible cuando el expediente esté aprobado</strong>
+        <p>{% if estado == "CANCELADO" %}El expediente está cancelado; no se registrarán proveedores.{% else %}Los proveedores se registran y se cotiza recién cuando el expediente lo aprueban todos los aprobadores.{% endif %}</p>
+        {% if estado in ["PENDIENTE_ENVIO_APROBACION", "PENDIENTE_APROBACION"] %}
+        <a class="btn ghost" href="#tab-aprobacion" data-ir-tab="aprobacion">Ver la aprobación</a>
+        {% endif %}
+    {% endif %}
+</section>

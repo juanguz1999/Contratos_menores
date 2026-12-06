@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% from "_paginacion.html" import paginacion %}
+
+{% block heading %}Avisos{% endblock %}
+{% block subheading %}Los avisos del sistema que también recibe por correo: aprobaciones pendientes, devoluciones, documentos por verificar y asignaciones.{% endblock %}
+
+{% block content %}
+<div id="ntf-vue-root" hidden data-state='{{ {"items": avisos, "unread": no_leidas, "onlyUnread": solo_no_leidas, "available": disponible, "pagination": pagination} | tojson }}'></div>
+<script type="module" src="/static/vue/notificaciones.js?v={{ static_version('vue/notificaciones.js') }}"></script>
+<div id="ntf-jinja-fallback">
+<div class="page-header">
+    <div class="ntf-filtro" role="group" aria-label="Mostrar">
+        <a class="btn sm {{ 'ghost' if solo_no_leidas else '' }}" href="/notificaciones" {% if not solo_no_leidas %}aria-current="page"{% endif %}>Todos</a>
+        <a class="btn sm {{ '' if solo_no_leidas else 'ghost' }}" href="/notificaciones?filtro=no_leidas" {% if solo_no_leidas %}aria-current="page"{% endif %}>
+            No leídos{% if no_leidas %} ({{ no_leidas }}){% endif %}
+        </a>
+    </div>
+    {% if no_leidas %}
+    <div class="page-header-actions">
+        <form method="post" action="/notificaciones/marcar-todas" data-busy-text="Marcando…">
+            <button class="btn ghost sm" type="submit">Marcar todas como leídas</button>
+        </form>
+    </div>
+    {% endif %}
+</div>
+
+<section class="card ntf-card" aria-label="Lista de avisos">
+    {% if avisos %}
+    <ul class="ntf-lista">
+        {% for a in avisos %}
+        <li class="ntf-item{{ '' if a.leida else ' no-leida' }}">
+            <span class="ntf-punto {{ a.tipo }}" aria-hidden="true"></span>
+            <a class="ntf-enlace" href="{{ a.abrir }}">
+                <span class="ntf-titulo">{% if not a.leida %}<span class="sr-only">Sin leer: </span>{% endif %}{{ a.titulo }}</span>
+                {% if a.mensaje %}<span class="ntf-mensaje clamp-2" title="{{ a.mensaje }}">{{ a.mensaje }}</span>{% endif %}
+                <span class="ntf-hace" title="{{ a.fecha }}">{{ a.hace }}</span>
+            </a>
+        </li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <div class="empty-state">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-bell"></use></svg>
+        {% if not disponible %}
+        <strong>Los avisos aún no están disponibles</strong>
+        <p>El sistema se está actualizando. Mientras tanto, los avisos le siguen llegando por correo.</p>
+        {% elif solo_no_leidas %}
+        <strong>No tiene avisos sin leer</strong>
+        <p>Está al día. Puede revisar los anteriores en «Todos».</p>
+        {% else %}
+        <strong>Todavía no tiene avisos</strong>
+        <p>Aquí aparecerán los avisos que el sistema le envíe, por ejemplo cuando un expediente espere su aprobación.</p>
+        {% endif %}
+    </div>
+    {% endif %}
+</section>
+
+{{ paginacion(pagination, params, unidad="avisos") }}
+</div>
+{% endblock %}

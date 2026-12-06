@@ -1,0 +1,46 @@
+﻿<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Firma de orden · {{ e.codigo }} | AMSAC</title>
+  <link rel="stylesheet" href="/static/app.css?v={{ static_version('app.css') }}">
+  <link rel="stylesheet" href="/static/design-system.css?v={{ static_version('design-system.css') }}">
+  <style>
+    .orden-portal{max-width:960px;margin:36px auto;padding:0 20px 64px}
+    .orden-portal__hero{background:linear-gradient(120deg,#e9f7f4,#fff);border:1px solid #c8e4dd;border-radius:18px;padding:28px;margin-bottom:20px}
+    .orden-portal__hero h1{margin:7px 0;font-size:clamp(24px,3vw,34px);color:#10243b}
+    .orden-portal__hero p{margin:7px 0;color:#4d647d}
+    .orden-portal__card{background:#fff;border:1px solid #d9e2ed;border-radius:16px;padding:24px;margin-top:18px;box-shadow:0 4px 18px #10243b0b}
+    .orden-portal__card h2{margin:0 0 10px;font-size:21px;color:#10243b}
+    .orden-portal__card p{line-height:1.55}
+    .orden-portal__actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:20px 0}
+    .orden-portal__deadline{display:inline-block;background:#e8f5f1;color:#056b5b;border-radius:999px;padding:8px 13px;font-weight:700}
+    .orden-portal__form{display:grid;gap:13px;max-width:650px}
+    .orden-portal__form label{font-weight:700}
+    .orden-portal__form input{width:100%;min-height:44px;padding:10px 12px;border:1px solid #aebed0;border-radius:9px;font:inherit}
+    .orden-portal__form button{justify-self:start}
+    .orden-portal__hint{color:#58708b;font-size:14px}
+  </style>
+</head>
+<body class="portal">
+  <header class="portal-top"><div class="portal-top-inner"><img src="/static/img/logo-amsac.png" alt="" class="portal-logo"><div class="portal-brand-copy"><strong>Contratos Menores</strong><span class="portal-eyebrow">Firma de orden de servicio · AMSAC</span></div>{% if paso == 'portal' %}<form class="portal-salir" action="/orden-proveedor/{{ token }}/salir" method="post"><button type="submit" class="btn ghost sm">Salir</button></form>{% endif %}</div></header>
+  <main class="orden-portal">
+    {% for item in flashes or [] %}<div class="notice {{ 'danger' if item.level == 'error' else ('warning' if item.level == 'warning' else 'info') }}" role="status">{{ item.message }}</div>{% endfor %}
+    <section class="orden-portal__hero"><span class="eyebrow">ORDEN DE SERVICIO</span><h1>Orden N.° {{ orden_para_firmar.numero_orden }}</h1><p>Expediente {{ e.codigo }} · {{ proveedor.razon_social if paso == 'portal' else 'Proveedor ganador' }}</p><p>AMSAC solicita que firme la orden y devuelva el PDF firmado por su empresa.</p></section>
+    {% if paso == 'correo' %}
+    <section class="orden-portal__card"><h2>Ingrese para ver la orden</h2><p>Escriba el correo al que se envió la orden. Recibirá un código de acceso válido durante {{ codigo_minutos }} minutos.</p><form class="orden-portal__form" action="/orden-proveedor/{{ token }}/codigo" method="post"><label for="orden-correo">Correo electrónico</label><input id="orden-correo" type="email" name="correo" value="{{ correo or '' }}" required autocomplete="email" autofocus><button class="btn" type="submit">Enviarme el código</button></form></section>
+    {% elif paso == 'codigo' %}
+    <section class="orden-portal__card"><h2>Verifique su acceso</h2><p>Escriba el código de 6 dígitos enviado a {{ correo_orden }}.</p><form class="orden-portal__form" action="/orden-proveedor/{{ token }}/entrar" method="post"><label for="orden-codigo">Código de acceso</label><input id="orden-codigo" type="text" name="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required autofocus><button class="btn" type="submit">Ingresar</button></form><form action="/orden-proveedor/{{ token }}/codigo" method="post"><input type="hidden" name="correo" value="{{ correo_orden }}"><button class="btn ghost sm" type="submit">Reenviar código</button></form></section>
+    {% else %}
+    <section class="orden-portal__card" id="orden-firma"><h2>Descargue y devuelva la orden firmada</h2><p>Abra el PDF firmado por AMSAC, fírmelo por su empresa y adjunte aquí el documento resultante.</p><div class="orden-portal__actions">{% if orden_para_firmar.fecha_limite_devolucion %}<span class="orden-portal__deadline">Fecha límite: {{ orden_para_firmar.fecha_limite_devolucion | fecha }}</span>{% endif %}<a class="btn ghost" href="/orden-proveedor/{{ token }}/pdf" target="_blank" rel="noopener">Abrir orden en PDF</a></div>
+      {% if orden_devuelta %}<p class="notice info">Su orden firmada fue recibida el {{ orden_devuelta.fecha_carga | fecha_hora }}. El analista la revisará y confirmará la culminación.</p>
+      {% elif orden_para_firmar.fecha_limite_devolucion and orden_para_firmar.fecha_limite_devolucion < hoy %}<p class="notice warning">El plazo terminó. Solicite al analista que amplíe la fecha límite.</p>
+      {% else %}<form class="orden-portal__form" action="/orden-proveedor/{{ token }}/devolver" method="post" enctype="multipart/form-data"><label for="orden-pdf">Orden firmada por su empresa (PDF)</label><input id="orden-pdf" type="file" name="file" accept="application/pdf,.pdf" required><span class="orden-portal__hint">PDF, máximo {{ max_pdf_mb | default(25) }} MB.</span><button class="btn" type="submit">Devolver orden firmada</button></form>{% endif %}
+    </section>
+    {% endif %}
+  </main>
+</body>
+</html>
+

@@ -1,0 +1,404 @@
+/* Shared visual language. Loaded after page-specific styles so the same
+   headings, controls and surfaces keep their rhythm across routes. */
+:root {
+    --content-max: 1840px;
+    --ds-radius-card: 1rem;
+    --ds-radius-control: .625rem;
+    --ds-space-section: 1.5rem;
+    --ds-shadow-card: var(--elev-1, 0 1px 4px rgba(15, 23, 42, .08));
+    --ds-feature-light: linear-gradient(115deg, var(--brand-50), var(--c-surface) 72%);
+    --ds-feature-brand: linear-gradient(115deg, #0b2949, #104b58 64%, #087f70);
+}
+
+/* All internal routes share the same available canvas as Expedientes.
+   Text blocks keep their readable line lengths inside the wider layout. */
+body:not(.login):not(.portal) main :is(.mx-page, .ig-page, .ra-page, .de-app, .firmas-page, #firmas-vue-root, .post-docs, .dt-documento-aparte, .dt-proveedor-form, .dp-intro, .dp-search, .dp-results, .ay) {
+    max-inline-size: none;
+    inline-size: 100%;
+}
+
+body:not(.login):not(.portal) main > header {
+    align-items: flex-start;
+    min-block-size: 0;
+    margin-block-end: var(--ds-space-section);
+    padding-block: 1.5rem 1rem;
+}
+body:not(.login):not(.portal) main > header h1 {
+    margin: 0;
+    font-size: clamp(1.5rem, 1.22rem + 1vw, 2rem);
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -.025em;
+    text-wrap: balance;
+}
+body:not(.login):not(.portal) main > header .page-lead {
+    max-inline-size: 70ch;
+    margin-block: .5rem 0;
+    color: var(--c-muted);
+    font-size: .875rem;
+    line-height: 1.5;
+}
+body:not(.login):not(.portal) main > header .crumb:not(:empty) {
+    margin-block-end: .625rem;
+    font-size: .8125rem;
+    line-height: 1.4;
+}
+
+/* One feature component, with a light and a brand variant. Each view keeps
+   its own content and layout while sharing color, type and spacing. */
+/* The same introduction surface is used by list, editor, signing and review
+   views. Their inner grids remain specific to each workflow. */
+body:not(.login):not(.portal) main .ds-view-hero {
+    min-inline-size: 0;
+    margin-block: 0 var(--ds-space-section);
+    border: 1px solid var(--c-border);
+    border-block-start: 3px solid var(--c-brand-text);
+    border-radius: var(--ds-radius-card);
+    background: var(--ds-feature-light);
+    box-shadow: var(--ds-shadow-card);
+    color: var(--c-text);
+    overflow: hidden;
+}
+body:not(.login):not(.portal) main .ds-view-hero:is(.tdr-overview, .firmas-header, .ra-hero, .ap-intro, .post-docs-intro) {
+    padding: clamp(1.25rem, 1rem + 1vw, 2rem);
+}
+body:not(.login):not(.portal) main .post-docs-intro.ds-view-hero::before {
+    display: none;
+}
+body:not(.login):not(.portal) main #documentos-tdr .tdr-overview.ds-view-hero {
+    border-color: var(--c-border);
+    border-block-start-color: var(--c-brand-text);
+    background: var(--ds-feature-light);
+    color: var(--c-text);
+    box-shadow: var(--ds-shadow-card);
+}
+body:not(.login):not(.portal) main #documentos-tdr .tdr-overview.ds-view-hero h2 {
+    max-inline-size: none;
+    color: var(--c-text);
+    font-size: clamp(1.25rem, 1rem + 1vw, 1.875rem);
+    line-height: 1.2;
+    letter-spacing: -.025em;
+}
+body:not(.login):not(.portal) main #documentos-tdr .tdr-overview.ds-view-hero :is(p, .tdr-overview__summary span) {
+    color: var(--c-text-2);
+    font-size: .875rem;
+    line-height: 1.5;
+}
+body:not(.login):not(.portal) main #documentos-tdr .tdr-overview.ds-view-hero .tdr-overview__eyebrow {
+    color: var(--c-brand-text);
+}
+body:not(.login):not(.portal) main #documentos-tdr .tdr-overview.ds-view-hero .tdr-overview__summary > div {
+    border-color: var(--c-border);
+    background: var(--c-surface);
+}
+body:not(.login):not(.portal) main .ds-view-hero .editor-entry__body {
+    padding: clamp(1.25rem, 1rem + 1vw, 2rem);
+    background: transparent;
+    color: var(--c-text);
+}
+body:not(.login):not(.portal) main .de-app[data-document-type="EETT"] .ds-view-hero .editor-entry__body {
+    background: transparent;
+}
+body:not(.login):not(.portal) main .ds-view-hero :is(h2, .editor-entry__copy h2, .tdr-overview h2) {
+    max-inline-size: none;
+    color: var(--c-text);
+    font-size: clamp(1.25rem, 1rem + 1vw, 1.875rem);
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -.025em;
+    text-wrap: balance;
+}
+body:not(.login):not(.portal) main .ds-view-hero :is(p, .editor-entry__copy p, .tdr-overview p) {
+    color: var(--c-text-2);
+    font-size: .875rem;
+    line-height: 1.5;
+}
+body:not(.login):not(.portal) main .ds-view-hero :is(.editor-entry__eyebrow, .tdr-overview__eyebrow, .firmas-eyebrow) {
+    color: var(--c-brand-text);
+    font-size: .75rem;
+    font-weight: 750;
+    letter-spacing: .06em;
+    line-height: 1.4;
+}
+body:not(.login):not(.portal) main .ds-view-hero :is(.editor-entry__progress, .editor-entry__steps li, .tdr-overview__summary > div) {
+    border: 1px solid var(--c-border);
+    background: var(--c-surface);
+    color: var(--c-text);
+}
+body:not(.login):not(.portal) main .ds-view-hero :is(.editor-entry__progress span, .editor-entry__steps small, .tdr-overview__summary span) {
+    color: var(--c-text-2);
+}
+body:not(.login):not(.portal) main .ds-view-hero .editor-entry__steps strong {
+    color: var(--c-text);
+}
+body:not(.login):not(.portal) main .ds-view-hero .tdr-overview__actions .tdr-overview__action {
+    border-color: var(--c-brand-text);
+    background: var(--c-brand-text);
+    color: #fff;
+}
+body:not(.login):not(.portal) main .ds-view-hero .tdr-overview__actions .tdr-overview__action:hover {
+    background: var(--c-hover);
+    color: var(--c-brand-text);
+}
+body:not(.login):not(.portal) main .dv-overview-main.ds-view-hero {
+    margin: 0;
+    padding: clamp(1.25rem, 1rem + 1vw, 2rem);
+    min-block-size: 0;
+}
+body:not(.login):not(.portal) main .dv-overview-main.ds-view-hero :is(.dv-overview-copy h2, .dv-overview-kicker) {
+    color: var(--c-text);
+}
+body:not(.login):not(.portal) main .dv-overview-main.ds-view-hero .dv-overview-copy h2 {
+    font-size: clamp(1.25rem, 1rem + 1vw, 1.875rem);
+}
+body:not(.login):not(.portal) main .dv-overview-main.ds-view-hero .dv-overview-kicker {
+    color: var(--c-brand-text);
+}
+body:not(.login):not(.portal) main .dv-overview-main.ds-view-hero .dv-overview-top .p-button {
+    border-color: var(--c-border);
+    background: var(--c-surface);
+    color: var(--c-text-2) !important;
+}
+body:not(.login):not(.portal) main .dv-overview-main.ds-view-hero .dv-overview-copy .p-button {
+    border-color: var(--c-brand-text);
+    background: var(--c-brand-text);
+    color: #fff;
+}
+body:not(.login):not(.portal) main .dv-overview-main.ds-view-hero .dv-overview-top .p-tag {
+    background: var(--c-surface);
+    color: var(--c-text);
+}
+body:not(.login):not(.portal) main .summary-detail.exp-header {
+    border: 1px solid var(--c-border);
+    border-block-start: 3px solid var(--c-brand-text);
+    border-radius: var(--ds-radius-card);
+    background: var(--ds-feature-light);
+    box-shadow: var(--ds-shadow-card);
+}
+body:not(.login):not(.portal) main .summary-detail.exp-header h2.exp-title {
+    color: var(--c-text);
+    font-size: clamp(1.25rem, 1rem + 1vw, 1.875rem);
+    line-height: 1.2;
+    letter-spacing: -.025em;
+}
+body:not(.login):not(.portal) main .ds-page-feature {
+    min-inline-size: 0;
+    margin-block: 0 var(--ds-space-section);
+    padding: clamp(1.25rem, 1rem + 1vw, 2rem);
+    border: 1px solid var(--c-border);
+    border-block-start: 3px solid var(--c-brand-text);
+    border-radius: var(--ds-radius-card);
+    background: var(--ds-feature-light);
+    box-shadow: var(--ds-shadow-card);
+    color: var(--c-text);
+}
+body:not(.login):not(.portal) main .dp-page .dp-intro.ds-page-feature {
+    margin-block: 0;
+}
+body:not(.login):not(.portal) main .ds-page-feature h2 {
+    margin-block: 0 .5rem;
+    color: inherit;
+    font-size: clamp(1.25rem, 1rem + 1vw, 1.875rem);
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -.025em;
+    text-wrap: balance;
+}
+body:not(.login):not(.portal) main .ds-page-feature p {
+    max-inline-size: 70ch;
+    margin: 0;
+    color: var(--c-text-2);
+    font-size: .875rem;
+    line-height: 1.5;
+}
+body:not(.login):not(.portal) main .ds-page-feature--brand {
+    border-color: #167b75;
+    background: var(--ds-feature-brand);
+    color: #fff;
+    box-shadow: 0 12px 28px -20px rgba(8, 43, 64, .65);
+}
+body:not(.login):not(.portal) main .ds-page-feature--brand p {
+    color: #dceef0;
+}
+body:not(.login):not(.portal) main .ds-page-feature :is(.dp-kicker, .mx-kicker,
+    .pf-hero-kicker, .asig-kicker, .usuarios-kicker, .ux-kicker, .eyebrow) {
+    display: block;
+    margin-block-end: .4rem;
+    color: var(--c-brand-text);
+    font-size: .75rem;
+    font-weight: 750;
+    letter-spacing: .06em;
+    line-height: 1.4;
+    text-transform: uppercase;
+}
+body:not(.login):not(.portal) main .ds-page-feature--brand :is(.mx-kicker,
+    .pf-hero-kicker, .eyebrow) {
+    color: #a8eee0;
+}
+body:not(.login):not(.portal) main .ds-page-feature :is(.mx-hero-count, .pf-hero-count) {
+    border: 1px solid var(--c-border);
+    border-radius: var(--ds-radius-control);
+    background: var(--c-surface);
+    box-shadow: var(--ds-shadow-card);
+}
+body:not(.login):not(.portal) main .ds-page-feature :is(.mx-hero-count, .pf-hero-count) strong {
+    color: var(--c-brand-text);
+}
+body:not(.login):not(.portal) main .ds-page-feature :is(.mx-hero-count, .pf-hero-count) span {
+    color: var(--c-text-2);
+}
+
+/* Search-led lists share the same introduction without adding a second hero. */
+body:not(.login):not(.portal) main .ds-list-intro {
+    margin-block: 0 var(--ds-space-section);
+}
+body:not(.login):not(.portal) main .ds-list-intro__eyebrow,
+body:not(.login):not(.portal) main .ds-list-intro .rq-eyebrow {
+    display: block;
+    margin-block-end: .3rem;
+    color: var(--c-brand-text);
+    font-size: .75rem;
+    font-weight: 750;
+    letter-spacing: .06em;
+    line-height: 1.4;
+    text-transform: uppercase;
+}
+body:not(.login):not(.portal) main .ds-list-intro h2 {
+    margin: 0 0 .35rem;
+    color: var(--c-text);
+    font-size: clamp(1.25rem, 1rem + 1vw, 1.875rem);
+    font-weight: 700;
+    line-height: 1.3;
+    letter-spacing: -.02em;
+    text-wrap: balance;
+}
+body:not(.login):not(.portal) main .ds-list-intro p {
+    max-inline-size: 70ch;
+    margin: 0;
+    color: var(--c-muted);
+    font-size: .875rem;
+    line-height: 1.5;
+}
+
+body:not(.login):not(.portal) main .ds-process-help {
+    margin-block: 0 var(--ds-space-section);
+    padding: .875rem 1rem;
+    border: 1px solid var(--c-border);
+    border-radius: var(--ds-radius-card);
+    background: var(--c-surface);
+    color: var(--c-text);
+}
+body:not(.login):not(.portal) main .ds-process-help summary {
+    color: var(--c-link);
+    cursor: pointer;
+    font-size: .875rem;
+    font-weight: 700;
+}
+body:not(.login):not(.portal) main .ds-process-help p {
+    max-inline-size: 80ch;
+    margin: .75rem 0 0;
+    color: var(--c-text-2);
+    font-size: .875rem;
+    line-height: 1.5;
+}
+
+body:not(.login):not(.portal) main :is(.cardhead, .card-header, .rq-section-heading,
+    .rq-resultados-header, .exp-resultados-cab, .mx-resultados-head,
+    .dp-results-head, .mt-head, .lt-cabecera) h2 {
+    margin-block: 0 .35rem;
+    color: var(--c-text);
+    font-size: 1.25rem;
+    font-weight: 700;
+    line-height: 1.3;
+    letter-spacing: -.02em;
+}
+
+body:not(.login):not(.portal) main .card,
+body:not(.login):not(.portal) main #tdrForm .card {
+    border: 1px solid var(--c-border);
+    border-radius: var(--ds-radius-card);
+    background: var(--c-surface);
+    box-shadow: var(--ds-shadow-card);
+}
+body:not(.login):not(.portal) main :is(.dp-intro, .dp-search, .dp-results,
+    .rq-filtros, .lt-filtros, .mx-resultados, .usuarios-hero,
+    .usuarios-asignar, .usuarios-listado) {
+    border-radius: var(--ds-radius-card);
+}
+body:not(.login):not(.portal) main :is(.card, .dp-intro, .dp-search, .dp-results,
+    .rq-filtros, .lt-filtros, .mx-resultados, .usuarios-hero,
+    .usuarios-asignar, .usuarios-listado) {
+    min-inline-size: 0;
+}
+
+body:not(.login):not(.portal) main .btn {
+    min-block-size: 2.5rem;
+    border-radius: var(--ds-radius-control);
+    font-size: .875rem;
+    font-weight: 650;
+    line-height: 1.35;
+    text-align: center;
+    white-space: normal;
+}
+body:not(.login):not(.portal) main :is(input:not([type="checkbox"], [type="radio"], [type="file"]), select, textarea) {
+    border-radius: var(--ds-radius-control);
+    font-size: .875rem;
+    line-height: 1.5;
+}
+body:not(.login):not(.portal) main :is(label, legend) {
+    line-height: 1.4;
+}
+
+@media (max-width: 700px) {
+    body:not(.login):not(.portal) main > header {
+        margin-block-end: 1rem;
+        padding-block: 1.125rem .75rem;
+    }
+    body:not(.login):not(.portal) main > header h1 {
+        font-size: clamp(1.4rem, 1.2rem + 1vw, 1.6rem);
+    }
+}
+
+/* Public entry and supplier portal use the same surfaces and control language
+   without inheriting the authenticated page layout. */
+body.login .loginbox,
+body.portal .portal-card {
+    border-radius: 1.25rem;
+}
+body.login :is(h1, h2),
+body.portal :is(h1, h2) {
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -.025em;
+    text-wrap: balance;
+}
+body.login :is(.btn, .btn-ms),
+body.portal .btn {
+    border-radius: var(--ds-radius-control);
+    font-weight: 650;
+    line-height: 1.35;
+    white-space: normal;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    body:not(.login):not(.portal) main .card {
+        scroll-behavior: auto;
+    }
+}
+
+/* Distribución de siete columnas que conserva fecha y correo legibles. */
+@media (min-width: 701px) {
+    .audit-card .data-table.audit-table {
+        table-layout: fixed;
+        min-width: 1000px;
+    }
+    .audit-card .data-table.audit-table th:nth-child(1) { width: 135px; }
+    .audit-card .data-table.audit-table th:nth-child(2) { width: 14%; }
+    .audit-card .data-table.audit-table th:nth-child(3) { width: 135px; }
+    .audit-card .data-table.audit-table th:nth-child(4) { width: 17%; }
+    .audit-card .data-table.audit-table th:nth-child(5) { width: 12%; }
+    .audit-card .data-table.audit-table th:nth-child(6) { width: 96px; }
+    .audit-card .data-table.audit-table .audit-date {
+        white-space: nowrap;
+    }
+}

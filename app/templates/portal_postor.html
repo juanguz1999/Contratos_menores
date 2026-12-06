@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Portal del postor · {{ e.codigo }} | AMSAC</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+    <link rel="stylesheet" href="/static/app.css?v={{ static_version('app.css') }}">
+<link rel="stylesheet" href="/static/mobile.css?v={{ static_version('mobile.css') }}">
+<link rel="stylesheet" href="/static/modern-guidance.css?v={{ static_version('modern-guidance.css') }}">
+<link rel="stylesheet" href="/static/design-system.css?v={{ static_version('design-system.css') }}">
+</head>
+{# Portal externo del proveedor invitado a cotizar (app/routes/portal.py).
+   Pasos: "correo" (pide el correo registrado), "codigo" (código enviado a
+   ese correo) y "portal" (cotización, documentos y envío). `estado` es el
+   estado de la cotización tal como lo ve el proveedor (sin cotización,
+   borrador, enviada, no enviada, seleccionado, no seleccionado) y
+   `contacto` el analista a cargo (nombre y correo). #}
+<body class="portal">
+    <header class="portal-top">
+        <div class="portal-top-inner">
+            <img src="/static/img/logo-amsac.png" alt="" class="portal-logo">
+            <div class="portal-brand-copy">
+                <strong>Contratos Menores</strong>
+                <span class="portal-eyebrow">Portal del postor · AMSAC</span>
+            </div>
+            {% if paso == "portal" %}
+            <form class="portal-salir" action="/postor/{{ token }}/salir" method="post"><button type="submit" class="btn ghost sm">Salir</button></form>
+            {% endif %}
+        </div>
+    </header>
+
+    <main class="portal-wrap {{ 'portal-acceso' if paso in ['correo', 'codigo'] else '' }}">
+        {% for item in flashes or [] %}
+        {% set nivel = 'danger' if item.level == 'error' else ('warning' if item.level == 'warning' else ('info' if item.level == 'info' else 'success')) %}
+        <div class="notice {{ nivel }}" role="{{ 'alert' if nivel in ['danger', 'warning'] else 'status' }}"><div>{{ item.message }}</div></div>
+        {% endfor %}
+
+        <section class="portal-card portal-cabecera {{ 'portal-hero' if paso == 'portal' else '' }}">
+            <span class="eyebrow">{% if concluido %}Proceso de cotización concluido{% elif recepcion_cerrada %}Recepción de cotizaciones cerrada{% else %}Invitación a cotizar{% endif %}</span>
+            <h1>Expediente {{ e.codigo }}</h1>
+            {# Antes de entrar, el objeto va aquí (dentro ya tiene su tarjeta). #}
+            {% if req.objeto and paso == "portal" %}
+            <p class="portal-objeto">{{ req.objeto | truncate(180, True, '…') }}</p>
+            {% endif %}
+            {% if paso == "portal" %}
+            <p class="portal-empresa">Proveedor: <b>{{ proveedor.razon_social }}</b> · {{ 'RUC' if (proveedor.numero_documento or '') | length == 11 else 'Documento' }} {{ proveedor.numero_documento }}</p>
+            {% endif %}
+            {% if paso == "portal" %}
+            <div class="portal-hero-status"><span>Estado de su propuesta</span><span class="provider-status-badge {{ estado.clase }}">{{ estado.texto }}</span></div>
+            {% endif %}
+            {% if paso != "portal" %}
+            <p class="portal-plazo">Los detalles de la invitación estarán disponibles después de verificar su correo.</p>
+            {% elif concluido %}
+            <p class="portal-plazo cerrado">El proceso de cotización de este expediente concluyó.</p>
+            {% elif fecha_limite %}
+            <p class="portal-plazo {{ 'cerrado' if recepcion_cerrada else '' }}">
+                {% if recepcion_cerrada %}La recepción de cotizaciones cerró{% if e.recepcion_cotizaciones_cerrada_en %} el {{ e.recepcion_cotizaciones_cerrada_en | fecha_hora }}{% else %} al vencer el plazo ({{ fecha_limite | fecha_hora }}){% endif %}.
+                {% else %}Plazo para cotizar: hasta el <b>{{ fecha_limite | fecha_hora }}</b>.{% endif %}
+            </p>
+            {% elif recepcion_cerrada %}
+            <p class="portal-plazo cerrado">La recepción de cotizaciones está cerrada.</p>
+            {% else %}
+            <p class="portal-plazo">Plazo para cotizar: por confirmar. Le avisaremos por correo cuando {% if contacto %}{{ contacto.nombre }}{% else %}el analista a cargo{% endif %} lo fije.</p>
+            {% endif %}
+        </section>
+
+        {% if paso == "correo" %}
+        <section class="portal-card portal-acceso-formulario">
+            <span class="eyebrow">Acceso a la invitación</span>
+            <h2>Ingrese con su correo registrado</h2>
+            <p class="hint-text">Escriba el correo al que llegó la invitación. Le enviaremos un código de {{ codigo_minutos }} minutos para entrar; no necesita contraseña.</p>
+            <form class="portal-form" action="/postor/{{ token }}/codigo" method="post" autocomplete="on">
+                <div class="field-group">
+                    <label for="portal-correo">Correo electrónico</label>
+                    <input id="portal-correo" type="email" name="correo" value="{{ correo or '' }}" required autofocus placeholder="correo@suempresa.com">
+                </div>
+                <button class="btn" type="submit">Enviarme el código</button>
+            </form>
+        </section>
+
+        {% elif paso == "codigo" %}
+        <section class="portal-card portal-acceso-formulario">
+            <div class="portal-acceso-icono"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-lock-keyhole"></use></svg></div>
+            <span class="eyebrow">Verificación de acceso</span>
+            <h2>Revise su correo e ingrese el código</h2>
+            <p class="hint-text">Enviamos un código de 6 dígitos a <b>{{ proveedor.correo }}</b>. Es válido durante {{ codigo_minutos }} minutos.</p>
+            <form class="portal-form" action="/postor/{{ token }}/entrar" method="post" autocomplete="off">
+                <div class="field-group">
+                    <label for="portal-codigo">Código de acceso</label>
+                    <input id="portal-codigo" class="portal-codigo" type="text" name="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required autofocus placeholder="••••••" aria-describedby="portal-codigo-ayuda">
+                    <small id="portal-codigo-ayuda" class="hint-text">Escriba los 6 dígitos del mensaje. Si no llegó, revise la carpeta de no deseados.</small>
+                </div>
+                <button class="btn portal-acceso-entrar" type="submit">Verificar e ingresar <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-chevron-right"></use></svg></button>
+            </form>
+            <form class="portal-reenviar" action="/postor/{{ token }}/codigo" method="post">
+                <input type="hidden" name="correo" value="{{ proveedor.correo }}">
+                <span>¿No recibió el código?</span><button type="submit" class="btn ghost sm">Reenviar código</button>
+            </form>
+        </section>
+
+        {% else %}
+        <section class="portal-card portal-alcance">
+            <div class="portal-section-head"><span class="portal-section-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-file-text"></use></svg></span><div><span class="eyebrow">Antes de empezar</span><h2>Revise lo que debe cotizar</h2></div></div>
+            {% if req.objeto %}
+            <p>{{ req.objeto }}</p>
+            {% else %}
+            <p>Revise los requisitos en el documento técnico del expediente.</p>
+            {% endif %}
+            {% if req.area %}<p class="hint-text">Área solicitante: {{ req.area }}</p>{% endif %}
+            {% if tdr_disponible %}
+            <a class="btn ghost sm" href="/postor/{{ token }}/tdr" target="_blank" rel="noopener">Ver documento técnico (TDR/EETT)</a>
+            {% else %}
+            <p class="hint-text">Aún no hay documento técnico disponible.{% if contacto %} Consulte a {{ contacto.nombre }} · <a href="mailto:{{ contacto.correo }}">{{ contacto.correo }}</a>.{% endif %}</p>
+            {% endif %}
+            {% if estado.clave == "borrador" %}<p class="portal-estado"><a class="portal-ir-enviar" href="#enviar">Ya guardó un borrador. Ir al envío</a></p>{% endif %}
+        </section>
+
+        <section class="portal-card portal-step" id="cotizacion">
+            <div class="portal-section-head"><span class="portal-step-number">1</span><div><span class="eyebrow">Prepare su oferta</span><h2>Monto y cotización</h2></div></div>
+            {% if p.monto_cotizado is not none %}
+            <p>Monto registrado (con IGV): <b>{{ monto_texto }}</b>{% if req.moneda_nombre %} ({{ req.moneda_nombre }}){% endif %}</p>
+            {% elif not abierto %}
+            <p class="hint-text">No registró monto{% if not cotizacion %} ni PDF de cotización{% endif %}.</p>
+            {% endif %}
+            {% if cotizacion %}
+            <div class="doc-item">
+                <span class="badge-pdf" aria-hidden="true">PDF</span>
+                <div class="doc-item-info"><b>{{ cotizacion.nombre_archivo }}</b><small>Cotización · {{ cotizacion.fecha_carga | fecha_hora }}</small></div>
+                <div class="doc-item-actions">
+                    <a class="doc-action btn ghost sm" href="/postor/{{ token }}/documentos/{{ cotizacion.id }}" target="_blank" rel="noopener">Abrir</a>
+                </div>
+            </div>
+            {% endif %}
+            {% if abierto %}
+            <form class="portal-form" action="/postor/{{ token }}/cotizacion" method="post" enctype="multipart/form-data">
+                {# Moneda: la que ya guardó el proveedor o, si aún no, la del requerimiento. #}
+                {% set moneda_sel = (p.moneda_cotizacion or req.moneda) | codigo_moneda %}
+                <div class="portal-form-grid">
+                    <div class="field-group">
+                        <label for="portal-monto">Monto total cotizado, incluido IGV</label>
+                        <div class="portal-monto-fila">
+                            <select id="portal-moneda" name="moneda" aria-label="Moneda de la cotización">
+                                <option value="PEN" {% if moneda_sel == "PEN" %}selected{% endif %}>Soles (S/)</option>
+                                <option value="USD" {% if moneda_sel == "USD" %}selected{% endif %}>Dólares (US$)</option>
+                            </select>
+                            <input id="portal-monto" type="text" name="monto_cotizado" inputmode="decimal" placeholder="Ej. 15800.00"
+                                   aria-describedby="portal-monto-ayuda"
+                                   value="{{ '%.2f' | format(p.monto_cotizado | float) if p.monto_cotizado is not none else '' }}">
+                        </div>
+                        <small id="portal-monto-ayuda" class="hint-text">Importe total de su propuesta, incluido IGV. Puede escribir 15800.00 o 15,800.00.</small>
+                    </div>
+                    <div class="field-group">
+                        <label for="portal-pdf">{{ "Reemplazar PDF de la cotización" if cotizacion else "Cotización (PDF)" }}</label>
+                        <input id="portal-pdf" class="portal-file-input" type="file" name="file" accept="application/pdf,.pdf" aria-describedby="portal-pdf-ayuda">
+                        <small id="portal-pdf-ayuda" class="hint-text">PDF, máx. {{ max_pdf_mb | default(25) }} MB.</small>
+                    </div>
+                </div>
+                <button class="btn ghost portal-save" type="submit">{{ "Guardar cambios" if p.estado == "COTIZO" else "Guardar borrador" }}</button>
+            </form>
+            {% endif %}
+        </section>
+
+        <section class="portal-card portal-step" id="documentos">
+            <div class="portal-section-head"><span class="portal-step-number">2</span><div><span class="eyebrow">Complete su propuesta</span><h2>Documentos de respaldo <span class="portal-optional">Opcional</span></h2></div></div>
+            {% if abierto %}
+            <p class="hint-text portal-docs-help">Puede adjuntar experiencia, CV, certificados o fichas técnicas. {{ extensiones_postor }}; máx. {{ max_pdf_mb | default(25) }} MB por archivo.</p>
+            {% endif %}
+            {% if documentos %}
+            <ul class="provider-docs-lista">
+                {% for d in documentos %}
+                {% set fmt = d.nombre_archivo | formato_archivo %}
+                <li>
+                    <div class="doc-item doc-item-postor">
+                        <span class="badge-doc badge-doc-{{ fmt | lower }}" aria-hidden="true">{{ fmt }}</span>
+                        <div class="doc-item-info">
+                            <b>{{ d.nombre_archivo }}</b>
+                            <small>{{ d.descripcion or "Documento" }}{% if d.tamano_bytes %} · {{ ((d.tamano_bytes / 1024) | round(0, 'ceil')) | int }} KB{% endif %} · {{ d.fecha_carga | fecha_hora }}</small>
+                        </div>
+                        <div class="doc-item-actions">
+                            <a class="doc-action btn ghost sm" href="/postor/{{ token }}/documentos/{{ d.id }}" target="_blank" rel="noopener">Abrir</a>
+                        </div>
+                        {% if abierto %}
+                        <form class="doc-delete-form" action="/postor/{{ token }}/documentos/{{ d.id }}/eliminar" method="post" data-confirm="¿Quitar «{{ d.nombre_archivo }}» de su propuesta?">
+                            <button type="submit" class="doc-item-delete-btn" aria-label="Quitar {{ d.nombre_archivo }}" title="Quitar este archivo">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-trash-2"></use></svg>
+                                <span>Quitar</span>
+                            </button>
+                        </form>
+                        {% endif %}
+                    </div>
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p class="hint-text portal-docs-empty">{{ "Aún no hay documentos adicionales. Puede continuar sin adjuntarlos." if abierto else "No adjuntó documentos adicionales." }}</p>
+            {% endif %}
+            {% if abierto %}
+            <form class="portal-form provider-docs-form" action="/postor/{{ token }}/documentos" method="post" enctype="multipart/form-data">
+                <label for="portal-archivos">Adjuntar archivos</label>
+                <input id="portal-archivos" class="portal-file-input" type="file" name="archivos" multiple required accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,.zip">
+                <label for="portal-descripcion" class="portal-descripcion-label">Descripción para estos archivos (opcional; se aplica a todos los que adjunte ahora)</label>
+                <input id="portal-descripcion" type="text" name="descripcion" maxlength="300" placeholder="Ej. Certificados de calidad 2024">
+                <button class="btn ghost" type="submit">Adjuntar archivos</button>
+            </form>
+            {% endif %}
+        </section>
+
+        <section class="portal-card portal-step portal-enviar" id="enviar">
+            <div class="portal-section-head"><span class="portal-step-number">3</span><div><span class="eyebrow">Último paso</span><h2>Envíe su cotización</h2></div></div>
+            {% if abierto %}
+            {% if estado.clave == "enviada" %}
+            <p class="hint-text">Su cotización fue enviada el {{ p.fecha_cotizacion_enviada | fecha_hora }}. Si cambia el monto o los archivos, vuelva a enviarla para que AMSAC reciba la versión actualizada.</p>
+            {% else %}
+            <p class="hint-text">Al enviar, recibirá una constancia por correo y el analista de AMSAC recibirá el aviso. Podrá volver a entrar y actualizar su cotización mientras la recepción siga abierta.</p>
+            {% endif %}
+            <form action="/postor/{{ token }}/enviar" method="post" data-confirm="¿Enviar su cotización a AMSAC?">
+                <button class="btn" type="submit">{{ "Volver a enviar la cotización actualizada" if p.estado == "COTIZO" else "Enviar cotización" }}</button>
+            </form>
+            {% elif estado.clave == "seleccionado" %}
+            <p>Su propuesta fue seleccionada. {% if contacto %}{{ contacto.nombre }}{% else %}El analista de AMSAC{% endif %} se comunicará con usted para los pasos siguientes.</p>
+            {% elif estado.clave == "no_seleccionado" %}
+            <p>El proceso concluyó. Gracias por participar; en esta oportunidad se seleccionó otra propuesta.</p>
+            {% elif p.estado == "COTIZO" %}
+            <p>La recepción de cotizaciones está cerrada. Su cotización quedó registrada{% if p.fecha_cotizacion_enviada %} (enviada el {{ p.fecha_cotizacion_enviada | fecha_hora }}){% endif %}.</p>
+            {% else %}
+            <p>La recepción de cotizaciones cerró sin recibir su cotización.{% if contacto %} Si cree que es un error, escriba a {{ contacto.nombre }} · <a href="mailto:{{ contacto.correo }}">{{ contacto.correo }}</a>.{% endif %}</p>
+            {% endif %}
+        </section>
+
+        {% if abierto and estado.clave == "borrador" %}
+        {# Barra fija al pie: el botón Enviar siempre a la vista mientras falte enviar. #}
+        <div class="portal-barra" role="region" aria-label="Falta enviar su cotización">
+            <span class="provider-status-badge borrador">Borrador guardado · falta enviar</span>
+            <form action="/postor/{{ token }}/enviar" method="post" data-confirm="¿Enviar su cotización a AMSAC?">
+                <button class="btn" type="submit">Enviar cotización</button>
+            </form>
+        </div>
+        {% endif %}
+        {% endif %}
+
+        {% if orden_para_firmar %}
+        <section class="portal-card" id="orden-firma">
+            <span class="eyebrow">ORDEN DE SERVICIO</span>
+            <h2>Firme y devuelva la orden N.° {{ orden_para_firmar.numero_orden }}</h2>
+            <p>Descargue la orden firmada por AMSAC, fírmela por su empresa y devuelva el PDF aquí.</p>
+            {% if orden_para_firmar.fecha_limite_devolucion %}<p class="provider-status-badge">Fecha límite de devolución: {{ orden_para_firmar.fecha_limite_devolucion | fecha }}.</p>{% endif %}
+            <a class="btn ghost" href="/postor/{{ token }}/orden/pdf" target="_blank" rel="noopener">Abrir orden en PDF</a>
+            {% if orden_devuelta %}
+            <p class="provider-status-badge">Orden firmada recibida el {{ orden_devuelta.fecha_carga | fecha_hora }}.</p>
+            {% elif orden_para_firmar.fecha_limite_devolucion and orden_para_firmar.fecha_limite_devolucion < hoy %}
+            <p class="alert-box warning">El plazo terminó. Solicite al analista que amplíe la fecha límite y le reenvíe la orden.</p>
+            {% else %}
+            <form class="portal-form" action="/postor/{{ token }}/orden/devolver" method="post" enctype="multipart/form-data">
+                <label for="orden-firmada-pdf">Orden firmada por su empresa (PDF)</label>
+                <input id="orden-firmada-pdf" type="file" name="file" accept="application/pdf,.pdf" required>
+                <small class="hint-text">PDF, máx. {{ max_pdf_mb | default(25) }} MB.</small>
+                <button class="btn" type="submit">Devolver orden firmada</button>
+            </form>
+            {% endif %}
+        </section>
+        {% endif %}
+    </main>
+
+    <footer class="portal-pie">
+        <div class="portal-pie-inner">
+            {% if contacto and paso == "portal" %}
+            <small>Consultas: <b>{{ contacto.nombre }}</b> · <a href="mailto:{{ contacto.correo }}">{{ contacto.correo }}</a></small>
+            {% else %}
+            <small>Consultas: responda al correo de la invitación.</small>
+            {% endif %}
+            <small>Este enlace es personal: no lo comparta. AMSAC nunca le pedirá contraseñas ni pagos por este medio.</small>
+        </div>
+    </footer>
+
+    <script>
+    // Confirmaciones de los formularios (data-confirm), como en la app interna.
+    document.querySelectorAll("form[data-confirm]").forEach(function (f) {
+        f.addEventListener("submit", function (ev) { if (!window.confirm(f.getAttribute("data-confirm"))) ev.preventDefault(); });
+    });
+    // Código de acceso: al pegar "482 913" quedan solo los 6 dígitos.
+    var codigo = document.getElementById("portal-codigo");
+    if (codigo) {
+        codigo.addEventListener("input", function () {
+            var limpio = codigo.value.replace(/\D/g, "").slice(0, 6);
+            if (limpio !== codigo.value) codigo.value = limpio;
+        });
+    }
+    </script>
+</body>
+</html>

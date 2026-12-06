@@ -1,0 +1,26 @@
+﻿<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>Ingresar | Contratos Menores AMSAC</title>
+    <meta name="theme-color" content="#067a6b">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="Contratos Menores">
+    <link rel="manifest" href="/static/manifest.webmanifest?v=mobile-brand-2">
+    <link rel="apple-touch-icon" href="/static/img/icon-180.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+    <link rel="stylesheet" href="/static/app.css?v={{ static_version('app.css') }}-mobile-brand-5">
+    <link rel="stylesheet" href="/static/mobile.css?v={{ static_version('mobile.css') }}">
+    <link rel="stylesheet" href="/static/modern-guidance.css?v={{ static_version('modern-guidance.css') }}">
+    <link rel="stylesheet" href="/static/design-system.css?v={{ static_version('design-system.css') }}">
+</head>
+<body class="login">
+    <main id="login-vue" data-state='{{ vue_state | tojson }}'></main>
+    <noscript><a class="btn btn-ms" href="/auth/login">Ingresar con Microsoft 365</a></noscript>
+    <script type="module" src="/static/vue/login.js?v={{ static_version('vue/login.js') }}"></script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+{% if tdr.estado == 'PENDIENTE_FIRMA' %}
+<section class="card" id="documentos-posteriores" aria-labelledby="documentos-posteriores-titulo">
+  <span class="eyebrow">Próxima etapa · Después de la firma</span>
+  <h2 id="documentos-posteriores-titulo">Proveedores propuestos y documentos adicionales</h2>
+  <p class="hint-text">La revisión técnica terminó. Esta opción se habilitará cuando firmen el elaborador y el jefe de área. Ambos documentos son opcionales.</p>
+</section>
+{% elif tdr.estado == 'CONFORME' %}
+<details class="card tdrd-posteriores" id="documentos-posteriores" aria-labelledby="documentos-posteriores-titulo" {% if not tdr.anexos_confirmados %}open{% endif %}>
+  <summary class="tdrd-posteriores-cab">
+    <span class="tdrd-posteriores-icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="/static/vendor/lucide/icons.svg#lucide-files"></use></svg></span>
+    <div><span class="eyebrow">Después de las firmas</span><h2 id="documentos-posteriores-titulo">Documentos opcionales</h2><p>{{ 'Etapa confirmada' if tdr.anexos_confirmados else 'Pendiente de confirmación' }} · Consulte proveedores y anexos.</p></div>
+  </summary>
+  <div class="tdrd-posteriores-estados">
+    <div><span>01 · Proveedores propuestos</span><strong>{{ 'Documento firmado' if tdr.proveedores_firmado else 'Pendiente de firma' if tdr.proveedores_url_archivo else 'Sin registrar' }}</strong></div>
+    <div><span>02 · Documento adicional</span><strong>{{ 'Registrado' if tdr.informe_url_archivo else 'Sin registrar' }}</strong></div>
+    <div><span>Estado de la etapa</span><strong class="{{ 'completo' if tdr.anexos_confirmados else 'pendiente' }}">{{ 'Confirmada' if tdr.anexos_confirmados else 'Pendiente de confirmación' }}</strong></div>
+  </div>
+  <div class="tdrd-posteriores-pie">
+    <p>{% if tdr.anexos_confirmados %}El analista ya fue avisado y puede continuar.{% elif puede_firmar_proveedores %}Firme la propuesta de proveedores para avisar al analista.{% elif puede_registrar_posteriores %}Puede registrar documentos o confirmar que no presentará ninguno.{% else %}Le corresponde a quien elaboró el TDR/EETT. Después se avisará al analista.{% endif %}</p>
+    {% if puede_firmar_proveedores %}<a class="btn" href="/tdr-eett/{{ tdr.id }}/documentos-posteriores">Revisar y firmar proveedores</a>{% elif puede_registrar_posteriores and not tdr.anexos_confirmados %}<a class="btn" href="/tdr-eett/{{ tdr.id }}/documentos-posteriores">Registrar o confirmar documentos</a>{% endif %}
+  </div>
+</details>
+{% endif %}

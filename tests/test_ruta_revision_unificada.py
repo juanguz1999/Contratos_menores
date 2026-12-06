@@ -1,0 +1,97 @@
+"""La misma ruta por especialidades rige los PDF subidos y los documentos elaborados."""
+
+from _qa_datos import BaseQA
+
+from app.models import ConfiguracionRevisionPaso
+from app.services import documentos_tecnicos as dt
+
+
+class RutaRevisionUnificada(BaseQA):
+    def setUp(self):
+        super().setUp()
+        self.autor = self.usuario("USUARIO", "Autor QA")
+        self.jefe = self.usuario("USUARIO", "Jefe QA")
+        self.compras = self.usuario("ANALISTA_COMPRAS", "Compras QA")
+        self.presupuesto = self.usuario("PRESUPUESTO", "Presupuesto QA")
+        self.db.query(ConfiguracionRevisionPaso).filter(
+            ConfiguracionRevisionPaso.tipo == "TDR"
+        ).delete(synchronize_session=False)
+        self.db.add_all([
+            ConfiguracionRevisionPaso(tipo="TDR", orden=1, rol="ANALISTA_COMPRAS", dias=2),
+            ConfiguracionRevisionPaso(tipo="TDR", orden=2, rol="PRESUPUESTO", dias=3),
+        ])
+        self.db.commit()
+        self.autor_cl = self.cliente(self.autor.correo)
+        self.compras_cl = self.cliente(self.compras.correo)
+        self.presupuesto_cl = self.cliente(self.presupuesto.correo)
+
+    def _subir(self):
+        respuesta = self.autor_cl.post(
+            "/tdr-eett/subir",
+            data={
+                "tipo_documento": "TDR", "denominacion": "Servicio QA ruta unificada",
+                "area_usuaria": "GG", "jefe_area_id": str(self.jefe.id),
+            },
+            files={"file": self.pdf("tdr.pdf"), "proveedores": self.pdf("proveedores.pdf")},
+        )
+        self.assertEqual(respuesta.status_code, 303)
+        self.assertRegex(respuesta.headers["location"], r"^/tdr-eett/\d+$")
+        return int(respuesta.headers["location"].rsplit("/", 1)[1])
+
+    def test_pdf_subido_sigue_ruta_por_especialidades_y_pasa_a_firma(self):
+        tid = self._subir()
+        pasos = list(self.sql(
+            "SELECT Rol, Dias FROM cm.TdrRevisionPaso WHERE TdrFirmadoId=:id "
+            "AND Version=1 ORDER BY Orden", id=tid,
+        ))
+        self.assertEqual(pasos, [("ANALISTA_COMPRAS", 2), ("PRESUPUESTO", 3)])
+        self.assertIn(self.compras.correo, self.correos[-1]["para"])
+        self.assertNotIn(self.presupuesto.correo, self.correos[-1]["para"])
+
+        fuera_de_turno = self.presupuesto_cl.post(
+            f"/tdr-eett/{tid}/verificar", data={"decision": "CONFORME"}
+        )
+        self.assertEqual(fuera_de_turno.status_code, 303)
+        self.assertEqual(self.leer_tdr(tid)["Estado"], "PENDIENTE_VERIFICACION")
+
+        self.compras_cl.post(f"/tdr-eett/{tid}/verificar", data={"decision": "CONFORME"})
+        self.assertEqual(self.leer_tdr(tid)["Estado"], "PENDIENTE_VERIFICACION")
+        self.assertIn(self.presupuesto.correo, self.correos[-1]["para"])
+        self.presupuesto_cl.post(f"/tdr-eett/{tid}/verificar", data={"decision": "CONFORME"})
+        self.assertEqual(self.leer_tdr(tid)["Estado"], "PENDIENTE_FIRMA")
+
+    def test_pdf_observado_reinicia_la_misma_ruta_en_nueva_version(self):
+        tid = self._subir()
+        self.compras_cl.post(
+            f"/tdr-eett/{tid}/verificar",
+            data={"decision": "OBSERVADO", "observacion": "Corregir presupuesto"},
+        )
+        self.assertEqual(self.leer_tdr(tid)["Estado"], "OBSERVADO")
+        respuesta = self.autor_cl.post(
+            f"/tdr-eett/{tid}/nueva-version", files={"file": self.pdf("v2.pdf")}
+        )
+        self.assertEqual(respuesta.status_code, 303)
+        self.assertEqual((self.leer_tdr(tid)["Estado"], self.leer_tdr(tid)["Version"]),
+                         ("PENDIENTE_VERIFICACION", 2))
+        self.assertIn(self.compras.correo, self.correos[-1]["para"])
+
+    def test_documento_elaborado_usa_los_mismos_pasos(self):
+        tdr = self.tdr(self.autor)
+        dt.preparar_pasos(self.db, tdr, {})
+        self.db.commit()
+        pasos = [(p.rol, p.dias) for p in dt.pasos_vigentes(tdr)]
+        self.assertEqual(pasos, [("ANALISTA_COMPRAS", 2), ("PRESUPUESTO", 3)])
+
+    def test_administracion_muestra_una_sola_ruta_de_revision(self):
+        administrador = self.usuario("ADMINISTRADOR", "Administrador QA")
+        pagina = self.cliente(administrador.correo).get("/admin/flujos")
+        self.assertEqual(pagina.status_code, 200)
+        self.assertIn("Se aplica por igual a TDR/EETT elaborados", pagina.text)
+        self.assertNotIn("Validación de los documentos del requerimiento", pagina.text)
+        self.assertIn("Aprobación del expediente", pagina.text)
+        self.assertIn('id="flujo-expediente"', pagina.text)
+        self.assertNotIn('class="fl-otros"', pagina.text)
+        self.assertNotIn('id="firmas-cargos"', pagina.text)
+        usuarios = self.cliente(administrador.correo).get("/admin/usuarios")
+        self.assertEqual(usuarios.status_code, 200)
+        self.assertNotIn('id="firmantes-cargos"', usuarios.text)

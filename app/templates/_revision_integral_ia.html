@@ -1,0 +1,194 @@
+<section class="card revision-integral-ia" id="revision-integral-ia" data-tid="{{ tdr.id }}" data-editor="{{ '1' if editor_ia|default(false) else '0' }}" data-ia-disponible="{{ '1' if ia_disponible else '0' }}" aria-labelledby="revision-integral-titulo">
+    <div class="revision-integral-cab">
+        <div>
+            <span class="eyebrow">Revisión opcional</span>
+            <h2 id="revision-integral-titulo">Revisar todo el {{ tdr.tipo_documento }} con IA</h2>
+            <p>Busca contradicciones, datos incompatibles, requisitos ambiguos y vacíos relevantes en el {{ 'borrador guardado' if editor_ia|default(false) else 'PDF vigente' }}. Revise cada hallazgo antes de corregir el documento; la IA puede equivocarse.</p>
+        </div>
+        {% if puede_revisar_ia %}
+        <button class="btn btn-analyze compact" type="button" data-revision-iniciar{{ ' disabled' if not ia_disponible else '' }}>
+            <svg class="amsac-neural-logo btn-analyze-icon" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+                <circle class="amsac-svg-ring" cx="50" cy="50" r="45" />
+                <circle class="amsac-svg-ring-dashed" cx="50" cy="50" r="39" />
+                <path class="amsac-svg-mountain" d="M 15 60 L 35 40 L 45 48 L 60 25 L 85 60" />
+                <circle class="amsac-svg-node" cx="35" cy="40" r="3" />
+                <circle class="amsac-svg-node" cx="60" cy="25" r="4" />
+                <path class="amsac-svg-waves" d="M 45 52 Q 55 48 68 55 M 48 57 Q 58 53 70 60" />
+                <path class="amsac-svg-river" d="M 15 68 Q 50 65 85 68" />
+                <path class="amsac-svg-bird b1" d="M 22 35 Q 25 32 28 35 Q 31 32 34 35" />
+                <path class="amsac-svg-bird b2" d="M 30 28 Q 32 25 34 28 Q 36 25 38 28" />
+            </svg>
+            <span>Evaluar documento con IA</span>
+        </button>
+        {% endif %}
+    </div>
+    {% if puede_revisar_ia and not ia_disponible %}<p class="hint-text">La revisión con IA no está disponible en este momento.</p>{% endif %}
+    {% if editor_ia|default(false) %}<p class="hint-text" data-revision-guardar hidden>Guarde los cambios del borrador para analizar la versión actual.</p>{% endif %}
+    <p class="revision-integral-estado" data-revision-estado role="status" aria-live="polite">Consultando revisiones anteriores…</p>
+    <div class="revision-integral-resultados" data-revision-resultados hidden></div>
+</section>
+<div class="ai-overlay" id="revision-integral-modal" aria-hidden="true">
+  <div class="ai-modal" role="dialog" aria-modal="true" aria-labelledby="revision-integral-modal-titulo" aria-describedby="revision-integral-modal-meta">
+    <div class="siri-ring" aria-hidden="true">
+      {% for i in range(6) %}<div class="dot-wrap" style="--i:{{ i }};--dot-color:var(--{{ 'green' if i % 2 == 0 else 'blue' }});"><div class="dot"></div></div>{% endfor %}
+      <div class="amsac-ai-icon-wrapper"><svg class="amsac-neural-logo" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><circle class="amsac-svg-ring" cx="50" cy="50" r="45"/><circle class="amsac-svg-ring-dashed" cx="50" cy="50" r="39"/><path class="amsac-svg-mountain" d="M 15 60 L 35 40 L 45 48 L 60 25 L 85 60"/><circle class="amsac-svg-node" cx="35" cy="40" r="3"/><circle class="amsac-svg-node" cx="60" cy="25" r="4"/><path class="amsac-svg-waves" d="M 45 52 Q 55 48 68 55 M 48 57 Q 58 53 70 60"/><path class="amsac-svg-river" d="M 15 68 Q 50 65 85 68"/></svg></div>
+    </div>
+    <div class="siri-text"><div class="siri-label" id="revision-integral-modal-titulo">Revisando el TDR/EETT con IA…</div><div class="siri-meta" id="revision-integral-modal-meta" aria-live="polite">Preparando el PDF para analizarlo completo.</div></div>
+    <div class="siri-bar" role="progressbar" aria-label="Avance de la revisión" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="revision-integral-progreso"><div class="siri-bar-fill" id="revision-integral-barra"></div></div>
+    <p class="ai-wait-note">Puede ver el progreso en esta página mientras la revisión continúa.</p>
+    <button type="button" class="ai-cancel" id="revision-integral-ocultar">Ver progreso en la página</button>
+  </div>
+</div>
+<style>
+.revision-integral-ia { margin: 18px 0; padding: 20px; }
+.revision-integral-cab { display:flex; align-items:center; justify-content:space-between; gap:20px; flex-wrap:wrap; }
+.revision-integral-cab h2 { margin:4px 0 8px; font-size:20px; }
+.revision-integral-cab p { margin:0; max-width:780px; color:var(--c-muted); line-height:1.5; }
+.revision-integral-estado { margin:14px 0 0; color:var(--c-muted); }
+.revision-integral-resultados { margin-top:16px; display:grid; gap:12px; }
+.revision-integral-resultados[hidden] { display:none; }
+.revision-integral-hallazgo { padding:14px 16px; border:1px solid var(--c-border); border-radius:10px; background:var(--c-surface-2); }
+.revision-integral-hallazgo h3 { margin:0 0 8px; font-size:15px; }
+.revision-integral-hallazgo p { margin:6px 0; line-height:1.5; }
+.revision-integral-hallazgo small { color:var(--c-muted); }
+.revision-integral-resultados .dt-ai-resumen{padding:16px 18px;border:1px solid var(--info-bd,var(--c-border));border-left:4px solid var(--blue);border-radius:10px;background:var(--info-bg,var(--c-surface))}
+.revision-integral-resultados .dt-ai-resumen>strong{display:block;font-size:16px}.revision-integral-resultados .dt-ai-resumen p{margin:9px 0 0}
+.revision-integral-resultados .dt-ai-controles{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.revision-integral-resultados .dt-ai-filtros{display:flex;flex-wrap:wrap;gap:7px}
+.revision-integral-resultados :is(.dt-ai-filtro,.dt-ai-mas){border:1px solid var(--c-border);border-radius:999px;background:var(--c-surface);color:var(--c-text-2);padding:8px 12px;cursor:pointer;font:inherit;font-size:12px;font-weight:700}
+.revision-integral-resultados .dt-ai-filtro[aria-pressed="true"]{border-color:var(--blue);background:var(--info-bg);color:var(--c-link)}
+.revision-integral-resultados input[type="search"]{width:min(100%,260px);min-height:36px;padding:8px 11px;border:1px solid var(--c-border);border-radius:8px;background:var(--c-surface);color:var(--c-text)}
+.revision-integral-resultados .dt-ai-lista{display:grid;gap:9px}.revision-integral-resultados .dt-ai-hallazgo{border:1px solid var(--c-border);border-left:3px solid var(--c-border-strong);border-radius:9px;background:var(--c-surface);overflow:hidden}
+.revision-integral-resultados .dt-ai-hallazgo.dt-ai-alta{border-left-color:var(--danger-fg)}.revision-integral-resultados .dt-ai-hallazgo.dt-ai-media{border-left-color:var(--warning-fg)}.revision-integral-resultados .dt-ai-hallazgo.dt-ai-baja{border-left-color:var(--c-link)}
+.revision-integral-resultados .dt-ai-hallazgo summary{display:flex;align-items:center;gap:10px;padding:13px 15px;cursor:pointer;list-style:none}.revision-integral-resultados .dt-ai-hallazgo summary::-webkit-details-marker{display:none}
+.revision-integral-resultados .dt-ai-hallazgo summary strong{flex:1;min-width:0}.revision-integral-resultados .dt-ai-numero{font-weight:800;color:var(--c-muted)}.revision-integral-resultados .dt-ai-pagina{font-size:11px;color:var(--c-muted)}
+.revision-integral-resultados .dt-ai-prioridad{border-radius:999px;padding:4px 9px;background:var(--neutral-bg);font-size:10px;font-weight:800;text-transform:capitalize}.revision-integral-resultados .dt-ai-prioridad.dt-ai-alta{background:var(--danger-bg);color:var(--danger-fg)}.revision-integral-resultados .dt-ai-prioridad.dt-ai-media{background:var(--warning-bg);color:var(--warning-fg)}.revision-integral-resultados .dt-ai-prioridad.dt-ai-baja{background:var(--info-bg);color:var(--c-link)}
+.revision-integral-resultados .dt-ai-cuerpo{padding:0 16px 15px 43px;border-top:1px solid var(--c-border)}.revision-integral-resultados .dt-ai-cuerpo p{margin:10px 0 0;font-size:12px}.revision-integral-resultados .dt-ai-pie{display:flex;justify-content:space-between;align-items:center;gap:10px;color:var(--c-muted);font-size:11px}
+@media(max-width:700px){.revision-integral-resultados input[type="search"]{width:100%}.revision-integral-resultados .dt-ai-hallazgo summary{flex-wrap:wrap}.revision-integral-resultados .dt-ai-hallazgo summary strong{flex-basis:calc(100% - 45px)}.revision-integral-resultados .dt-ai-cuerpo{padding-left:16px}}
+</style>
+<script>
+(function () {
+    var panel = document.getElementById('revision-integral-ia');
+    if (!panel) return;
+    var url = '/tdr-eett/' + panel.dataset.tid + '/revision-ia';
+    var boton = panel.querySelector('[data-revision-iniciar]');
+    var estado = panel.querySelector('[data-revision-estado]');
+    var resultados = panel.querySelector('[data-revision-resultados]');
+    var timer = null;
+    var modal = document.getElementById('revision-integral-modal');
+    var modalMeta = document.getElementById('revision-integral-modal-meta');
+    var barra = document.getElementById('revision-integral-barra');
+    var progreso = document.getElementById('revision-integral-progreso');
+    var ocultar = document.getElementById('revision-integral-ocultar');
+    var modalOcultado = false;
+    function cerrarModal() { modal.classList.remove('active'); modal.setAttribute('aria-hidden','true'); }
+    function abrirModal() { modalOcultado=false; barra.style.width='0%'; progreso.setAttribute('aria-valuenow','0'); modal.classList.add('active'); modal.setAttribute('aria-hidden','false'); ocultar.focus(); }
+    ocultar.addEventListener('click',function(){ modalOcultado=true; cerrarModal(); });
+    modal.addEventListener('keydown',function(e){ if(e.key==='Escape'){e.preventDefault();ocultar.click();} });
+    var formulario = panel.dataset.editor === '1' ? document.getElementById('dt-editor') : null;
+    function puedeIniciar() { return panel.dataset.iaDisponible === '1' && (!formulario || (formulario.dataset.documentoGuardado === '1' && !formulario.classList.contains('dt-con-cambios'))); }
+    function actualizarBoton() {
+        if (boton) boton.disabled = !puedeIniciar();
+        var aviso = panel.querySelector('[data-revision-guardar]');
+        if (aviso) aviso.hidden = !formulario.classList.contains('dt-con-cambios');
+    }
+    function texto(elemento, valor) { elemento.textContent = valor || ''; }
+    function linea(destino, etiqueta, valor) {
+        if (!valor) return;
+        var p = document.createElement('p');
+        var b = document.createElement('strong');
+        b.textContent = etiqueta + ': ';
+        p.appendChild(b);
+        p.appendChild(document.createTextNode(valor));
+        destino.appendChild(p);
+    }
+    function mostrar(data) {
+        resultados.replaceChildren();
+        if (data.estado === 'SIN_REVISION' || data.version_actual === false) {
+            texto(estado, 'Aún no se ha revisado esta versión con IA.');
+            resultados.hidden = true;
+            if (boton) boton.querySelector('span').textContent='Evaluar PDF actual con IA';
+            actualizarBoton();
+            return;
+        }
+        if (data.estado === 'EN_CURSO') {
+            var revisados=data.bloques_revisados||0,total=data.total_bloques||0;
+            texto(estado, 'Revisando ' + revisados + ' de ' + (total || '…') + ' partes del PDF. Puede volver luego.');
+            modalMeta.textContent=total?'Revisando '+revisados+' de '+total+' partes del PDF.':'Extrayendo y preparando el texto del PDF…';
+            var porcentaje=total?Math.min(95,Math.round(revisados/total*90)):5;
+            barra.style.width=porcentaje+'%';progreso.setAttribute('aria-valuenow',String(porcentaje));
+            if (boton) boton.disabled = true;
+            timer = setTimeout(cargar, 4000);
+            return;
+        }
+        actualizarBoton();
+        if (data.estado === 'ERROR') {
+            cerrarModal();
+            texto(estado, 'La revisión quedó incompleta: ' + (data.error || 'no se pudo continuar') + '. Puede reintentarla.');
+            resultados.hidden = true;
+            return;
+        }
+        var hallazgos = Array.isArray(data.hallazgos) ? data.hallazgos : [];
+        barra.style.width='100%';progreso.setAttribute('aria-valuenow','100');cerrarModal();
+        texto(estado, 'Revisión completa de ' + (data.paginas || 'todas las') + ' páginas y ' + (data.total_bloques || 0) + ' partes. ' + hallazgos.length + ' posible' + (hallazgos.length === 1 ? ' hallazgo.' : 's hallazgos.'));
+        resultados.hidden = false;
+        var resumen=document.createElement('div');resumen.className='dt-ai-resumen';
+        var titulo=document.createElement('strong');titulo.textContent=hallazgos.length+' posibles hallazgos · '+(data.paginas||'Todas las')+' páginas revisadas';resumen.appendChild(titulo);
+        if (data.evaluado_por) linea(resumen,'Evaluado por',data.evaluado_por);
+        linea(resumen,'Resumen',data.resumen);resultados.appendChild(resumen);
+        if (!hallazgos.length) { linea(resultados,'Resultado','La IA no señaló inconsistencias. Revise el PDF de todos modos.');return; }
+        var prioridad=function(item){var p=String(item.severidad||'').toLowerCase().trim();return ['alta','media','baja'].includes(p)?p:'sin clasificar';};
+        var orden={alta:0,media:1,baja:2,'sin clasificar':3};
+        var lista=hallazgos.map(function(item,i){return {item:item,indice:i};}).sort(function(a,b){return orden[prioridad(a.item)]-orden[prioridad(b.item)]||a.indice-b.indice;});
+        var controles=document.createElement('div');controles.className='dt-ai-controles';
+        var filtros=document.createElement('div');filtros.className='dt-ai-filtros';filtros.setAttribute('role','group');filtros.setAttribute('aria-label','Filtrar hallazgos por prioridad');
+        var buscar=document.createElement('input');buscar.type='search';buscar.placeholder='Buscar en los hallazgos…';buscar.setAttribute('aria-label','Buscar en los hallazgos');
+        controles.append(filtros,buscar);resultados.appendChild(controles);
+        var tarjetas=document.createElement('div');tarjetas.className='dt-ai-lista';resultados.appendChild(tarjetas);
+        var pie=document.createElement('div');pie.className='dt-ai-pie';var contador=document.createElement('span');var mas=document.createElement('button');mas.type='button';mas.className='dt-ai-mas';mas.textContent='Mostrar 10 más';pie.append(contador,mas);resultados.appendChild(pie);
+        var filtro='todos',limite=10;
+        function pintar(){
+            var termino=buscar.value.toLocaleLowerCase().trim();
+            var visibles=lista.filter(function(entry){var item=entry.item;return (filtro==='todos'||prioridad(item)===filtro)&&(!termino||[item.tipo,item.pagina,item.evidencia,item.explicacion,item.sugerencia].some(function(v){return String(v||'').toLocaleLowerCase().includes(termino);}));});
+            tarjetas.replaceChildren();
+            visibles.slice(0,limite).forEach(function(entry,pos){var item=entry.item;var card=document.createElement('details');card.className='dt-ai-hallazgo dt-ai-'+prioridad(item).replace(' ','-');if(!termino&&filtro==='todos'&&pos===0)card.open=true;
+                var sum=document.createElement('summary');var num=document.createElement('span');num.className='dt-ai-numero';num.textContent=String(entry.indice+1).padStart(2,'0');var nombre=document.createElement('strong');nombre.textContent=item.tipo||'Posible inconsistencia';var pagina=document.createElement('span');pagina.className='dt-ai-pagina';pagina.textContent=item.pagina?'Pág. '+item.pagina:'Página no indicada';var badge=document.createElement('span');badge.className='dt-ai-prioridad dt-ai-'+prioridad(item).replace(' ','-');badge.textContent=prioridad(item);sum.append(num,nombre,pagina,badge);card.appendChild(sum);
+                var cuerpo=document.createElement('div');cuerpo.className='dt-ai-cuerpo';linea(cuerpo,'Evidencia',item.evidencia);linea(cuerpo,'Por qué revisarlo',item.explicacion);linea(cuerpo,'Sugerencia',item.sugerencia);card.appendChild(cuerpo);tarjetas.appendChild(card);});
+            if(!visibles.length){var vacio=document.createElement('p');vacio.textContent='No hay hallazgos con este filtro.';tarjetas.appendChild(vacio);}
+            contador.textContent='Mostrando '+Math.min(limite,visibles.length)+' de '+visibles.length+' hallazgos';mas.hidden=visibles.length<=limite;
+        }
+        ['todos','alta','media','baja'].forEach(function(valor){var cantidad=valor==='todos'?hallazgos.length:hallazgos.filter(function(h){return prioridad(h)===valor;}).length;var b=document.createElement('button');b.type='button';b.className='dt-ai-filtro';b.textContent=(valor==='todos'?'Todos':valor[0].toUpperCase()+valor.slice(1))+' · '+cantidad;b.setAttribute('aria-pressed',String(valor===filtro));b.addEventListener('click',function(){filtro=valor;limite=10;filtros.querySelectorAll('button').forEach(function(x){x.setAttribute('aria-pressed',String(x===b));});pintar();});filtros.appendChild(b);});
+        buscar.addEventListener('input',function(){limite=10;pintar();});mas.addEventListener('click',function(){limite+=10;pintar();});pintar();
+        if (!modalOcultado) resultados.scrollIntoView({behavior:'smooth',block:'nearest'});
+    }
+    async function cargar() {
+        try {
+            var respuesta = await fetch(url, { credentials:'same-origin', cache:'no-store' });
+            if (!respuesta.ok) throw new Error('No se pudo consultar la revisión.');
+            mostrar(await respuesta.json());
+        } catch (error) {
+            cerrarModal();
+            texto(estado, error.message);
+            timer = setTimeout(cargar, 8000);
+        }
+    }
+    if (boton) boton.addEventListener('click', async function () {
+        boton.disabled = true;
+        abrirModal();
+        texto(estado, 'Preparando el PDF del documento guardado…');
+        try {
+            var respuesta = await fetch(url, { method:'POST', credentials:'same-origin' });
+            var data = await respuesta.json();
+            if (!respuesta.ok) throw new Error(data.error || 'No se pudo iniciar la revisión.');
+            if (timer) clearTimeout(timer);
+            cargar();
+        } catch (error) {
+            cerrarModal();
+            actualizarBoton();
+            texto(estado, error.message);
+        }
+    });
+    if (formulario) formulario.addEventListener('input', function () { setTimeout(actualizarBoton, 0); });
+    cargar();
+})();
+</script>

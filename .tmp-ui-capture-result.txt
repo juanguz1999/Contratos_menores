@@ -1,0 +1,72 @@
+﻿390px /
+390px /requerimientos
+390px /expedientes
+390px /mis-expedientes
+390px /aprobaciones
+390px /tdr
+390px /tdr-eett
+390px /firmas
+390px /cmn
+390px /admin/usuarios
+390px /admin/asignaciones
+390px /admin/flujos
+390px /auditoria
+390px /configuracion
+390px /ayuda
+390px /notificaciones
+390px /documentos-tecnicos/nuevo
+390px /directorio-proveedores
+390px /directorio-proveedores/nuevo
+390px /mi-sello
+390px /presupuesto
+390px /tdr-eett/384
+390px /expedientes/455
+390px /expedientes/455/revision
+390px /documentos-tecnicos/384
+390px /qa-tdr-documentos-posteriores
+390px /login
+390px /qa-postor-correo
+390px /qa-postor-codigo
+390px /qa-postor-error
+390px /qa-error
+390px /qa-analista-tdr
+1440px /
+1440px /requerimientos
+1440px /expedientes
+1440px /mis-expedientes
+1440px /aprobaciones
+1440px /tdr
+1440px /tdr-eett
+1440px /firmas
+1440px /cmn
+1440px /admin/usuarios
+1440px /admin/asignaciones
+1440px /admin/flujos
+1440px /auditoria
+1440px /configuracion
+1440px /ayuda
+1440px /notificaciones
+1440px /documentos-tecnicos/nuevo
+1440px /directorio-proveedores
+1440px /directorio-proveedores/nuevo
+1440px /mi-sello
+1440px /presupuesto
+1440px /tdr-eett/384
+1440px /expedientes/455
+1440px /expedientes/455/revision
+1440px /documentos-tecnicos/384
+1440px /qa-tdr-documentos-posteriores
+1440px /login
+1440px /qa-postor-correo
+1440px /qa-postor-codigo
+1440px /qa-postor-error
+1440px /qa-error
+1440px /qa-analista-tdr
+{
+  "vistas": 32,
+  "plantillas_sin_renderizar": [],
+  "anchos": 2,
+  "temas": 2,
+  "consistencia": null,
+  "incidencias": []
+}

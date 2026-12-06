@@ -1,0 +1,57 @@
+{#
+  Paginación numerada única (requerimientos, expedientes, auditoría…).
+
+  Uso:
+    {% from "_paginacion.html" import paginacion %}
+    {{ paginacion(pagination, params, ancla="", unidad="expedientes", posicion="bottom") }}
+
+  - pag: dict con page, total_pages, total_items, has_prev, has_next y,
+    opcionalmente, per_page / desde / hasta.
+  - params: dict con los filtros actuales (sin "page"); cada enlace los
+    conserva y solo cambia el número de página.
+  - ancla: fragmento opcional (p. ej. "#bandeja").
+#}
+{% macro paginacion(pag, params=none, ancla="", unidad="resultados", posicion="bottom", siempre_info=false) -%}
+{% if pag and (pag.total_pages > 1 or (siempre_info and pag.total_items)) %}
+{% set base = dict(params or {}) %}{% set _ = base.pop('page', none) %}
+{% set p = pag.page %}
+{% set ultima = pag.total_pages %}
+{% set por_pagina = pag.per_page or 0 %}
+{% set desde = pag.desde if pag.desde is defined and pag.desde is not none else ((p - 1) * por_pagina + 1 if pag.total_items else 0) %}
+{% set hasta = pag.hasta if pag.hasta is defined and pag.hasta is not none else ([p * por_pagina, pag.total_items] | min) %}
+<nav class="lt-pag lt-pag-{{ posicion }}" aria-label="Paginación{% if posicion == 'top' %} (arriba){% endif %}">
+    <p class="lt-pag-info">
+        Mostrando <b>{{ desde }}–{{ hasta }}</b> de <b>{{ pag.total_items }}</b> {{ unidad }}
+    </p>
+    {% if ultima > 1 %}
+    <div class="lt-pag-ctrl">
+        {% if pag.has_prev %}
+        <a class="lt-pag-btn" href="?{{ dict(base, page=p - 1) | urlencode }}{{ ancla }}" rel="prev" aria-label="Página anterior">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-chevron-left"></use></svg>
+        </a>
+        {% else %}
+        <span class="lt-pag-btn disabled" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><use href="/static/vendor/lucide/icons.svg#lucide-chevron-left"></use></svg></span>
+        {% endif %}
+        {% for n in range(1, ultima + 1) %}
+            {% if n == 1 or n == ultima or (n >= p - 1 and n <= p + 1) %}
+                {% if n == p %}
+                <span class="lt-pag-btn current" aria-current="page"><span class="sr-only">Página </span>{{ n }}</span>
+                {% else %}
+                <a class="lt-pag-btn" href="?{{ dict(base, page=n) | urlencode }}{{ ancla }}"><span class="sr-only">Página </span>{{ n }}</a>
+                {% endif %}
+            {% elif n == p - 2 or n == p + 2 %}
+                <span class="lt-pag-gap" aria-hidden="true">…</span>
+            {% endif %}
+        {% endfor %}
+        {% if pag.has_next %}
+        <a class="lt-pag-btn" href="?{{ dict(base, page=p + 1) | urlencode }}{{ ancla }}" rel="next" aria-label="Página siguiente">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-chevron-right"></use></svg>
+        </a>
+        {% else %}
+        <span class="lt-pag-btn disabled" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><use href="/static/vendor/lucide/icons.svg#lucide-chevron-right"></use></svg></span>
+        {% endif %}
+    </div>
+    {% endif %}
+</nav>
+{% endif %}
+{%- endmacro %}

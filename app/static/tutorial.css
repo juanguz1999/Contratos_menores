@@ -1,0 +1,323 @@
+/* =====================================================================
+   Recorrido guiado (tutorial.js) y página de Ayuda (/ayuda).
+   Usa los tokens de la guía visual v2 con valores de respaldo.
+   z-index: por encima de la pila de mensajes (.flash-stack: 50), del menú
+   lateral (60) y de la superposición de IA (1000).
+   ===================================================================== */
+
+/* ---------- Capa, resalte y globo ---------- */
+.amt-capa {
+    position: fixed; inset: 0; z-index: 11000;
+    background: transparent;
+}
+.amt-capa.amt-oscura { background: rgba(12, 35, 64, .55); }
+
+.amt-spot {
+    position: fixed; z-index: 11001; pointer-events: none;
+    border-radius: 8px;
+    box-shadow:
+        0 0 0 3px var(--brand-600),
+        0 0 0 6px rgba(255, 255, 255, .9),
+        0 0 0 9999px rgba(12, 35, 64, .55);
+    transition: top .22s ease, left .22s ease, width .22s ease, height .22s ease, opacity .15s ease;
+}
+.amt-spot[hidden] { display: none; }
+
+.amt-globo {
+    position: fixed; z-index: 11002;
+    width: min(380px, calc(100vw - 32px));
+    background: var(--c-surface);
+    color: var(--c-text);
+    border: 1px solid var(--c-border);
+    border-radius: var(--r-md, 10px);
+    box-shadow: 0 18px 48px rgba(4, 12, 26, .28), 0 2px 6px rgba(4, 12, 26, .12);
+    padding: 16px 18px 14px;
+    font-family: inherit;
+    font-size: var(--fs-base, 14px);
+    line-height: 1.45;
+    animation: amt-entrar .18s ease-out;
+}
+.amt-globo.amt-centro {
+    top: 50% !important; left: 50% !important;
+    transform: translate(-50%, -50%);
+    width: min(440px, calc(100vw - 32px));
+    animation: none;
+}
+.amt-globo.amt-movil,
+.amt-globo.amt-movil.amt-centro {
+    top: auto !important; left: 8px !important; right: 8px; bottom: 8px;
+    width: auto; transform: none;
+    max-height: 48vh; overflow-y: auto;
+}
+@keyframes amt-entrar { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+.amt-cabecera { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.amt-recorrido { font-size: var(--fs-xs, 12px); font-weight: 600; color: var(--c-brand-text); }
+.amt-cerrar {
+    display: grid; place-items: center; width: 30px; height: 30px; margin: -6px -8px 0 0;
+    border: 0; border-radius: var(--r-sm, 6px); background: transparent; color: var(--c-muted); cursor: pointer;
+}
+.amt-cerrar:hover { background: var(--c-surface-2); color: var(--c-text); }
+.amt-titulo { margin: 0 0 6px; font-size: var(--fs-md, 15px); font-weight: 700; line-height: 1.25; color: var(--c-text); }
+/* El título recibe el foco por programa (para que se lea el paso): sin contorno. */
+.amt-titulo:focus, .amt-titulo:focus-visible { outline: none; }
+.amt-texto { margin: 0; color: var(--c-text-2); }
+.amt-texto b { color: var(--c-text); font-weight: 600; }
+
+.amt-pie { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; margin-top: 14px; }
+.amt-contador { font-size: var(--fs-xs, 12px); font-weight: 500; color: var(--c-muted); font-variant-numeric: tabular-nums; }
+.amt-botones { display: flex; gap: 8px; margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
+
+.amt-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    min-height: 32px; padding: 0 12px;
+    font: inherit; font-size: var(--fs-sm, 13px); font-weight: 600;
+    border-radius: var(--r-sm, 6px); border: 1px solid transparent; cursor: pointer;
+}
+.amt-btn[hidden] { display: none; }
+.amt-btn:disabled { opacity: .45; cursor: not-allowed; }
+.amt-btn-pri { background: var(--brand-600); color: #fff; }
+.amt-btn-pri:hover { background: var(--brand-700); }
+.amt-btn-sec { background: var(--c-surface); color: var(--c-text); border-color: var(--c-border-strong); }
+.amt-btn-sec:hover:not(:disabled) { background: var(--c-surface-2); }
+.amt-btn-link { background: transparent; color: var(--c-link); padding: 0 6px; }
+.amt-btn-link:hover { text-decoration: underline; }
+.amt-btn:focus-visible, .amt-cerrar:focus-visible, .amt-menu-item:focus-visible {
+    outline: none; box-shadow: var(--focus-ring, 0 0 0 3px rgba(22, 75, 125, .35));
+}
+
+/* ---------- Práctica ("aprender haciendo") ---------- */
+.amt-practica {
+    display: flex; flex-direction: column; gap: 4px;
+    margin-top: 12px; padding: 10px 12px;
+    background: var(--brand-50);
+    border: 1px solid var(--success-bd); border-left: 3px solid var(--brand-600);
+    border-radius: var(--r-sm, 6px);
+}
+.amt-practica[hidden] { display: none; }
+.amt-practica-etiqueta {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: var(--fs-xs, 12px); font-weight: 700; color: var(--c-brand-text);
+}
+.amt-practica-texto { margin: 0; color: var(--c-text); }
+.amt-practica-texto b { font-weight: 600; }
+.amt-logro { margin: 0; }
+.amt-logro:empty { display: none; }
+.amt-logro:not(:empty) {
+    display: flex; align-items: flex-start; gap: 8px;
+    margin-top: 10px; padding: 8px 12px;
+    background: var(--success-bg); color: var(--success-fg);
+    border-radius: var(--r-sm, 6px); font-size: var(--fs-sm, 13px);
+}
+.amt-logro svg { flex-shrink: 0; margin-top: 1px; }
+.amt-logro span { color: var(--c-text); }
+.amt-logro b { color: var(--success-fg); font-weight: 700; }
+.amt-hecho .amt-practica { opacity: .65; }
+
+/* El elemento de práctica se puede pulsar: resalte con pulso suave. */
+.amt-spot.amt-spot-practica {
+    box-shadow:
+        0 0 0 3px var(--brand-600),
+        0 0 0 7px rgba(6, 122, 107, .28),
+        0 0 0 9999px rgba(12, 35, 64, .55);
+    animation: amt-pulso 1.6s ease-in-out infinite;
+}
+@keyframes amt-pulso {
+    0%, 100% { box-shadow: 0 0 0 3px var(--brand-600), 0 0 0 5px rgba(6, 122, 107, .30), 0 0 0 9999px rgba(12, 35, 64, .55); }
+    50% { box-shadow: 0 0 0 3px var(--brand-600), 0 0 0 10px rgba(6, 122, 107, .12), 0 0 0 9999px rgba(12, 35, 64, .55); }
+}
+/* Durante un recorrido, el menú de ayuda (abierto en la práctica) va encima de la capa. */
+.amt-activo .amt-menu { z-index: 11003; }
+
+/* ---------- Menú del botón "?" ---------- */
+.amt-menu {
+    position: fixed; z-index: 10990;
+    width: min(300px, calc(100vw - 16px));
+    padding: 6px;
+    background: var(--c-surface);
+    border: 1px solid var(--c-border);
+    border-radius: var(--r-md, 10px);
+    box-shadow: 0 12px 32px rgba(4, 12, 26, .18);
+}
+.amt-menu-item {
+    display: flex; flex-direction: column; gap: 2px; width: 100%;
+    padding: 8px 10px; border: 0; border-radius: var(--r-sm, 6px);
+    background: transparent; text-align: left; font: inherit; cursor: pointer;
+    color: var(--c-text); text-decoration: none;
+}
+.amt-menu-item:hover, .amt-menu-item:focus-visible { background: var(--c-surface-2); }
+.amt-menu-item b { font-size: var(--fs-base, 14px); font-weight: 600; }
+.amt-menu-item span { font-size: var(--fs-xs, 12px); color: var(--c-muted); }
+
+/* ---------- Aviso de primera visita ----------
+   Franja bajo el título de Mi trabajo, en el flujo de la página (antes
+   flotaba abajo a la derecha y tapaba botones y mensajes). En móvil, una
+   sola línea: "Recorrido de 1 min · Empezar · ✕". */
+.amt-aviso {
+    position: static;
+    display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap;
+    width: auto; margin: 0 0 16px;
+    padding: 10px 14px;
+    background: var(--c-surface);
+    border: 1px solid var(--c-border);
+    border-left: 3px solid var(--brand-600);
+    border-radius: var(--r-md, 10px);
+    box-shadow: none;
+    font-size: var(--fs-base, 14px);
+    animation: amt-entrar .25s ease-out;
+}
+.amt-aviso-texto { display: flex; align-items: baseline; gap: 2px 8px; flex-wrap: wrap; flex: 1 1 240px; min-width: 0; }
+.amt-aviso-texto b { font-weight: 600; color: var(--c-text); }
+.amt-aviso-texto span { color: var(--c-text-2); font-size: var(--fs-sm, 13px); }
+.amt-aviso-corto { display: none; }
+.amt-aviso-botones { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.amt-aviso-cerrar {
+    display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0;
+    border: 0; border-radius: var(--r-sm, 6px); background: transparent; color: var(--c-muted); cursor: pointer;
+}
+.amt-aviso-cerrar:hover, .amt-aviso-cerrar:focus-visible { background: var(--c-surface-2); color: var(--c-text); }
+
+@media (max-width: 640px) {
+    .amt-aviso { flex-wrap: nowrap; gap: 8px; padding: 6px 6px 6px 12px; margin-bottom: 12px; }
+    .amt-aviso-texto { display: block; flex: 1 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .amt-aviso-texto b, .amt-aviso-largo { display: none; }
+    .amt-aviso-corto { display: inline; color: var(--c-text); font-weight: 600; font-size: var(--fs-base, 14px); }
+    .amt-aviso-botones .amt-btn { min-height: 36px; padding: 6px 12px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .amt-spot, .amt-spot.amt-spot-practica { transition: none; animation: none; }
+    .amt-globo, .amt-aviso { animation: none; }
+}
+
+/* Botón "?" de la cabecera (lo añade base.html con data-tutorial-abrir). */
+header .top { display: flex; align-items: center; gap: 8px; }
+.amt-ayuda-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex-shrink: 0;
+    min-width: 38px; height: 38px; padding: 0 12px;
+    font: inherit; font-size: 14px; font-weight: 600;
+    border: 1px solid var(--c-border-strong); border-radius: var(--r-sm, 6px);
+    background: var(--c-surface); color: var(--c-text);
+    cursor: pointer;
+}
+.amt-ayuda-btn:hover { background: var(--c-surface-2); }
+@media (max-width: 700px) {
+    .amt-ayuda-btn { padding: 0; width: 38px; }
+    .amt-ayuda-texto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+}
+.amt-ayuda-btn:focus-visible { outline: none; border-color: var(--navy-600); box-shadow: var(--focus-ring, 0 0 0 3px rgba(22, 75, 125, .35)); }
+.amt-ayuda-btn[aria-expanded="true"] { background: var(--brand-50); border-color: var(--brand-600); color: var(--c-brand-text); }
+
+/* =====================================================================
+   Página de ayuda (/ayuda)
+   ===================================================================== */
+.ay { display: flex; flex-direction: column; gap: 16px; max-width: 1080px; }
+.ay [hidden] { display: none !important; }
+
+.ay-barra { display: grid; grid-template-columns: 1fr auto; gap: 12px 16px; align-items: end; }
+.ay-buscar label { display: block; margin-bottom: 6px; font-size: var(--fs-sm, 13px); font-weight: 600; color: var(--c-text-2); }
+.ay-buscar-campo { position: relative; }
+.ay-buscar-campo svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--c-muted); pointer-events: none; }
+.ay-buscar-campo input {
+    width: 100%; height: 40px; padding: 0 12px 0 36px;
+    border: 1px solid var(--c-input-border); border-radius: var(--r-sm, 6px);
+    font: inherit; font-size: var(--fs-base, 14px); color: var(--c-text); background: var(--c-surface);
+}
+.ay-buscar-campo input:focus { outline: none; border-color: var(--navy-600); box-shadow: var(--focus-ring, 0 0 0 3px rgba(22, 75, 125, .35)); }
+.ay-buscar-estado { display: block; min-height: 18px; margin-top: 4px; font-size: var(--fs-xs, 12px); color: var(--c-muted); }
+.ay-barra-acc { padding-bottom: 22px; }
+.ay-indice { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; padding-top: 12px; border-top: 1px solid var(--c-border); }
+.ay-indice a {
+    padding: 4px 10px; border-radius: var(--r-pill, 999px);
+    background: var(--c-surface-2); border: 1px solid var(--c-border);
+    font-size: var(--fs-sm, 13px); font-weight: 500; color: var(--c-link); text-decoration: none;
+}
+.ay-indice a:hover { background: var(--brand-50); border-color: var(--brand-600); color: var(--c-brand-text); }
+
+.ay-seccion { scroll-margin-top: 16px; }
+.ay-seccion .card-header h2 { margin: 0; font-size: var(--fs-lg, 18px); font-weight: 700; color: var(--c-text); }
+.ay-lead { margin: 4px 0 16px; color: var(--c-text-2); font-size: var(--fs-base, 14px); }
+.ay-nota { margin: 12px 0 0; font-size: var(--fs-sm, 13px); color: var(--c-muted); }
+
+/* Línea de tiempo del proceso */
+.ay-linea { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 12px; }
+.ay-paso {
+    position: relative; display: flex; gap: 12px; align-items: flex-start;
+    padding: 14px; border: 1px solid var(--c-border); border-radius: var(--r-md, 10px);
+    background: var(--c-surface);
+}
+.ay-paso-num {
+    flex-shrink: 0; width: 28px; height: 28px; border-radius: 50%;
+    display: grid; place-items: center;
+    background: var(--navy-900, #0c2340); color: #fff;
+    font-size: var(--fs-sm, 13px); font-weight: 700; font-variant-numeric: tabular-nums;
+}
+.ay-paso-num.ok { background: var(--brand-600); }
+.ay-paso-cuerpo { min-width: 0; }
+.ay-paso h3 { margin: 2px 0 6px; font-size: var(--fs-md, 15px); font-weight: 600; line-height: 1.25; color: var(--c-text); }
+.ay-paso p { margin: 0 0 6px; font-size: var(--fs-sm, 13px); color: var(--c-text-2); }
+.ay-paso .ay-quien { margin-bottom: 8px; }
+.ay-paso .ay-quien .status { white-space: normal; max-width: 100%; }
+.ay-paso a { font-size: var(--fs-sm, 13px); font-weight: 600; color: var(--c-link); }
+
+/* Guías por rol y preguntas frecuentes (acordeones) */
+.ay-rol, .ay-faq details {
+    border: 1px solid var(--c-border); border-radius: var(--r-md, 10px);
+    background: var(--c-surface);
+}
+.ay-rol + .ay-rol, .ay-faq details + details { margin-top: 8px; }
+.ay-rol > summary, .ay-faq summary {
+    display: flex; align-items: center; gap: 10px;
+    padding: 12px 14px; cursor: pointer; list-style: none;
+    font-size: var(--fs-md, 15px); font-weight: 600; color: var(--c-text);
+    border-radius: var(--r-md, 10px);
+}
+.ay-faq summary { font-size: var(--fs-base, 14px); }
+.ay-rol > summary::-webkit-details-marker, .ay-faq summary::-webkit-details-marker { display: none; }
+.ay-rol > summary::before, .ay-faq summary::before {
+    content: ""; flex-shrink: 0; width: 8px; height: 8px;
+    border-right: 2px solid var(--c-muted); border-bottom: 2px solid var(--c-muted);
+    transform: rotate(-45deg); transition: transform .15s ease; margin-right: 2px;
+}
+.ay-rol[open] > summary::before, .ay-faq details[open] > summary::before { transform: rotate(45deg); }
+.ay-rol > summary:hover, .ay-faq summary:hover { background: var(--c-surface-2); }
+.ay-rol > summary:focus-visible, .ay-faq summary:focus-visible { outline: none; box-shadow: var(--focus-ring, 0 0 0 3px rgba(22, 75, 125, .35)); }
+.ay-rol > summary .status { margin-left: auto; }
+.ay-rol[open] { border-color: var(--c-border-strong); }
+.ay-rol-cuerpo { padding: 0 14px 14px 34px; }
+.ay-pasos { margin: 0; padding-left: 20px; display: grid; gap: 8px; }
+.ay-pasos li { padding-left: 4px; color: var(--c-text-2); font-size: var(--fs-base, 14px); }
+.ay-pasos li::marker { font-weight: 700; color: var(--c-brand-text); }
+.ay-pasos a, .ay-faq a { color: var(--c-link); font-weight: 600; }
+.ay-faq details p { margin: 0; padding: 0 14px 14px 34px; color: var(--c-text-2); }
+.ay-faq .status { margin: 0 2px; }
+
+/* Recorridos */
+.ay-practica { margin: 0 0 16px; }
+.ay-practica b { font-weight: 600; }
+.ay-recorridos { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr)); gap: 8px; }
+.ay-recorrido {
+    display: flex; flex-direction: column; gap: 2px; width: 100%; height: 100%;
+    padding: 10px 12px; text-align: left; font: inherit; cursor: pointer;
+    border: 1px solid var(--c-border); border-radius: var(--r-md, 10px);
+    background: var(--c-surface); color: var(--c-text); text-decoration: none;
+}
+.ay-recorrido:hover { border-color: var(--brand-600); background: var(--brand-50); }
+.ay-recorrido:focus-visible { outline: none; box-shadow: var(--focus-ring, 0 0 0 3px rgba(22, 75, 125, .35)); }
+.ay-recorrido b { font-size: var(--fs-base, 14px); font-weight: 600; color: var(--c-text); }
+.ay-recorrido span { font-size: var(--fs-sm, 13px); color: var(--c-muted); }
+
+/* Glosario */
+.ay-glosario { margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 0 24px; }
+.ay-glosario > div { padding: 10px 0; border-bottom: 1px solid var(--c-border); }
+.ay-glosario dt { font-size: var(--fs-base, 14px); font-weight: 700; color: var(--c-text); }
+.ay-glosario dd { margin: 2px 0 0; font-size: var(--fs-sm, 13px); color: var(--c-text-2); }
+
+@media (max-width: 720px) {
+    .ay-barra { grid-template-columns: 1fr; }
+    .ay-barra-acc { padding-bottom: 0; }
+    .ay-barra-acc .btn { width: 100%; }
+    .ay-linea, .ay-glosario, .ay-recorridos { grid-template-columns: minmax(0, 1fr); }
+    .ay-seccion, .ay-barra { min-width: 0; }
+    .ay-rol-cuerpo, .ay-faq details p { padding-left: 14px; }
+}

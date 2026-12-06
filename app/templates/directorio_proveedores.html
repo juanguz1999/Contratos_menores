@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block heading %}Registro de proveedores{% endblock %}
+{% block subheading %}Consulte las empresas registradas y su historial de contrataciones notificadas.{% endblock %}
+{% block page_styles %}<link rel="stylesheet" href="/static/directorio_proveedores.css?v={{ static_version('directorio_proveedores.css') }}">{% endblock %}
+{% block content %}
+<div id="dp-vue-root" data-state='{{ vue_state | tojson }}' aria-live="polite"></div>
+<script type="module" src="/static/vue/directorio_proveedores.js?v={{ static_version('vue/directorio_proveedores.js') }}"></script>
+{% endblock %}

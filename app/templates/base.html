@@ -1,0 +1,1658 @@
+<!doctype html>
+<html lang="es">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+    <title>{% block title %}{{ self.heading() | striptags | trim or 'Inicio' }} | Contratos Menores AMSAC{% endblock %}</title>
+    <meta name="theme-color" content="#067a6b">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="Contratos Menores">
+    <meta name="msapplication-TileColor" content="#067a6b">
+    <meta name="msapplication-TileImage" content="/static/img/icon-192.png?v=logo-cm-1">
+    <link rel="manifest" href="/static/manifest.webmanifest?v=logo-cm-1">
+    <link rel="apple-touch-icon" sizes="180x180" href="/static/img/icon-180.png?v=logo-cm-1">
+    <link rel="icon" type="image/png" href="/static/img/favicon_navegador.png?v=web-favicon-1">
+    <link rel="shortcut icon" type="image/png" href="/static/img/favicon_navegador.png?v=web-favicon-1">
+
+{# Datos del usuario para el menú de la cuenta. Iniciales: primera letra del
+   nombre y del apellido; sin nombre, las 2 primeras letras de la parte local
+   del correo. #}
+{% set nombre_usuario = ((user.get('name') or '') if user else '') | trim %}
+{% set correo_usuario = ((user.get('email') or '') if user else '') | trim %}
+{% if nombre_usuario and '@' not in nombre_usuario %}
+    {% set _partes = nombre_usuario.split() %}
+    {% set iniciales_usuario = (_partes[0][:1] ~ (_partes[-1][:1] if _partes | length > 1 else '')) | upper %}
+{% else %}
+    {% set iniciales_usuario = ((correo_usuario or nombre_usuario).split('@')[0][:2]) | upper %}
+{% endif %}
+{% set iniciales_usuario = iniciales_usuario or 'U' %}
+{# Nombre de la tarjeta de perfil del menú: el nombre si lo hay (y no es un
+   correo); si no, la parte local del correo. El correo completo va en el
+   aria-label del botón y en el panel de la cuenta. #}
+{% if nombre_usuario and '@' not in nombre_usuario %}
+    {% set nombre_perfil = nombre_usuario %}
+{% else %}
+    {% set nombre_perfil = ((correo_usuario or nombre_usuario).split('@')[0]) or 'Usuario' %}
+{% endif %}
+{# "USUARIO" es el rol base de todos: solo se muestra si es el único. #}
+{% set roles_visibles = (user_roles | default([])) | reject('equalto', 'USUARIO') | list %}
+{% if not roles_visibles and (user_roles | default([])) %}{% set roles_visibles = ['USUARIO'] %}{% endif %}
+{# Permisos del menú (los mismos de siempre; vienen de routes/web/comun.py). #}
+{% set ver_cmn = (nav_general | default(false)) and (nav_cmn | default(false)) %}
+{% set ver_tdr = nav_tdr | default(false) %}
+{% set secciones_admin = ['admin', 'admin_asignaciones', 'admin_usuarios', 'admin_flujos', 'auditoria', 'configuracion'] %}
+
+    {# Apariencia (menú de la cuenta): «auto» sigue a Windows; «light» y
+       «dark» la fijan. Se aplica antes del primer pintado (app.css). #}
+    <script>
+        (function () {
+            var tema = null;
+            try { tema = window.localStorage.getItem("amsac-tema"); } catch (e) { /* sin almacenamiento: automático */ }
+            if (tema === "light" || tema === "dark") document.documentElement.setAttribute("data-theme", tema);
+            document.documentElement.setAttribute("data-effective-theme", tema === "light" || tema === "dark" ? tema : (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+        })();
+    </script>
+
+    {# Menú lateral (preferencias de cada usuario, se aplican antes del primer
+       pintado para que no parpadee al cambiar de pantalla):
+       - oculto o visible (Ctrl+B);
+       - expandido (nombres completos) o contraído (solo iconos). Sin elección
+         guardada: expandido desde 1280px de ancho, contraído entre 861 y
+         1279px. En móvil (≤860px) es siempre el panel con nombres. #}
+    <script>
+        (function () {
+            var html = document.documentElement, correo = {{ (correo_usuario or 'general') | lower | tojson }}, modo = null;
+            try {
+                if (window.localStorage.getItem("amsac-riel-oculto:" + correo) === "1") html.classList.add("riel-oculto");
+                modo = window.localStorage.getItem("amsac-riel-modo:" + correo);
+            } catch (e) { /* sin almacenamiento */ }
+            if (window.matchMedia && window.matchMedia("(min-width: 861px)").matches &&
+                (modo === "contraido" || (modo !== "expandido" && !window.matchMedia("(min-width: 1280px)").matches))) {
+                // Diseño del menú y espacio del contenido (en reposo, juntos).
+                html.classList.add("riel-compacto", "riel-esp-compacto");
+            }
+        })();
+    </script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+
+    <link rel="stylesheet" href="/static/app.css?v={{ static_version('app.css') }}-mobile-brand-5">
+    <link rel="stylesheet" href="/static/ui-refinada.css?v={{ static_version('ui-refinada.css') }}">
+    <link rel="stylesheet" href="/static/tutorial.css?v={{ static_version('tutorial.css') }}">
+    <link rel="stylesheet" href="/static/mobile.css?v={{ static_version('mobile.css') }}">
+    <link rel="stylesheet" href="/static/modern-guidance.css?v={{ static_version('modern-guidance.css') }}">
+    {% block page_styles %}{% endblock %}
+    <link rel="stylesheet" href="/static/design-system.css?v={{ static_version('design-system.css') }}">
+    <script src="/static/mobile.js?v={{ static_version('mobile.js') }}" defer></script>
+    <script src="/static/tutorial.js?v={{ static_version('tutorial.js') }}" defer></script>
+</head>
+
+{# Logo de AMSAC: el de amsac.pe (blanco, para fondos oscuros); si no carga
+   (red interna, sitio caído) o tarda más de 3 s (petición colgada), se usa la
+   copia local. Con color=true (fondos claros) va directo la copia local a
+   color: el logo blanco sería invisible sobre blanco. #}
+{% macro logo_amsac(color=false) -%}
+{% if color %}<img src="/static/img/logo-amsac.png" alt="" class="logo">{% else %}<img src="/static/img/logo-amsac.png" alt="" class="logo logo-claro"><img src="https://www.amsac.pe/wp-content/uploads/2026/02/LG_AMSAC_BLANCO.png" alt="" class="logo logo-oscuro"
+                     data-logo-respaldo="/static/img/logo-amsac.png"
+                     onerror="this.onerror=null; this.src='/static/img/logo-amsac.png';">
+                <script>
+                    (function () {
+                        var img = document.currentScript.previousElementSibling;
+                        setTimeout(function () {
+                            if (!img.complete || !img.naturalWidth) { img.onerror = null; img.src = img.getAttribute("data-logo-respaldo"); }
+                        }, 3000);
+                    })();
+                </script>{% endif %}
+{%- endmacro %}
+
+{% macro buscador(clase) -%}
+{# Solo para quien puede abrir /expedientes;
+   busca en todos los años por código, requerimiento, objeto o área. #}
+<div data-vue-global-search data-placement="{{ clase }}" data-compact="{{ 'true' if clase == 'franja-buscar' else 'false' }}" hidden></div>
+<form class="global-search {{ clase }}" action="/expedientes" method="get" role="search" data-tour="buscador">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-search"></use></svg>
+    <input type="search" name="q" placeholder="Buscar expediente…" title="Código, N.° de requerimiento, objeto o área" aria-label="Buscar expediente por código, requerimiento, objeto o área">
+    <input type="hidden" name="anio" value="todos">
+</form>
+{%- endmacro %}
+
+<body class="section-{{ section or 'general' }}" data-usuario="{{ correo_usuario or '' }}"{% if user %} data-sesion-segundos="{{ sesion_segundos | default(28800) }}"{% endif %}>
+    <a class="skip-link" href="#contenido">Saltar al contenido</a>
+
+    {# Menú lateral: tarjeta flotante azul marino con dos modos en escritorio:
+       EXPANDIDO (icono + nombre completo, agrupado por secciones) y CONTRAÍDO
+       (riel de iconos con nombre corto; Administración y la cuenta abren un
+       panel a la derecha). Botón Contraer/Expandir en la cabecera; se oculta
+       y se muestra con su botón o con Ctrl+B. En pantallas angostas (≤860px)
+       es el panel que abre el botón ☰ de la franja superior, con el diseño
+       expandido. #}
+    {% set rol_principal = (roles_visibles[0] | rol_label) if roles_visibles else '' %}
+    <div class="riel" id="riel">
+        {# Sombra como capa propia: al contraer/expandir se funde con la del
+           ancho contraído mientras se recorta la tarjeta con clip-path (ver
+           app.css, v5). #}
+        <div class="riel-sombra" aria-hidden="true"></div>
+        <div class="riel-sombra riel-sombra-c" aria-hidden="true"></div>
+        {# Contraer/Expandir: círculo blanco montado sobre el borde derecho del
+           menú (fuera de la tarjeta, que recorta con overflow: clip). Pistas
+           del menú (v8): sin title nativo; base.html muestra un tooltip propio
+           con data-nombre / data-atajo y el aria-label lleva lo mismo. #}
+        <button type="button" class="riel-modo riel-modo-borde" id="riel-modo" data-tour="menu-contraer" aria-controls="riel" aria-expanded="true" aria-label="Contraer menú (Ctrl+.)" data-nombre="Contraer menú" data-atajo="Ctrl+.">
+            <span class="riel-modo-fondo" aria-hidden="true"></span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-chevron-left"></use></svg>
+            <span class="riel-modo-txt" aria-hidden="true">Contraer</span>
+        </button>
+        <div class="riel-card">
+            <div class="riel-cab">
+                <div class="riel-cab-fila">
+                    <a class="riel-logo" href="/" data-nombre="Contratos Menores AMSAC" data-descripcion="Ir al inicio">
+                        <span class="marca-ico">{{ logo_amsac() }}</span>
+                        <span class="riel-marca" aria-hidden="true">Contratos Menores</span>
+                        <span class="sr-only">Contratos Menores AMSAC: inicio</span>
+                    </a>
+                    <button type="button" class="riel-cerrar" id="riel-cerrar" aria-label="Cerrar menú" title="Cerrar menú">
+                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-x"></use></svg>
+                    </button>
+                </div>
+                {% if user %}
+                {# Tarjeta de perfil: abre el menú de la cuenta. #}
+                <button type="button" class="riel-perfil" id="menu-usuario-btn" data-desplegable data-tour="usuario" aria-expanded="false" aria-controls="menu-usuario" aria-label="Su cuenta: {{ nombre_perfil }}{% if correo_usuario and correo_usuario != nombre_perfil %} ({{ correo_usuario }}){% endif %}" data-nombre="{{ nombre_perfil }}" data-descripcion="{{ correo_usuario if correo_usuario != nombre_perfil else '' }}">
+                    <span class="riel-perfil-fondo" aria-hidden="true"></span>
+                    <span class="tb-avatar" aria-hidden="true">
+                        <img class="user-avatar-img" src="/auth/foto" alt="" loading="lazy" onerror="this.remove()">
+                        {{ iniciales_usuario }}
+                    </span>
+                    <span class="riel-perfil-txt" aria-hidden="true">
+                        <b>{{ nombre_perfil }}</b>
+                        {% if rol_principal %}<small>{{ rol_principal }}</small>{% endif %}
+                    </span>
+                    <svg class="riel-perfil-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-chevron-right"></use></svg>
+                </button>
+                {% endif %}
+            </div>
+
+            <div class="riel-scroll" id="riel-scroll">
+                {% if user and (nav_expedientes | default(false)) %}{{ buscador('riel-buscar') }}{% endif %}
+
+                <nav class="riel-nav" aria-label="Menú principal" data-tour="menu">
+                    <ul class="riel-lista">
+                        <li>
+                            <a class="riel-link" href="/" data-tour="menu-panel" data-descripcion="Lo que tiene pendiente" {% if section == 'dashboard' %}aria-current="page"{% endif %}>
+                                <span class="riel-pastilla" aria-hidden="true"></span>
+                                <span class="riel-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-layout-dashboard"></use></svg></span>
+                                <span class="riel-txt">Mi trabajo</span>
+                                <span class="riel-txt-largo">Mi trabajo</span>
+                            </a>
+                        </li>
+                    </ul>
+
+                    {# Planificación va antes que Contratación: es el orden del
+                       proceso (primero se planifica, luego se contrata) y le
+                       dice al usuario por dónde empezar. #}
+                    {% if ver_tdr or ver_cmn %}
+                    <div class="riel-grupo">
+                        <p class="riel-seccion" id="riel-sec-planificacion">Planificación</p>
+                        <ul class="riel-lista" aria-labelledby="riel-sec-planificacion">
+                            {% if ver_cmn %}
+                            <li>
+                                <a class="riel-link" href="/cmn" data-descripcion="Lo que cada área planifica contratar en el período (CMN)" {% if section == 'cmn' %}aria-current="page"{% endif %}>
+                                    <span class="riel-pastilla" aria-hidden="true"></span>
+                                    <span class="riel-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-table-2"></use></svg></span>
+                                    <span class="riel-txt">Necesidades</span>
+                                    <span class="riel-txt-largo">Cuadro de necesidades</span>
+                                </a>
+                            </li>
+                            {% endif %}
+                            {% if 'ANALISTA_COMPRAS' in (user_roles | default([])) or 'ADMINISTRADOR' in (user_roles | default([])) %}
+                            <li>
+                                <a class="riel-link" href="/directorio-proveedores" data-descripcion="Consultar y registrar empresas para futuras contrataciones" {% if section == 'proveedores' %}aria-current="page"{% endif %}>
+                                    <span class="riel-pastilla" aria-hidden="true"></span>
+                                    <span class="riel-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-users-round"></use></svg></span>
+                                    <span class="riel-txt">Proveedores</span>
+                                    <span class="riel-txt-largo">Registro de proveedores</span>
+                                </a>
+                            </li>
+                            {% endif %}
+                            {% if ver_tdr %}
+                            {# Oculto temporalmente: enlace "Generar TDR / EETT" (la ruta /tdr sigue activa). #}
+                            <li>
+                                <a class="riel-link" href="/tdr-eett" data-descripcion="Elaboración, revisión, corrección y firma de TDR y EETT" {% if section == 'tdr_eett' %}aria-current="page"{% endif %}>
+                                    <span class="riel-pastilla" aria-hidden="true"></span>
+                                    <span class="riel-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-file-check-2"></use></svg>
+                                        {% if tdr_por_verificar | default(0) %}<span class="riel-badge riel-badge-ambar" aria-hidden="true">{{ tdr_por_verificar }}</span>{% endif %}
+                                    </span>
+                                    <span class="riel-txt">TDR/EETT</span>
+                                    <span class="riel-txt-largo">TDR/EETT</span>
+                                    {% if tdr_por_verificar | default(0) %}<span class="sr-only">, {{ tdr_por_verificar }} acciones pendientes de revisión o firma</span>{% endif %}
+                                </a>
+                            </li>
+                            {% endif %}
+                        </ul>
+                    </div>
+                    {% endif %}
+
+                    {% if (nav_general | default(false)) or (nav_expedientes | default(false)) or (nav_mis_expedientes | default(false)) or (nav_aprobaciones | default(false)) or (nav_presupuesto | default(false)) or (nav_firmas | default(false)) %}
+                    <div class="riel-grupo">
+                        <p class="riel-seccion" id="riel-sec-contratacion">Contratación</p>
+                        <ul class="riel-lista" aria-labelledby="riel-sec-contratacion">
+                            {% if nav_general | default(false) %}
+                            <li>
+                                <a class="riel-link" href="/requerimientos" data-descripcion="Aprobados en el ERP Spring; desde aquí se generan los expedientes" {% if section == 'requerimientos' %}aria-current="page"{% endif %}>
+                                    <span class="riel-pastilla" aria-hidden="true"></span>
+                                    <span class="riel-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-inbox"></use></svg></span>
+                                    <span class="riel-txt">Requeri&shy;mientos</span>
+                                    <span class="riel-txt-largo">Requerimientos</span>
+                                </a>
+                            </li>
+                            {% endif %}
+                            {% if nav_expedientes | default(false) %}
+                            <li>
+                                <a class="riel-link" href="/expedientes" {% if section == 'expedientes' %}aria-current="page"{% endif %}>
+                                    <span class="riel-pastilla" aria-hidden="true"></span>
+                                    <span class="riel-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-files"></use></svg></span>
+                                    <span class="riel-txt">Expedientes</span>
+                                    <span class="riel-txt-largo">Expedientes</span>
+                                </a>
+                            </li>
+                            {% endif %}
+                            {% if nav_mis_expedientes | default(false) %}
+                            <li>
+                                <a class="riel-link" href="/mis-expedientes" {% if section == 'mis_expedientes' %}aria-current="page"{% endif %}>
+                                    <span class="riel-pastilla" aria-hidden="true"></span>
+                                    <span class="riel-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-user-round"></use></svg></span>
+                                    <span class="riel-txt">Mis expedientes</span>
+                                    <span class="riel-txt-largo">Mis expedientes</span>
+                                </a>
+                            </li>
+                            {% endif %}
+                            {% if nav_aprobaciones | default(false) %}
+                            <li>
+                                <a class="riel-link" href="/aprobaciones" data-descripcion="Expedientes que esperan su decisión" {% if section == 'aprobaciones' %}aria-current="page"{% endif %}>
+                                    <span class="riel-pastilla" aria-hidden="true"></span>
+                                    <span class="riel-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-clipboard-check"></use></svg>
+                                        {% if aprobaciones_pendientes | default(0) %}<span class="riel-badge" aria-hidden="true">{{ aprobaciones_pendientes }}</span>{% endif %}
+                                    </span>
+                                    <span class="riel-txt">Por aprobar</span>
+                                    <span class="riel-txt-largo">Por aprobar</span>
+                                    {% if aprobaciones_pendientes | default(0) %}<span class="sr-only">, {{ aprobaciones_pendientes }} por aprobar</span>{% endif %}
+                                </a>
+                            </li>
+                            {% endif %}
+                            {% if nav_presupuesto | default(false) %}
+                            <li>
+                                <a class="riel-link" href="/presupuesto" data-descripcion="Fichas de autorización pendientes de revisión" {% if section == 'presupuesto' %}aria-current="page"{% endif %}>
+                                    <span class="riel-pastilla" aria-hidden="true"></span>
+                                    <span class="riel-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-credit-card"></use></svg>
+                                        {% if fichas_pendientes | default(0) %}<span class="riel-badge" aria-hidden="true">{{ fichas_pendientes }}</span>{% endif %}
+                                    </span>
+                                    <span class="riel-txt">Fichas</span>
+                                    <span class="riel-txt-largo">Fichas presupuestales</span>
+                                    {% if fichas_pendientes | default(0) %}<span class="sr-only">, {{ fichas_pendientes }} por revisar</span>{% endif %}
+                                </a>
+                            </li>
+                            {% endif %}
+                            {% if nav_firmas | default(false) %}
+                            <li>
+                                <a class="riel-link" href="/firmas" data-descripcion="Fichas presupuestales y órdenes de servicio que esperan su firma digital" {% if section == 'firmas' %}aria-current="page"{% endif %}>
+                                    <span class="riel-pastilla" aria-hidden="true"></span>
+                                    <span class="riel-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-pen-line"></use></svg>
+                                        {% if ordenes_por_firmar | default(0) %}<span class="riel-badge" aria-hidden="true">{{ ordenes_por_firmar }}</span>{% endif %}
+                                    </span>
+                                    <span class="riel-txt">Firmas</span>
+                                    <span class="riel-txt-largo">Por firmar</span>
+                                    {% if ordenes_por_firmar | default(0) %}<span class="sr-only">, {{ ordenes_por_firmar }} por firmar</span>{% endif %}
+                                </a>
+                            </li>
+                            {% endif %}
+                        </ul>
+                    </div>
+                    {% endif %}
+
+                    {% if is_admin | default(false) %}
+                    {# Expandido: las opciones van desplegadas en la lista. Contraído:
+                       el botón "Admin" las abre en un panel a la derecha. #}
+                    <div class="riel-grupo riel-admin">
+                        <button type="button" class="riel-link{% if section in secciones_admin %} is-active{% endif %}" id="menu-admin-btn" data-desplegable aria-expanded="false" aria-controls="menu-admin" data-nombre="Administración" data-descripcion="Asignar analistas, usuarios y roles, flujos, auditoría e integraciones">
+                            <span class="riel-pastilla" aria-hidden="true"></span>
+                            <span class="riel-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-shield"></use></svg>
+                                {% if expedientes_sin_asignar | default(0) %}<span class="riel-badge" aria-hidden="true">{{ expedientes_sin_asignar }}</span>{% endif %}
+                            </span>
+                            <span class="riel-txt" aria-hidden="true">Admin</span>
+                            <span class="sr-only">Administración{% if expedientes_sin_asignar | default(0) %}, {{ expedientes_sin_asignar }} sin analista{% endif %}</span>
+                        </button>
+                        <div class="riel-flyout" id="menu-admin" role="group" aria-labelledby="menu-admin-titulo" hidden>
+                            <p class="riel-flyout-titulo riel-seccion" id="menu-admin-titulo">Administración</p>
+                            <ul>
+                                <li>
+                                    <a href="/admin/asignaciones" {% if section in ['admin', 'admin_asignaciones'] %}aria-current="page"{% endif %}>
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-user-round-plus"></use></svg>
+                                        <span class="nav-text">Asignar analistas</span>
+                                        {% if expedientes_sin_asignar | default(0) %}
+                                        <span class="nav-badge" aria-hidden="true">{{ expedientes_sin_asignar }}</span>
+                                        <span class="sr-only">, {{ expedientes_sin_asignar }} sin analista</span>
+                                        {% endif %}
+                                    </a>
+                                </li>
+                                <li>
+                                    <a href="/admin/usuarios" {% if section == 'admin_usuarios' %}aria-current="page"{% endif %}>
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-users"></use></svg>
+                                        <span class="nav-text">Usuarios y roles</span>
+                                    </a>
+                                </li>
+                                <li>
+                                    <a href="/admin/flujos" {% if section == 'admin_flujos' %}aria-current="page"{% endif %}>
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-workflow"></use></svg>
+                                        <span class="nav-text">Flujos de aprobación</span>
+                                    </a>
+                                </li>
+                                <li>
+                                    <a href="/auditoria" {% if section == 'auditoria' %}aria-current="page"{% endif %}>
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-clock-3"></use></svg>
+                                        <span class="nav-text">Auditoría</span>
+                                    </a>
+                                </li>
+                                <li>
+                                    <a href="/configuracion" {% if section == 'configuracion' %}aria-current="page"{% endif %}>
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-settings"></use></svg>
+                                        <span class="nav-text">Integraciones</span>
+                                    </a>
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+                    {% endif %}
+                </nav>
+
+                {# General: ayuda, cierre de sesión (solo expandido; en contraído
+                   está en el menú de la cuenta) y ocultar el menú. #}
+                <div class="riel-grupo riel-general">
+                    <p class="riel-seccion" id="riel-sec-general">General</p>
+                    <ul class="riel-lista" aria-labelledby="riel-sec-general">
+                        <li>
+                            <a class="riel-link" href="/ayuda" data-tour="menu-ayuda" {% if section == 'ayuda' %}aria-current="page"{% endif %}>
+                                <span class="riel-pastilla" aria-hidden="true"></span>
+                                <span class="riel-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-circle-help"></use></svg></span>
+                                <span class="riel-txt">Ayuda</span>
+                                <span class="riel-txt-largo">Ayuda y tutorial</span>
+                            </a>
+                        </li>
+                        {% if user %}
+                        <li class="riel-solo-exp">
+                            <a class="riel-link riel-salir" href="/auth/logout">
+                                <span class="riel-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-log-out"></use></svg></span>
+                                <span class="riel-txt-largo">Cerrar sesión</span>
+                            </a>
+                        </li>
+                        {% endif %}
+                        <li class="riel-li-ocultar">
+                            <button type="button" class="riel-link riel-ocultar" id="riel-ocultar" data-tour="menu-ocultar" aria-controls="riel" aria-expanded="true" aria-label="Ocultar menú (Ctrl+B)" data-nombre="Ocultar menú" data-atajo="Ctrl+B" data-tip-compacto>
+                                <span class="riel-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-panel-left-close"></use></svg></span>
+                                <span class="riel-txt-largo" aria-hidden="true">Ocultar menú</span>
+                                <kbd class="riel-kbd" aria-hidden="true">Ctrl+B</kbd>
+                            </button>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+        {# Borde interior luminoso (v8): capa propia encima de la tarjeta (el
+           inset box-shadow lo recortaba el clip-path al cambiar de modo). Solo
+           transform: líneas superior e inferior (scaleX), lado izquierdo fijo y
+           lado derecho con las esquinas, que viaja con el borde (app.css). #}
+        <div class="riel-borde" aria-hidden="true">
+            <span class="riel-borde-izq"></span><span class="riel-borde-sup"></span><span class="riel-borde-inf"></span><span class="riel-borde-der"></span>
+        </div>
+    </div>
+    {# Opción activa a la vista (v8): antes de que se pinte el resto, si la
+       lista desborda se desplaza (sin animación) hasta que se vea la opción
+       de la pantalla actual. Solo en escritorio. #}
+    <script>
+        (function () {
+            if (!(window.matchMedia && window.matchMedia("(min-width: 861px)").matches)) return;
+            var s = document.getElementById("riel-scroll");
+            if (!s || s.scrollHeight <= s.clientHeight + 1) return;
+            var el = null, lista = s.querySelectorAll('.riel-link[aria-current="page"], #menu-admin a[aria-current="page"], #menu-admin-btn.is-active');
+            for (var i = 0; i < lista.length; i++) { if (lista[i].getClientRects().length) { el = lista[i]; break; } }
+            if (!el) return;
+            var r = el.getBoundingClientRect(), c = s.getBoundingClientRect(), margen = 12;
+            if (r.bottom > c.bottom - margen) s.scrollTop += Math.ceil(r.bottom - c.bottom + margen);
+            else if (r.top < c.top + margen) s.scrollTop -= Math.ceil(c.top - r.top + margen);
+        })();
+    </script>
+
+    {# Con el menú oculto (escritorio) este botón queda siempre a la vista. #}
+    <button type="button" class="riel-mostrar" id="riel-mostrar" aria-controls="riel" aria-expanded="false" aria-label="Mostrar menú" title="Mostrar menú (Ctrl+B)" data-tour="menu-mostrar">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-menu"></use></svg>
+    </button>
+
+    {% if user %}
+    {# Cuenta: nombre, roles, ayuda y cierre de sesión. Lo abren el avatar del
+       menú lateral (escritorio) y el de la franja superior (móvil). #}
+    <div class="riel-flyout cuenta-flyout" id="menu-usuario" hidden>
+        <div class="tb-usuario-cab">
+            <b title="{{ nombre_usuario or correo_usuario }}">{{ nombre_usuario or correo_usuario or 'Usuario' }}</b>
+            {% if correo_usuario and nombre_usuario and nombre_usuario != correo_usuario %}
+            <small title="{{ correo_usuario }}">{{ correo_usuario }}</small>
+            {% endif %}
+            {% if roles_visibles %}
+            <span class="tb-usuario-roles"><span class="sr-only">Roles: </span>{% for r in roles_visibles %}<span class="tb-rol">{{ r | rol_label }}</span>{% if not loop.last %}<span class="sr-only">, </span>{% endif %}{% endfor %}</span>
+            {% endif %}
+        </div>
+        <fieldset class="tema-selector" id="tema-selector">
+            <legend>Apariencia</legend>
+            <div class="tema-opciones">
+                <label><input type="radio" name="tema" value="auto"><span>Automática</span></label>
+                <label><input type="radio" name="tema" value="light"><span>Clara</span></label>
+                <label><input type="radio" name="tema" value="dark"><span>Oscura</span></label>
+            </div>
+        </fieldset>
+        <ul>
+            <li>
+                <a href="/mi-sello" {% if section == 'mi_sello' %}aria-current="page"{% endif %}>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-pen-line"></use></svg>
+                    <span class="nav-text">Mi firma digital</span>
+                </a>
+            </li>
+            <li>
+                <button type="button" class="pwa-install-item pwa-install" data-pwa-install>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-smartphone"></use></svg>
+                    <span class="nav-text">Instalar aplicación</span>
+                </button>
+            </li>
+            <li>
+                <a href="/ayuda" {% if section == 'ayuda' %}aria-current="page"{% endif %}>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-circle-help"></use></svg>
+                    <span class="nav-text">Ayuda y tutorial</span>
+                </a>
+            </li>
+            <li>
+                <a href="/auth/logout" class="tb-salir">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-log-out"></use></svg>
+                    <span class="nav-text">Cerrar sesión</span>
+                </a>
+            </li>
+        </ul>
+    </div>
+    {% endif %}
+
+    <div id="nav-backdrop" class="nav-backdrop"></div>
+
+    <div class="app-cuerpo">
+    {# Franja superior (sobre el contenido): buscador, avisos y ayuda. En
+       móvil: botón ☰, marca, avisos, ayuda y cuenta. #}
+    <header class="franja" id="franja">
+        <div class="franja-inner">
+            <button type="button" id="nav-toggle" class="franja-toggle" aria-controls="riel" aria-expanded="false" aria-label="Abrir menú" title="Menú" data-tour="menu-toggle">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-menu"></use></svg>
+            </button>
+            <a class="franja-marca" href="/">
+                <span class="marca-ico">{{ logo_amsac(color=true) }}</span>
+                <span class="franja-marca-txt">Contratos Menores</span>
+            </a>
+
+            <div class="franja-tools">
+                {% if user and (nav_expedientes | default(false)) %}{{ buscador('franja-buscar') }}{% endif %}
+                {% if user %}
+                {# Campana de avisos: el contador lo pide ui.js al cargar
+                   por un canal en tiempo real, con AJAX como respaldo; los
+                   avisos nuevos salen también como notificación del navegador. #}
+                <div class="amsac-campana" data-user-id="{{ user.id }}">
+                    <button type="button" class="amsac-campana-btn" id="campana-btn" data-tour="notificaciones" aria-expanded="false" aria-controls="campana-panel" aria-label="Avisos" title="Avisos">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-bell"></use></svg>
+                        <span class="amsac-campana-num" id="campana-num" aria-hidden="true" hidden></span>
+                    </button>
+                    <div class="amsac-campana-panel" id="campana-panel" role="region" aria-label="Avisos recientes" hidden>
+                        <div class="amsac-campana-cab">
+                            <b>Avisos</b>
+                            <button type="button" class="btn link sm" id="campana-todas" hidden>Marcar todas como leídas</button>
+                        </div>
+                        <div class="amsac-campana-lista" id="campana-lista"></div>
+                        {# Avisos del navegador (fuera de la página): ui.js lo
+                           muestra mientras no estén permitidos. #}
+                        <div class="amsac-campana-escritorio" id="campana-escritorio" hidden>
+                            <span id="campana-escritorio-texto"></span>
+                            <button type="button" class="btn sm" id="campana-activar" hidden>Activar avisos del navegador</button>
+                            <button type="button" class="btn ghost sm" id="campana-probar" hidden>Probar aviso</button>
+                        </div>
+                        <div class="amsac-campana-pie"><a href="/notificaciones">Ver todos los avisos</a></div>
+                    </div>
+                </div>
+                {# Ayuda siempre disponible: recorrido de esta pantalla,
+                   primeros pasos o la guía completa (/ayuda). #}
+                <button type="button" class="amt-ayuda-btn" data-tutorial-abrir data-tour="ayuda" aria-label="Ayuda y tutorial" title="Ayuda y tutorial">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-circle-help"></use></svg>
+                    <span class="amt-ayuda-texto">Ayuda</span>
+                </button>
+                <button type="button" class="franja-cuenta" id="menu-usuario-btn-movil" data-desplegable data-tour="usuario" aria-expanded="false" aria-controls="menu-usuario" aria-label="Su cuenta: {{ nombre_usuario or correo_usuario or 'Usuario' }}" title="{{ nombre_usuario or correo_usuario or 'Usuario' }}">
+                    <span class="tb-avatar" aria-hidden="true">
+                        <img class="user-avatar-img" src="/auth/foto" alt="" loading="lazy" onerror="this.remove()">
+                        {{ iniciales_usuario }}
+                    </span>
+                </button>
+                {% else %}
+                <a class="btn sm franja-login" href="/login">Ingresar con Microsoft 365</a>
+                {% endif %}
+            </div>
+        </div>
+    </header>
+
+    <main id="contenido" tabindex="-1">
+        {# Cabecera de la página: miga, título, subtítulo y acciones. El
+           buscador, los avisos y la ayuda están en la franja superior. #}
+        <header>
+            <div class="header-left">
+                <div>
+                    {# Las vistas de detalle sobrescriben este bloque con un
+                       enlace de vuelta a su lista de origen. #}
+                    <span class="crumb">{% block crumb %}{% endblock %}</span>
+                    <h1 data-tour="titulo">{% block heading %}{% endblock %}</h1>
+                    {% set _subtitulo = self.subheading() | trim %}
+                    {% if _subtitulo %}<p class="page-lead">{% block subheading %}{% endblock %}</p>{% endif %}
+                </div>
+            </div>
+
+            {# Acciones de la página (p. ej. "Generar expediente desde un requerimiento"), junto al título. #}
+            {% set _acciones_pagina = self.page_actions() | trim %}
+            {% if _acciones_pagina %}<div class="page-actions">{% block page_actions %}{% endblock %}</div>{% endif %}
+        </header>
+
+        {# Pila flotante (fija arriba a la derecha, bajo la franja): los POST
+           del detalle redirigen a un ancla y la página se desplaza, así que el
+           mensaje debe seguir a la vista. Los de error y advertencia no se
+           ocultan solos; los de éxito sí, salvo mientras el usuario los está
+           leyendo (cursor o foco encima). #}
+        {% if flashes %}
+        <div class="flash-stack" aria-label="Mensajes del sistema">
+        {% for item in flashes %}
+        {% set nivel = 'danger' if item.level == 'error' else ('warning' if item.level == 'warning' else ('info' if item.level == 'info' else 'success')) %}
+        <div class="notice {{ nivel }} flash" role="{{ 'alert' if nivel in ['danger', 'warning'] else 'status' }}" {% if nivel == 'success' %}data-autohide{% endif %}>
+            {% if nivel in ['danger', 'warning'] %}
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-triangle-alert"></use></svg>
+            {% elif nivel == 'info' %}
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-info"></use></svg>
+            {% else %}
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-circle-check"></use></svg>
+            {% endif %}
+            <div class="flash-text">{{ item.message }}</div>
+            <button type="button" class="flash-close" aria-label="Cerrar mensaje" title="Cerrar">&times;</button>
+        </div>
+        {% endfor %}
+        </div>
+        {% endif %}
+
+        {% block content %}{% endblock %}
+    </main>
+    </div>
+
+    <!-- Menú lateral: paneles flotantes (Administración, cuenta), ocultar y
+         mostrar (Ctrl+B) y panel móvil -->
+    <script>
+    (function () {
+        var html = document.documentElement;
+        var body = document.body;
+        var riel = document.getElementById("riel");
+        var scroll = document.getElementById("riel-scroll");
+        var toggle = document.getElementById("nav-toggle");
+        var cerrarPanel = document.getElementById("riel-cerrar");
+        var fondo = document.getElementById("nav-backdrop");
+        var btnOcultar = document.getElementById("riel-ocultar");
+        var btnMostrar = document.getElementById("riel-mostrar");
+        var mq = window.matchMedia("(max-width: 860px)");
+        var btnModo = document.getElementById("riel-modo");
+        var mqAncho = window.matchMedia("(min-width: 1280px)");
+        var USUARIO = (body.getAttribute("data-usuario") || "general").trim().toLowerCase();
+        var CLAVE = "amsac-riel-oculto:" + USUARIO;
+        var CLAVE_MODO = "amsac-riel-modo:" + USUARIO;
+
+        // Restos del antiguo menú lateral.
+        try { localStorage.removeItem("amsac-sidebar-collapsed"); } catch (e) { /* sin almacenamiento */ }
+
+        // ---- Paneles flotantes (Administración y cuenta): botón con
+        // aria-expanded; al abrir, el foco va a la primera opción; Esc, clic
+        // fuera o salir con Tab los cierran; las flechas recorren las opciones.
+        var abierto = null;
+        function menuDe(b) { return document.getElementById(b.getAttribute("aria-controls")); }
+        function opciones(m) {
+            return Array.prototype.filter.call(m.querySelectorAll("a[href], button:not([disabled])"), function (el) {
+                return el.getClientRects().length > 0;
+            });
+        }
+        // A la derecha del menú lateral (escritorio) o bajo el botón (franja
+        // superior en móvil), sin salirse de la ventana.
+        function colocar(b, m) {
+            var r = b.getBoundingClientRect();
+            var alto = m.offsetHeight, ancho = m.offsetWidth;
+            if (riel.contains(b) && !mq.matches) {
+                var tarjeta = riel.querySelector(".riel-card").getBoundingClientRect();
+                var top = Math.min(r.top - 8, window.innerHeight - alto - 12);
+                m.style.left = Math.round(tarjeta.right + 10) + "px";
+                m.style.top = Math.round(Math.max(12, top)) + "px";
+            } else {
+                var left = Math.min(r.right - ancho, window.innerWidth - ancho - 8);
+                m.style.left = Math.round(Math.max(8, left)) + "px";
+                m.style.top = Math.round(r.bottom + 8) + "px";
+            }
+        }
+        function cerrarDesplegable(devolverFoco) {
+            if (!abierto) return;
+            var b = abierto;
+            abierto = null;
+            b.setAttribute("aria-expanded", "false");
+            menuDe(b).hidden = true;
+            if (devolverFoco) b.focus();
+        }
+        function abrirDesplegable(b, foco) {
+            cerrarDesplegable(false);
+            var m = menuDe(b);
+            if (!m) return;
+            m.hidden = false;
+            b.setAttribute("aria-expanded", "true");
+            abierto = b;
+            colocar(b, m);
+            var l = opciones(m);
+            if (l.length) l[foco === "ultimo" ? l.length - 1 : 0].focus();
+        }
+        document.addEventListener("click", function (e) {
+            var b = e.target.closest && e.target.closest("[data-desplegable]");
+            if (b) {
+                if (abierto === b) cerrarDesplegable(false); else abrirDesplegable(b, "primero");
+                return;
+            }
+            if (abierto && !menuDe(abierto).contains(e.target)) cerrarDesplegable(false);
+        });
+        document.addEventListener("keydown", function (e) {
+            if (abierto) {
+                var m = menuDe(abierto);
+                if (e.key === "Escape") { e.preventDefault(); cerrarDesplegable(true); return; }
+                if (document.activeElement === abierto && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+                    e.preventDefault();
+                    var l0 = opciones(m);
+                    if (l0.length) l0[e.key === "ArrowUp" ? l0.length - 1 : 0].focus();
+                    return;
+                }
+                if (m.contains(document.activeElement)) {
+                    var l = opciones(m), i = l.indexOf(document.activeElement);
+                    if (e.key === "ArrowDown") { e.preventDefault(); l[(i + 1) % l.length].focus(); }
+                    else if (e.key === "ArrowUp") { e.preventDefault(); l[(i - 1 + l.length) % l.length].focus(); }
+                    else if (e.key === "Home") { e.preventDefault(); l[0].focus(); }
+                    else if (e.key === "End") { e.preventDefault(); l[l.length - 1].focus(); }
+                    // ← vuelve al botón que abrió el panel (escritorio).
+                    else if (e.key === "ArrowLeft" && riel.contains(abierto) && !mq.matches) { e.preventDefault(); cerrarDesplegable(true); }
+                }
+                return;
+            }
+            var t = e.target.closest && e.target.closest("[data-desplegable]");
+            // Abrir con las flechas: ↓/↑ desde el botón de la cuenta (y en
+            // móvil); en la lista del menú ↓/↑ recorren las opciones (v8, más
+            // abajo) y el panel de Administración se abre con → (o Enter).
+            if (t && ((e.key === "ArrowDown" || e.key === "ArrowUp") && !(t.closest(".riel-nav") && !mq.matches) || e.key === "ArrowRight" && riel.contains(t))) {
+                e.preventDefault();
+                abrirDesplegable(t, e.key === "ArrowUp" ? "ultimo" : "primero");
+                return;
+            }
+            if (e.key === "Escape" && body.classList.contains("nav-abierta")) setPanel(false, true);
+        });
+        document.addEventListener("focusin", function (e) {
+            var t = e.target;
+            if (abierto && !abierto.contains(t) && !menuDe(abierto).contains(t)) cerrarDesplegable(false);
+            // Panel móvil: se cierra cuando el foco sale de él (salvo hacia
+            // el recorrido guiado, que vive fuera de la página).
+            if (mq.matches && body.classList.contains("nav-abierta") && !riel.contains(t) && t !== toggle &&
+                !(t.closest && t.closest(".amt-capa, .amt-globo, .amt-menu, #menu-usuario"))) {
+                setPanel(false, false);
+            }
+        });
+        // Si el menú se desplaza o cambia la ventana, el panel abierto se cierra.
+        if (scroll) scroll.addEventListener("scroll", function () { if (abierto && riel.contains(abierto)) cerrarDesplegable(false); }, { passive: true });
+        window.addEventListener("resize", function () { if (abierto) cerrarDesplegable(false); });
+
+        // ---- Panel móvil (≤860px): el botón ☰ abre el menú lateral.
+        function setPanel(abrir, devolverFoco) {
+            if (!toggle) return;
+            body.classList.toggle("nav-abierta", abrir);
+            toggle.setAttribute("aria-expanded", abrir ? "true" : "false");
+            toggle.setAttribute("aria-label", abrir ? "Cerrar menú" : "Abrir menú");
+            if (mq.matches) {
+                if (abrir) riel.removeAttribute("inert"); else riel.setAttribute("inert", "");
+            }
+            if (abrir) {
+                cerrarDesplegable(false);
+                // Foco al primer enlace en cuanto el panel es visible.
+                var intentos = 0;
+                var enfocar = function () {
+                    if (!body.classList.contains("nav-abierta")) return;
+                    var destino = riel.querySelector(".riel-nav a[href]");
+                    if (!destino) return;
+                    destino.focus();
+                    if (document.activeElement !== destino && ++intentos < 10) setTimeout(enfocar, 40);
+                };
+                setTimeout(enfocar, 30);
+            } else if (devolverFoco) {
+                toggle.focus();
+            }
+        }
+        if (toggle) toggle.addEventListener("click", function () { setPanel(!body.classList.contains("nav-abierta"), false); });
+        if (cerrarPanel) cerrarPanel.addEventListener("click", function () { setPanel(false, true); });
+        if (fondo) fondo.addEventListener("click", function () { setPanel(false, true); });
+
+        // ---- Animación del menú (escritorio). Solo transform, opacity y
+        // clip-path con la Web Animations API, en UNA sola fase (v7): se
+        // aplica el diseño final de una vez (un único layout forzado), cada
+        // pieza arranca desde donde estaba (FLIP) y lo que solo existe en el
+        // modo anterior se queda renderizado en su sitio (app.css,
+        // html.riel-animando) y se funde. Ningún fotograma intermedio
+        // recalcula el layout; el siguiente, al terminar (se quitan las
+        // clases). Todas las animaciones de una fase empiezan y acaban a la
+        // vez (los retardos y el escalonado van en los keyframes): así el
+        // hilo principal no se sincroniza a mitad. Mientras dura un cambio,
+        // el siguiente clic o Ctrl+B queda en cola.
+        var EASE = "cubic-bezier(.32, .72, 0, 1)";
+        var DUR = 280;              // recorte, contenido y piezas
+        var FASE = 330;             // + fundidos de entrada y fotogramas quietos al final
+        // Ocultar/mostrar: el contenido arranca 2 fotogramas después que la
+        // tarjeta (la sigue) y termina antes del final de la fase.
+        var CONT_INI = 34, CONT_FIN = DUR + 10;
+        var ANCHO_COMP = 88;
+        var tarjeta = riel.querySelector(".riel-card");
+        var sombra = riel.querySelector(".riel-sombra:not(.riel-sombra-c)");
+        var sombraC = riel.querySelector(".riel-sombra-c");
+        // Borde interior (capa propia, app.css .riel-borde): el lado derecho
+        // viaja con el borde del recorte y las líneas se escalan desde la izquierda.
+        var bordeDer = riel.querySelector(".riel-borde-der"), bordeLineas = riel.querySelectorAll(".riel-borde-sup, .riel-borde-inf");
+        // Piezas que se deslizan a su nuevo sitio (FLIP), en orden del
+        // documento (cada antecesor antes que sus hijos: el hijo solo anima
+        // la diferencia). Ancla: el icono en las opciones, el avatar en el
+        // perfil, la flecha en el botón de modo; el propio elemento en el resto.
+        var PIEZAS = ".riel-logo .marca-ico, .riel-marca, .riel-modo, .riel-modo svg, .riel-modo-fondo, .riel-modo-txt, .riel-perfil, .riel-perfil .tb-avatar, .riel-perfil-fondo, .riel-perfil-txt, .riel-perfil-chev, .riel-buscar, .riel-grupo, .riel-seccion, .riel-link, .riel-ico > svg, .riel-pastilla, .riel-badge, .riel-txt, .riel-txt-largo, .riel-kbd, #menu-admin, .riel-solo-exp";
+        // Cajas que cambian de tamaño: escala desde la esquina superior izquierda.
+        var CAJAS = ".riel-pastilla, .riel-perfil-fondo, .riel-modo-fondo";
+        // Fondos que cambian de FORMA (píldora <-> círculo del botón de modo,
+        // barra <-> recuadro de la pastilla activa): la escala deformaría sus
+        // esquinas (elipses), así que mientras dura el cambio solo conservan la
+        // sombra (app.css, html.riel-cambio) y el relleno lo dibuja un
+        // .riel-forma: caja grande recortada con clip-path desde la forma
+        // anterior hasta la nueva, con la misma curva que el borde.
+        var FORMAS = ".riel-modo-fondo, .riel-pastilla";
+        // Piezas que se siguen por su centro (iconos de tamaño fijo o que se
+        // escalan sobre él, nombre corto centrado); el resto, por su esquina
+        // superior izquierda (contenedores y textos alineados a la izquierda).
+        var CENTRO = ".marca-ico, .tb-avatar, .riel-ico > svg, .riel-modo svg, .riel-badge, .riel-txt";
+        // Piezas que cambian de tamaño entre modos: se escalan sobre su centro
+        // (iconos 20<->22, logo 42<->36, avatar 40<->36).
+        var ESCALA = ".riel-ico > svg, .riel-logo .marca-ico, .riel-perfil .tb-avatar";
+        // Lo que solo existe en cada modo: se desvanece al salir, aparece al entrar.
+        var SOLO_EXP = ".riel-marca, .riel-modo-txt, .riel-perfil-fondo, .riel-perfil-txt, .riel-perfil-chev, .riel-buscar, .riel-seccion:not(.riel-flyout-titulo), #menu-admin, .riel-solo-exp, .riel-txt-largo, .riel-kbd";
+        var SOLO_COMP = ".riel-txt, .riel-admin > .riel-link";
+        // riel-cambio: solo en Contraer/Expandir (las piezas salientes se
+        // pintan en su sitio); riel-izq: el contenido se desliza hacia la
+        // izquierda (ver app.css).
+        var CLASES_ANIM = ["riel-animando", "riel-cambio", "riel-libre", "riel-izq"];
+        var vivas = [], ocupado = false, enCola = null, generacion = 0, rielArriba = 0, anchoDoc = 0, desplX = 0, desplY = 0;
+
+        // La animación es de la aplicación y no depende del ajuste "Efectos de
+        // animación" de Windows (prefers-reduced-motion): con él apagado el
+        // navegador informa "reduce" y el menú cambiaba de golpe. Solo se
+        // omite en móvil, en segundo plano o sin Web Animations.
+        function sinMovimiento() {
+            return mq.matches || document.hidden || !tarjeta || typeof tarjeta.animate !== "function";
+        }
+        function animar(el, cuadros, total) {
+            vivas.push(el.animate(cuadros, { duration: total, fill: "both" }));
+        }
+        // Keyframes de una propiedad: quieta hasta "ini", cambia con "curva"
+        // hasta "fin" y queda quieta hasta "total" (ms).
+        function tramo(prop, desde, hasta, ini, fin, total, curva) {
+            var a = {}, b = {};
+            a[prop] = desde;
+            b[prop] = hasta;
+            var k = [Object.assign({ offset: 0 }, a)];
+            if (ini > 0) k.push(Object.assign({ offset: ini / total }, a));
+            k[k.length - 1].easing = curva || EASE;
+            k.push(Object.assign({ offset: Math.min(1, fin / total) }, b));
+            if (fin < total) k.push(Object.assign({ offset: 1 }, b));
+            return k;
+        }
+        // Espera a que acaben todas; con "tope" (ms), a lo sumo ese tiempo
+        // (respaldo: nunca menor que una animación ralentizada para medir).
+        function esperar(tope) {
+            var fin = Promise.all(vivas.map(function (a) { return a.finished.catch(function () { /* cancelada */ }); }));
+            if (!tope) return fin;
+            return Promise.race([fin, new Promise(function (r) { setTimeout(r, tope); })]);
+        }
+        function limpiar() {
+            var lista = vivas;
+            vivas = [];
+            lista.forEach(function (a) { a.cancel(); });
+        }
+        function terminar() {
+            limpiar();
+            CLASES_ANIM.forEach(function (c) { html.classList.remove(c); });
+            riel.style.removeProperty("--riel-canal");
+            quitarCapa();
+            quitarFormas();
+            rotularModo();
+        }
+        // En segundo plano las animaciones se detienen: se terminan ya.
+        document.addEventListener("visibilitychange", function () {
+            if (document.hidden) vivas.slice().forEach(function (a) { try { a.finish(); } catch (e) { /* cancelada */ } });
+        });
+        function ejecutar(tarea) {
+            if (ocupado) { enCola = tarea; return; }
+            ocupado = true;
+            var p = null;
+            try { p = tarea(); } catch (e) { p = null; }
+            Promise.resolve(p).catch(function () { /* sin animación */ }).then(function () {
+                ocupado = false;
+                terminar();
+                var siguiente = enCola;
+                enCola = null;
+                if (siguiente) ejecutar(siguiente);
+            });
+        }
+        // Corta la animación en curso (cambio de ancho de la ventana, etc.).
+        function cortar() {
+            generacion++;
+            enCola = null;
+            terminar();
+        }
+
+        // Mediciones (todas antes de crear animaciones).
+        function visibles(selector) {
+            var els = Array.prototype.filter.call(riel.querySelectorAll(selector), function (el) { return el.getClientRects().length > 0; });
+            return els.filter(function (el) { return !els.some(function (o) { return o !== el && o.contains(el); }); });
+        }
+        function recoger(selector) {
+            return visibles(selector).map(function (el) { return { el: el, r: el.getBoundingClientRect() }; });
+        }
+        function anclaDe(el) {
+            var c = el.classList, a = null;
+            if (c.contains("riel-link")) a = el.querySelector(".riel-ico");
+            else if (c.contains("riel-perfil")) a = el.querySelector(".tb-avatar");
+            else if (c.contains("riel-modo")) a = el.querySelector("svg");
+            return a || el;
+        }
+        // Piezas visibles ahora, con su rectángulo y el de su ancla.
+        function recogerPiezas() {
+            var l = [];
+            Array.prototype.forEach.call(riel.querySelectorAll(PIEZAS), function (el) {
+                if (!el.getClientRects().length) return;
+                var a = anclaDe(el), r = el.getBoundingClientRect();
+                if (r.width < 2 || r.height < 2) return;   // oculto para la vista (título de sección contraído)
+                // "icono": cambia de tamaño entre modos y se escala sobre su
+                // centro (iconos de las opciones, logo y avatar).
+                l.push({ el: el, ancla: a, r: r, ra: a === el ? r : a.getBoundingClientRect(), centro: a !== el || el.matches(CENTRO),
+                    caja: el.matches(CAJAS), icono: el.matches(ESCALA), giro: el.matches(".riel-modo svg"), acordeon: el.matches(".riel-admin") });
+            });
+            return l;
+        }
+        // Contenido: <main> entero (una sola capa); si contiene algo fijo
+        // (los mensajes), sus bloques uno a uno, porque un antecesor con
+        // transform cambiaría la referencia de lo fijo. Además, dentro de la
+        // cabecera, el título y las acciones (su posición relativa cambia con
+        // el menú oculto y con el buscador de la línea del título).
+        function contenido() {
+            var main = document.getElementById("contenido"), l = [], fijos = false, bloques = [];
+            if (!main) return l;
+            anchoDoc = document.documentElement.clientWidth; desplX = window.scrollX; desplY = window.scrollY;
+            Array.prototype.forEach.call(main.children, function (el) {
+                if (/^(SCRIPT|TEMPLATE|DIALOG|STYLE)$/.test(el.tagName) || !el.getClientRects().length) return;
+                if (getComputedStyle(el).position === "fixed") { fijos = true; return; }
+                bloques.push(el);
+            });
+            Array.prototype.forEach.call(main.querySelectorAll(".flash-stack, .ai-overlay, .toast-container"), function (el) {
+                if (el.getClientRects().length) fijos = true;
+            });
+            l = fijos ? bloques : [main];
+            Array.prototype.forEach.call(main.querySelectorAll(":scope > header > .header-left, :scope > header > .page-actions"), function (el) { l.push(el); });
+            return l.map(function (el) { return { el: el, r: el.getBoundingClientRect() }; });
+        }
+        function buscadorVisible() {
+            var b = document.querySelector(".franja-buscar");
+            return !!(b && b.getClientRects().length);
+        }
+        // Ancho del hueco de la barra de desplazamiento (scrollbar-width:
+        // thin): se mide una vez, en la propia lista si está expandida o con
+        // una sonda, y se recuerda.
+        var canalCache = -1;
+        function canalBarra() {
+            if (canalCache >= 0) return canalCache;
+            if (scroll && !html.classList.contains("riel-compacto") && !mq.matches) {
+                canalCache = Math.max(0, scroll.offsetWidth - scroll.clientWidth);
+                return canalCache;
+            }
+            var sonda = document.createElement("div");
+            sonda.style.cssText = "position:absolute;left:0;top:0;width:60px;height:60px;visibility:hidden;pointer-events:none;overflow-y:scroll;scrollbar-width:thin;scrollbar-gutter:stable";
+            riel.appendChild(sonda);
+            canalCache = Math.max(0, sonda.offsetWidth - sonda.clientWidth);
+            riel.removeChild(sonda);
+            return canalCache;
+        }
+        // Planes FLIP: se calculan con el layout ya nuevo y se animan después.
+        function planContenido(antes) {
+            var total = [], plan = [];
+            antes.forEach(function (x) {
+                if (!x.el.getClientRects().length) return;
+                var r = x.el.getBoundingClientRect();
+                var dx = x.r.left - r.left, dy = x.r.top - r.top;
+                // Si un antecesor ya se desliza, solo la diferencia.
+                var base = [0, 0];
+                for (var i = total.length - 1; i >= 0; i--) {
+                    if (total[i].el.contains(x.el)) { base = total[i].d; break; }
+                }
+                total.push({ el: x.el, d: [dx, dy] });
+                var px = dx - base[0], py = dy - base[1];
+                if (Math.abs(px) < 0.5 && Math.abs(py) < 0.5) return;
+                plan.push({ el: x.el, r: r, dx: px, dy: py, desde: "translate(" + px + "px," + py + "px)" });
+            });
+            return plan;
+        }
+        // Piezas del menú: cada una arranca donde estaba su ancla (centro; en
+        // las cajas la esquina superior izquierda, más la escala de su tamaño
+        // anterior) y acaba en su sitio. Los hijos de una pieza que ya se
+        // desliza solo animan la diferencia (≈0 si viajan con ella: se omiten).
+        // El grupo Administración cambia de alto (5 opciones <-> el botón
+        // Admin): su borde inferior se recorta (clip-path) al mismo ritmo con
+        // que se desplaza el grupo General, que va justo debajo, de modo que
+        // las opciones salientes (o entrantes) nunca se montan sobre él.
+        function planPiezas(antes, compacto) {
+            var total = [], plan = [];
+            antes.forEach(function (x) {
+                if (!x.el.getClientRects().length) return;
+                var r = x.el.getBoundingClientRect(), ra = x.ancla === x.el ? r : x.ancla.getBoundingClientRect();
+                var dx, dy, sx = 1, sy = 1;
+                if (x.centro) {
+                    dx = (x.ra.left + x.ra.width / 2) - (ra.left + ra.width / 2);
+                    dy = (x.ra.top + x.ra.height / 2) - (ra.top + ra.height / 2);
+                    if (x.icono && r.width) sx = sy = x.r.width / r.width;
+                } else {
+                    dx = x.ra.left - ra.left; dy = x.ra.top - ra.top;
+                    if (x.caja && r.width && r.height) { sx = x.r.width / r.width; sy = x.r.height / r.height; }
+                }
+                var base = [0, 0];
+                for (var i = total.length - 1; i >= 0; i--) {
+                    if (total[i].el.contains(x.el)) { base = total[i].d; break; }
+                }
+                total.push({ el: x.el, d: [dx, dy] });
+                var px = dx - base[0], py = dy - base[1];
+                var mueve = Math.abs(px) >= 0.5 || Math.abs(py) >= 0.5;
+                var escala = Math.abs(sx - 1) >= 0.01 || Math.abs(sy - 1) >= 0.01;
+                var clip = null;
+                if (x.acordeon && Math.abs(x.r.height - r.height) >= 1) {
+                    // 8px de más por abajo: la sombra de la pastilla activa del botón Admin.
+                    clip = { desde: "inset(-20px -20px " + (r.height - x.r.height - 8) + "px -20px)", hasta: "inset(-20px -20px -8px -20px)" };
+                }
+                if (!mueve && !escala && !x.giro && !clip) return;
+                var desde = null;
+                if (mueve || escala || x.giro) {
+                    desde = "translate(" + (mueve ? px : 0) + "px," + (mueve ? py : 0) + "px)";
+                    if (escala) desde += " scale(" + sx + "," + sy + ")";
+                    // La flecha del botón de modo gira (en el modo contraído apunta al revés).
+                    if (x.giro) desde += " rotate(" + (compacto ? 0 : 180) + "deg)";
+                }
+                plan.push({ el: x.el, desde: desde, hasta: x.giro ? "rotate(" + (compacto ? 180 : 0) + "deg)" : "none", clip: clip });
+            });
+            return plan;
+        }
+        // Fondos con forma (FORMAS): su dueño (botón de modo, opción activa)
+        // se desliza por el centro de su ancla; el relleno (.riel-forma, caja
+        // grande dentro del dueño) se recorta desde la forma de antes (en el
+        // sitio de antes, descontando ese deslizamiento) hasta la forma de
+        // ahora (la del dueño, que el fondo ocupa entero en reposo).
+        function radioDe(dueno, r) {
+            var radio = parseFloat(getComputedStyle(dueno).borderRadius) || 0;
+            return Math.min(radio, r.width / 2, r.height / 2);
+        }
+        function recogerFormas() {
+            var l = [];
+            Array.prototype.forEach.call(riel.querySelectorAll(FORMAS), function (el) {
+                if (!el.getClientRects().length) return;
+                var dueno = el.parentNode, ancla = anclaDe(dueno), r = el.getBoundingClientRect();
+                if (r.width < 2 || r.height < 2) return;
+                l.push({ dueno: dueno, ancla: ancla, r: r, ra: ancla.getBoundingClientRect(), radio: radioDe(dueno, r) });
+            });
+            return l;
+        }
+        // Escritura (va con las demás): el relleno de cada forma.
+        function crearFormas(formas) {
+            formas.forEach(function (x) {
+                var f = document.createElement("span");
+                f.className = "riel-forma";
+                f.setAttribute("aria-hidden", "true");
+                x.dueno.appendChild(f);
+                x.forma = f;
+            });
+        }
+        function quitarFormas() {
+            Array.prototype.forEach.call(riel.querySelectorAll(".riel-forma"), function (f) { f.parentNode.removeChild(f); });
+        }
+        function planFormas(antes) {
+            var plan = [];
+            antes.forEach(function (x) {
+                if (!x.forma || !x.dueno.getClientRects().length) return;
+                var caja = x.forma.getBoundingClientRect(), fin = x.dueno.getBoundingClientRect(), ra = x.ancla.getBoundingClientRect();
+                var dx = (x.ra.left + x.ra.width / 2) - (ra.left + ra.width / 2), dy = (x.ra.top + x.ra.height / 2) - (ra.top + ra.height / 2);
+                function forma(r, ox, oy, radio) {
+                    return "inset(" + (r.top - caja.top - oy).toFixed(2) + "px " + (caja.right + ox - r.right).toFixed(2) + "px " +
+                        (caja.bottom + oy - r.bottom).toFixed(2) + "px " + (r.left - caja.left - ox).toFixed(2) + "px round " + radio.toFixed(2) + "px)";
+                }
+                plan.push({ el: x.forma, desde: forma(x.r, dx, dy, x.radio), hasta: forma(fin, 0, 0, radioDe(x.dueno, fin)) });
+            });
+            return plan;
+        }
+        function recortar(plan, ini, fin, total) {
+            plan.forEach(function (x) { animar(x.el, tramo("clipPath", x.desde, x.hasta, ini, fin, total), total); });
+        }
+        // <main> como capa opaca mientras se desliza (ver app.css: riel-capa).
+        // Se prepara ANTES de la lectura que fuerza el layout (así entra en
+        // ese mismo layout) y se ajusta después (solo variables de pintado).
+        var tinte = null;
+        function prepararCapa(antes) {
+            var main = null;
+            antes.forEach(function (x) { if (x.el.id === "contenido") main = x.el; });
+            if (!main) return;
+            if (!tinte) {
+                tinte = document.createElement("div");
+                tinte.className = "riel-tinte";
+                tinte.setAttribute("aria-hidden", "true");
+            }
+            if (tinte.parentNode !== main) main.appendChild(tinte);
+            main.classList.add("riel-capa");
+        }
+        function ajustarCapa(plan) {
+            if (!tinte) return;
+            plan.forEach(function (x) {
+                if (x.el.id !== "contenido") return;
+                var r = x.r;   // medido con el layout nuevo, sin volver a forzarlo
+                // Variables en el propio tinte: en <main> se heredarían a todo
+                // el contenido y obligarían a recalcular su estilo.
+                tinte.style.setProperty("--fondo-x", -(r.left + desplX) + "px");
+                tinte.style.setProperty("--fondo-y", -(r.top + desplY) + "px");
+                tinte.style.setProperty("--fondo-w", anchoDoc + "px");
+            });
+        }
+        function quitarCapa() {
+            var main = document.getElementById("contenido");
+            if (tinte && tinte.parentNode) tinte.parentNode.removeChild(tinte);
+            if (!main || !main.classList.contains("riel-capa")) return;
+            main.classList.remove("riel-capa");
+        }
+        function deslizar(plan, ini, fin, total) {
+            plan.forEach(function (x) {
+                if (x.desde) animar(x.el, tramo("transform", x.desde, x.hasta || "none", ini, fin, total), total);
+                if (x.clip) animar(x.el, tramo("clipPath", x.clip.desde, x.clip.hasta, ini, fin, total), total);
+            });
+        }
+        // cubic-bezier(.32, .72, 0, 1) evaluada en JS (para los keyframes en
+        // píxeles enteros del contenido).
+        function curva(p) {
+            if (p <= 0) return 0;
+            if (p >= 1) return 1;
+            var lo = 0, hi = 1, m = 0.5, x;
+            for (var i = 0; i < 28; i++) {
+                m = (lo + hi) / 2;
+                x = 3 * (1 - m) * (1 - m) * m * 0.32 + m * m * m;
+                if (x < p) lo = m; else hi = m;
+            }
+            m = (lo + hi) / 2;
+            return 3 * (1 - m) * (1 - m) * m * 0.72 + 3 * (1 - m) * m * m + m * m * m;
+        }
+        // Contenido: la misma curva muestreada cada 2 ms y redondeada a
+        // píxeles enteros (step-end entre muestras). Sin GPU, una capa grande
+        // con desplazamiento fraccionario se dibuja filtrada (mucho más lenta).
+        function deslizarEntero(plan, ini, fin, total) {
+            plan.forEach(function (x) {
+                var k = [], ux = null, uy = null;
+                for (var t = 0; t < total; t += 2) {
+                    var e = curva((t - ini) / (fin - ini));
+                    var px = Math.round(x.dx * (1 - e)), py = Math.round(x.dy * (1 - e));
+                    if (px === ux && py === uy) continue;
+                    k.push({ offset: t / total, transform: "translate(" + px + "px," + py + "px)", easing: "step-end" });
+                    ux = px; uy = py;
+                }
+                k.push({ offset: 1, transform: "none" });
+                animar(x.el, k, total);
+            });
+        }
+        // Fundido escalonado de arriba abajo: "paso" ms por fila (44px), con
+        // tope; todos dentro de la misma fase.
+        function desvanecer(lista, de, a, ini, duracion, paso, tope, total) {
+            var arriba = rielArriba;
+            lista.forEach(function (x) {
+                var fila = Math.max(0, Math.round((x.r.top - arriba) / 44));
+                var i0 = Math.min(total - duracion, Math.max(ini + Math.min(fila * paso, tope), x.min || 0));
+                animar(x.el, tramo("opacity", de, a, i0, i0 + duracion, total, a ? "cubic-bezier(.2, .8, .2, 1)" : "ease-out"), total);
+            });
+        }
+        function aparecer(el, ini, fin, total) {
+            if (el) animar(el, tramo("opacity", 0, 1, ini, fin, total, "ease-out"), total);
+        }
+
+        // ---- Ocultar y mostrar el menú (escritorio). La preferencia se
+        // recuerda por usuario; el <head> la aplica antes de pintar. La
+        // tarjeta se desliza (transform + opacity); el contenido, con FLIP.
+        // Un solo layout forzado: todas las lecturas antes de las escrituras
+        // y una sola lectura (el foco y el plan) después. Sin riel-cambio:
+        // las piezas del otro modo no se pintan.
+        function marcarOculto() {
+            var oculto = html.classList.contains("riel-oculto");
+            if (btnOcultar) btnOcultar.setAttribute("aria-expanded", oculto ? "false" : "true");
+            if (btnMostrar) btnMostrar.setAttribute("aria-expanded", oculto ? "false" : "true");
+        }
+        // El buscador de la línea del título: entra (al ocultar o contraer)
+        // o sale (al mostrar o expandir el menú, donde el buscador va dentro).
+        function buscadorFranja() {
+            return document.querySelector(".franja-buscar");
+        }
+        function fundirBuscador(habia, hay, total) {
+            if (!habia && hay) aparecer(buscadorFranja(), 100, DUR, total);
+            else if (habia && !html.classList.contains("riel-esp-compacto") && !html.classList.contains("riel-oculto")) {
+                animar(buscadorFranja(), tramo("opacity", 1, 0, 0, 120, total, "ease-out"), total);
+            }
+        }
+        function setOculto(ocultar, moverFoco) {
+            cerrarDesplegable(false);
+            ocultarTip();
+            var animarlo = ocultar !== html.classList.contains("riel-oculto") && !sinMovimiento();
+            var gen = generacion, antes = null, conBuscador = false, fuera = "", libre = false, canal = 0;
+            if (animarlo) {
+                antes = contenido(); conBuscador = buscadorVisible();
+                // La misma posición que da app.css al menú oculto
+                // (-100% - var(--riel-gap) - 12px): sin salto al empezar a mostrar.
+                fuera = "translateX(" + (-(riel.offsetWidth + 24)) + "px)";
+                libre = !!scroll && scroll.scrollTop === 0;
+                canal = canalBarra();
+            }
+            html.classList.toggle("riel-oculto", ocultar);
+            // Durante la animación: tarjeta visible y sin barra horizontal.
+            if (animarlo) {
+                html.classList.add("riel-animando");
+                if (libre) html.classList.add("riel-libre");
+                if (ocultar) html.classList.add("riel-izq");
+                if (canal > 0) riel.style.setProperty("--riel-canal", canal + "px");
+                prepararCapa(antes);
+            }
+            try {
+                if (ocultar) localStorage.setItem(CLAVE, "1"); else localStorage.removeItem(CLAVE);
+            } catch (e) { /* sin almacenamiento: solo dura esta página */ }
+            marcarOculto();
+            // El foco va antes de los planes: focus() fuerza el layout, y así
+            // es el mismo (único) que luego leen los planes.
+            if (moverFoco) {
+                if (ocultar) { if (btnMostrar) btnMostrar.focus(); }
+                else {
+                    // Foco a la primera opción en cuanto el menú vuelve a verse.
+                    var primero = riel.querySelector(".riel-nav a[href]"), intentos = 0;
+                    var enfocar = function () {
+                        if (!primero || html.classList.contains("riel-oculto")) return;
+                        primero.focus({ preventScroll: true });
+                        if (document.activeElement !== primero && ++intentos < 10) setTimeout(enfocar, 30);
+                    };
+                    enfocar();
+                }
+            }
+            var espera = null;
+            if (animarlo) {
+                var plan = planContenido(antes), hayBuscador = buscadorVisible();
+                ajustarCapa(plan);
+                deslizarEntero(plan, CONT_INI, CONT_FIN, FASE);
+                if (ocultar) {
+                    animar(riel, tramo("transform", "none", fuera, 0, DUR, FASE), FASE);
+                    animar(riel, tramo("opacity", 1, 0, 40, DUR, FASE, "ease-in"), FASE);
+                    aparecer(btnMostrar, 120, DUR, FASE);
+                } else {
+                    animar(riel, tramo("transform", fuera, "none", 0, DUR, FASE), FASE);
+                    animar(riel, tramo("opacity", 0, 1, 0, 200, FASE, "ease-out"), FASE);
+                }
+                fundirBuscador(conBuscador, hayBuscador, FASE);
+                espera = esperar(4000).then(function () { if (gen === generacion) terminar(); });
+            }
+            return espera;
+        }
+        function alternarOculto() {
+            ejecutar(function () { return setOculto(!html.classList.contains("riel-oculto"), true); });
+        }
+        if (btnOcultar) btnOcultar.addEventListener("click", function () { if (!html.classList.contains("riel-oculto")) alternarOculto(); });
+        if (btnMostrar) btnMostrar.addEventListener("click", function () { if (html.classList.contains("riel-oculto")) alternarOculto(); });
+        // Ctrl+B (Cmd+B en Mac): mostrar u ocultar; no mientras se escribe.
+        document.addEventListener("keydown", function (e) {
+            if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || (e.key !== "b" && e.key !== "B")) return;
+            var t = e.target;
+            if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+            e.preventDefault();
+            if (mq.matches) setPanel(!body.classList.contains("nav-abierta"), true);
+            else alternarOculto();
+        });
+
+        // ---- Pistas (v8): un único tooltip propio (app.css .riel-tip), fijo,
+        // a la derecha de la tarjeta y centrado en la opción. Contraído:
+        // nombre completo y debajo la descripción (data-descripcion) o el
+        // atajo (data-atajo); expandido: solo descripción/atajo, tras 400 ms
+        // (data-tip-compacto: solo contraído). Se oculta al salir, al perder
+        // el foco, al desplazar la lista, con Esc, al pulsar y mientras se
+        // anima el menú. Para lectores de pantalla, las opciones con
+        // descripción y sin aria-label la llevan en aria-describedby.
+        var TIP_SEL = ".riel-link, .riel-perfil, .riel-modo, .riel-logo";
+        var tip = null, tipObjetivo = null, tipPendiente = null, tipTemporizador = null;
+        Array.prototype.forEach.call(riel.querySelectorAll("[data-descripcion]"), function (el, i) {
+            if (el.hasAttribute("aria-label") || el.hasAttribute("aria-describedby") || !el.getAttribute("data-descripcion")) return;
+            var d = document.createElement("span");
+            d.id = "riel-desc-" + i;
+            d.hidden = true;
+            d.textContent = el.getAttribute("data-descripcion");
+            el.appendChild(d);
+            el.setAttribute("aria-describedby", d.id);
+        });
+        function crearTip() {
+            if (tip) return tip;
+            tip = document.createElement("div");
+            tip.className = "riel-tip";
+            tip.id = "riel-tip";
+            tip.setAttribute("role", "tooltip");
+            tip.hidden = true;
+            tip.innerHTML = '<b class="riel-tip-nombre"></b><span class="riel-tip-desc"></span><kbd class="riel-tip-kbd"></kbd>';
+            document.body.appendChild(tip);
+            return tip;
+        }
+        function nombreDe(el) {
+            var n = el.getAttribute("data-nombre");
+            if (!n) { var t = el.querySelector(".riel-txt-largo"); n = t ? t.textContent : ""; }
+            return (n || "").replace(/\s+/g, " ").trim();
+        }
+        function ocultarTip() {
+            clearTimeout(tipTemporizador);
+            tipTemporizador = null;
+            tipPendiente = null;
+            tipObjetivo = null;
+            if (tip && !tip.hidden) tip.hidden = true;
+        }
+        function mostrarTip(el) {
+            if (mq.matches || html.classList.contains("riel-animando") || html.classList.contains("riel-oculto") || !el.getClientRects().length) return;
+            var compacto = html.classList.contains("riel-compacto");
+            if (!compacto && el.hasAttribute("data-tip-compacto")) return;
+            var nombre = compacto ? nombreDe(el) : "", desc = (el.getAttribute("data-descripcion") || "").trim(), atajo = (el.getAttribute("data-atajo") || "").trim();
+            if (!nombre && !desc && !atajo) return;
+            var t = crearTip(), n = t.firstChild, d = n.nextSibling, k = d.nextSibling;
+            n.textContent = nombre; n.hidden = !nombre;
+            d.textContent = desc; d.hidden = !desc;
+            k.textContent = atajo; k.hidden = !atajo;
+            t.hidden = false;
+            var r = el.getBoundingClientRect(), c = tarjeta.getBoundingClientRect(), alto = t.offsetHeight;
+            var top = Math.round(Math.max(8, Math.min(window.innerHeight - alto - 8, r.top + r.height / 2 - alto / 2)));
+            t.style.left = Math.round(c.right + 10) + "px";
+            t.style.top = top + "px";
+            t.style.setProperty("--tip-flecha", Math.round(Math.max(10, Math.min(alto - 10, r.top + r.height / 2 - top))) + "px");
+            tipObjetivo = el;
+        }
+        function programarTip(el, retardo) {
+            if (el === tipObjetivo || el === tipPendiente) return;
+            clearTimeout(tipTemporizador);
+            tipPendiente = el;
+            tipTemporizador = setTimeout(function () { tipTemporizador = null; tipPendiente = null; mostrarTip(el); }, retardo);
+        }
+        riel.addEventListener("mouseover", function (e) {
+            var el = e.target.closest && e.target.closest(TIP_SEL);
+            if (!el || mq.matches) return;
+            programarTip(el, html.classList.contains("riel-compacto") ? 60 : 400);
+        });
+        riel.addEventListener("mouseout", function (e) {
+            var el = e.target.closest && e.target.closest(TIP_SEL);
+            if (!el || (e.relatedTarget && el.contains(e.relatedTarget))) return;
+            ocultarTip();
+        });
+        riel.addEventListener("focusin", function (e) {
+            var el = e.target.closest && e.target.closest(TIP_SEL);
+            if (!el || el !== e.target) { ocultarTip(); return; }
+            var teclado = true;
+            try { teclado = el.matches(":focus-visible"); } catch (x) { /* sin soporte */ }
+            if (teclado) { ocultarTip(); mostrarTip(el); }
+        });
+        riel.addEventListener("focusout", function (e) { if (tipObjetivo && e.target === tipObjetivo) ocultarTip(); });
+        riel.addEventListener("mousedown", function () { ocultarTip(); });
+        if (scroll) scroll.addEventListener("scroll", ocultarTip, { passive: true });
+        document.addEventListener("keydown", function (e) { if (e.key === "Escape") ocultarTip(); });
+        window.addEventListener("resize", ocultarTip);
+        window.addEventListener("blur", ocultarTip);
+
+        // ---- Teclado en el menú (v8): con el foco en una opción de la lista
+        // (.riel-nav, .riel-general) ↓/↑ pasan a la siguiente/anterior visible
+        // (circular) y Inicio/Fin a la primera/última; "/" enfoca el buscador
+        // visible (el del menú expandido o el de la línea del título); Ctrl+.
+        // (Cmd+. en Mac) contrae o expande en escritorio. Nada de esto
+        // mientras se escribe ni con un panel flotante abierto (sus flechas
+        // las lleva el otro manejador).
+        function opcionesRiel() {
+            return Array.prototype.filter.call(riel.querySelectorAll(".riel-nav a[href], .riel-nav button:not([disabled]), .riel-general a[href], .riel-general button:not([disabled])"), function (el) {
+                return el.getClientRects().length > 0;
+            });
+        }
+        function buscadorEnfocable() {
+            var l = document.querySelectorAll(".riel-buscar input, .franja-buscar input");
+            for (var i = 0; i < l.length; i++) {
+                if (l[i].getClientRects().length && !(l[i].closest && l[i].closest("[inert]"))) return l[i];
+            }
+            return null;
+        }
+        document.addEventListener("keydown", function (e) {
+            var t = e.target, escribiendo = !!(t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)));
+            if (e.key === "/" && !escribiendo && !e.ctrlKey && !e.metaKey && !e.altKey) {
+                var b = buscadorEnfocable();
+                if (b) { e.preventDefault(); b.focus(); if (b.select) b.select(); }
+                return;
+            }
+            if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === "." || e.code === "Period")) {
+                if (escribiendo || mq.matches || !btnModo) return;
+                e.preventDefault();
+                btnModo.click();
+                return;
+            }
+            if (!(e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Home" || e.key === "End")) return;
+            if (abierto || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || mq.matches) return;
+            if (!(t && t.closest && t.closest(".riel-nav, .riel-general") && riel.contains(t))) return;
+            var l = opcionesRiel();
+            if (!l.length) return;
+            e.preventDefault();
+            var i = l.indexOf(t), j;
+            if (e.key === "Home") j = 0;
+            else if (e.key === "End") j = l.length - 1;
+            else if (i < 0) j = e.key === "ArrowDown" ? 0 : l.length - 1;
+            else j = e.key === "ArrowDown" ? (i + 1) % l.length : (i - 1 + l.length) % l.length;
+            l[j].focus();
+        });
+
+        // ---- Expandido / contraído (escritorio). Sin elección guardada:
+        // expandido desde 1280px, contraído por debajo. En móvil no aplica.
+        function modoGuardado() {
+            try { return localStorage.getItem(CLAVE_MODO); } catch (e) { return null; }
+        }
+        var compactoDestino = html.classList.contains("riel-compacto");
+        // Estado accesible: cambia al pulsar. El texto visible del botón,
+        // cuando cambia el diseño (al contraer, al terminar: mientras se
+        // desvanece sigue diciendo "Contraer").
+        function marcarCompacto() {
+            if (!btnModo) return;
+            var texto = compactoDestino ? "Expandir menú" : "Contraer menú";
+            btnModo.setAttribute("aria-expanded", compactoDestino ? "false" : "true");
+            btnModo.setAttribute("aria-label", texto + " (Ctrl+.)");
+            btnModo.setAttribute("data-nombre", texto);
+        }
+        function rotularModo() {
+            var etiqueta = btnModo && btnModo.querySelector(".riel-modo-txt");
+            var texto = html.classList.contains("riel-compacto") ? "Expandir" : "Contraer";
+            if (etiqueta && etiqueta.textContent !== texto) etiqueta.textContent = texto;
+        }
+        function clasesModo(compacto, rotular) {
+            html.classList.toggle("riel-compacto", compacto);
+            html.classList.toggle("riel-esp-compacto", compacto);
+            if (rotular !== false) rotularModo();
+        }
+        // Contraer o expandir, en una sola fase (~300 ms): lecturas con el
+        // layout limpio; escrituras (el diseño final, de una vez); una única
+        // lectura más (los planes FLIP, con el diseño nuevo) y las
+        // animaciones: el borde de la tarjeta (clip-path), la sombra, el
+        // contenido y las piezas se mueven en bloque con la misma curva;
+        // lo que sale se funde pronto y lo que entra, después.
+        function cambiarModo(compacto) {
+            var gen = generacion;
+            ocultarTip();
+            rielArriba = riel.getBoundingClientRect().top;
+            // Si la lista no está desplazada, mientras se anima deja de ser
+            // contenedor de scroll (app.css, riel-libre).
+            var libre = !!scroll && scroll.scrollTop === 0;
+            // Hueco de la barra del diseño expandido (siempre reservado): las
+            // piezas que salen al contraer conservan su ancho y, al expandir,
+            // la lista sin contenedor de scroll lo reproduce con relleno.
+            var canal = canalBarra();
+            var antes = contenido(), anchoAntes = tarjeta.offsetWidth;
+            var piezas = recogerPiezas(), formas = recogerFormas(), salen = recoger(compacto ? SOLO_EXP : SOLO_COMP), conBuscador = buscadorVisible();
+            // Escrituras, todas juntas.
+            clasesModo(compacto, !compacto);
+            html.classList.add("riel-animando");
+            html.classList.add("riel-cambio");
+            if (libre) html.classList.add("riel-libre");
+            if (compacto) html.classList.add("riel-izq");
+            if (canal > 0) riel.style.setProperty("--riel-canal", canal + "px");
+            prepararCapa(antes);
+            crearFormas(formas);
+            // Lecturas con el diseño nuevo (un solo layout forzado).
+            var planC = planContenido(antes), planP = planPiezas(piezas, compacto), planF = planFormas(formas);
+            var entran = recoger(compacto ? SOLO_COMP : SOLO_EXP);
+            var anchoExp = compacto ? anchoAntes : tarjeta.offsetWidth, hayBuscador = buscadorVisible();
+            // Animaciones.
+            ajustarCapa(planC);
+            var cierre = Math.max(0, anchoExp - ANCHO_COMP);
+            var abierto = "inset(0 0px 0 0 round 18px)", cerrado = "inset(0 " + cierre + "px 0 0 round 18px)";
+            animar(tarjeta, tramo("clipPath", compacto ? abierto : cerrado, compacto ? cerrado : abierto, 0, DUR, FASE), FASE);
+            // Borde interior: misma curva y duración que el recorte. Durante el
+            // cambio la capa mide el ancho expandido (las líneas, ese ancho
+            // menos las dos esquinas de 36px); al terminar, con la tarjeta a
+            // 88px, cada pieza cae en el mismo píxel sin transform.
+            if (bordeDer) {
+                var fueraBorde = "translateX(" + (-cierre) + "px)", largoLinea = anchoExp - 72;
+                var escalaLinea = "scaleX(" + (largoLinea > 0 ? Math.max(0, largoLinea - cierre) / largoLinea : 1) + ")";
+                animar(bordeDer, tramo("transform", compacto ? "none" : fueraBorde, compacto ? fueraBorde : "none", 0, DUR, FASE), FASE);
+                Array.prototype.forEach.call(bordeLineas, function (el) {
+                    animar(el, tramo("transform", compacto ? "scaleX(1)" : escalaLinea, compacto ? escalaLinea : "scaleX(1)", 0, DUR, FASE), FASE);
+                });
+            }
+            // Sombra: la del ancho expandido se funde con la del contraído
+            // (sin escalar: el difuminado no se deforma ni salta al final).
+            animar(sombra, tramo("opacity", compacto ? 1 : 0, compacto ? 0 : 1, 0, DUR, FASE), FASE);
+            if (sombraC) animar(sombraC, tramo("opacity", compacto ? 0 : 1, compacto ? 1 : 0, 0, DUR, FASE), FASE);
+            deslizarEntero(planC, 0, DUR, FASE);
+            deslizar(planP, 0, DUR, FASE);
+            recortar(planF, 0, DUR, FASE);
+            // Lo que sale se funde pronto (antes de que el borde lo recorte).
+            desvanecer(salen, 1, 0, 0, 110, 6, 30, FASE);
+            if (compacto) desvanecer(entran, 0, 1, 150, 140, 10, 40, FASE);
+            else desvanecer(entran, 0, 1, 40, 150, 12, 60, FASE);
+            fundirBuscador(conBuscador, hayBuscador, FASE);
+            return esperar(4000).then(function () { if (gen === generacion) terminar(); });
+        }
+        function setCompacto(compacto, animarlo) {
+            var enReposo = compacto === html.classList.contains("riel-compacto") && compacto === html.classList.contains("riel-esp-compacto");
+            if (compacto === compactoDestino && enReposo) { marcarCompacto(); rotularModo(); return; }
+            cerrarDesplegable(false);
+            ocultarTip();
+            compactoDestino = compacto;
+            marcarCompacto();
+            if (!animarlo || sinMovimiento() || html.classList.contains("riel-oculto") || enReposo) {
+                if (ocupado) cortar();
+                clasesModo(compacto);
+                return;
+            }
+            return cambiarModo(compacto);
+        }
+        function compactoPorDefecto() {
+            var modo = modoGuardado();
+            return !mq.matches && (modo === "contraido" || (modo !== "expandido" && !mqAncho.matches));
+        }
+        if (btnModo) btnModo.addEventListener("click", function () {
+            ejecutar(function () {
+                var compacto = !compactoDestino;
+                try { localStorage.setItem(CLAVE_MODO, compacto ? "contraido" : "expandido"); } catch (e) { /* solo esta página */ }
+                return setCompacto(compacto, true);
+            });
+        });
+        function alCambiarAncho() { setCompacto(compactoPorDefecto(), false); }
+        if (mqAncho.addEventListener) mqAncho.addEventListener("change", alCambiarAncho); else if (mqAncho.addListener) mqAncho.addListener(alCambiarAncho);
+
+        function aplicarModo() {
+            cerrarDesplegable(false);
+            if (mq.matches) {
+                if (!body.classList.contains("nav-abierta")) riel.setAttribute("inert", "");
+            } else {
+                if (body.classList.contains("nav-abierta")) setPanel(false, false);
+                riel.removeAttribute("inert");
+            }
+            setCompacto(compactoPorDefecto(), false);
+        }
+        if (mq.addEventListener) mq.addEventListener("change", aplicarModo); else if (mq.addListener) mq.addListener(aplicarModo);
+        aplicarModo();
+        marcarOculto();
+        marcarCompacto();
+        // Las transiciones se activan después del primer pintado (sin
+        // animación al cargar con el menú oculto).
+        window.requestAnimationFrame(function () {
+            window.requestAnimationFrame(function () {
+                html.classList.add("riel-anim");
+                // El hueco de la barra se mide ahora (no en el primer cambio de modo).
+                if (!mq.matches && !sinMovimiento()) canalBarra();
+            });
+        });
+    })();
+    </script>
+
+    <!-- Comportamiento común de formularios y mensajes -->
+    <script>
+    (function () {
+        // ---- Mensajes (flash): se pueden cerrar; los de éxito se van solos
+        // a los 8 s, pero no mientras tengan el cursor o el foco encima. Los
+        // de error y advertencia solo se cierran con la ✕.
+        function quitarFlash(el) {
+            var pila = el.closest(".flash-stack");
+            el.remove();
+            if (pila && !pila.querySelector(".flash")) pila.remove();
+        }
+        document.addEventListener("click", function (event) {
+            var cerrar = event.target.closest(".flash-close");
+            if (!cerrar) return;
+            var pila = cerrar.closest(".flash-stack");
+            quitarFlash(cerrar.closest(".flash"));
+            // El foco no debe quedar perdido en <body>: pasa a la ✕ del
+            // siguiente mensaje o, si no quedan, al título de la página.
+            var siguiente = pila && document.body.contains(pila) && pila.querySelector(".flash-close");
+            if (siguiente) {
+                siguiente.focus();
+            } else {
+                var destino = document.querySelector("main h1") || document.querySelector("main");
+                if (destino) {
+                    if (!destino.hasAttribute("tabindex")) destino.setAttribute("tabindex", "-1");
+                    destino.focus({ preventScroll: true });
+                }
+            }
+        });
+        document.querySelectorAll(".flash[data-autohide]").forEach(function (el) {
+            var restante = 8000;
+            var inicio = Date.now();
+            var temporizador = null;
+            function ocupado() {
+                return el.matches(":hover") || el.contains(document.activeElement);
+            }
+            function programar() {
+                inicio = Date.now();
+                temporizador = setTimeout(function () {
+                    if (ocupado()) { restante = 1500; programar(); return; }
+                    el.classList.add("flash-hiding");
+                    setTimeout(function () { quitarFlash(el); }, 400);
+                }, restante);
+            }
+            function pausar() {
+                if (temporizador === null) return;
+                clearTimeout(temporizador);
+                temporizador = null;
+                restante = Math.max(restante - (Date.now() - inicio), 1500);
+            }
+            function reanudar() {
+                if (temporizador === null && !ocupado()) programar();
+            }
+            el.addEventListener("mouseenter", pausar);
+            el.addEventListener("focusin", pausar);
+            el.addEventListener("mouseleave", reanudar);
+            el.addEventListener("focusout", function () { setTimeout(reanudar, 0); });
+            programar();
+        });
+
+        // ---- Confirmación (data-confirm), zona de arrastre y barra de
+        // progreso de archivos, borrador de seguridad, aviso de vencimiento
+        // de sesión y campana de avisos: ver /static/ui.js.
+
+        // ---- Tamaño máximo de archivos: <input type="file" data-max-mb="25">.
+        // Avisa y limpia la selección antes de enviar, en lugar de esperar
+        // el rechazo del servidor tras subir el archivo completo.
+        document.addEventListener("change", function (event) {
+            var input = event.target;
+            if (!input.matches || !input.matches("input[type=file][data-max-mb]")) return;
+            var maxMb = parseFloat(input.getAttribute("data-max-mb"));
+            var previo = input.parentNode && input.parentNode.querySelector(".file-size-error");
+            if (previo) previo.remove();
+            if (!maxMb || !input.files) return;
+            var excedidos = Array.prototype.filter.call(input.files, function (f) {
+                return f.size > maxMb * 1024 * 1024;
+            });
+            if (!excedidos.length) return;
+            var texto = excedidos.map(function (f) {
+                var mb = (f.size / (1024 * 1024)).toFixed(1).replace(".", ",");
+                return "El archivo " + f.name + " pesa " + mb + " MB; el máximo es " + maxMb + " MB.";
+            }).join(" ");
+            input.value = "";
+            var aviso = document.createElement("div");
+            aviso.className = "file-size-error";
+            aviso.setAttribute("role", "alert");
+            aviso.textContent = texto;
+            input.insertAdjacentElement("afterend", aviso);
+        }, true); // captura: se limpia antes de que otros scripts muestren el nombre del archivo
+
+        // ---- Evitar doble envío: todo formulario POST bloquea sus botones
+        // mientras se procesa. Texto opcional con data-busy-text en el botón
+        // o en el form. Para excluir un formulario: data-no-busy.
+        document.addEventListener("submit", function (event) {
+            var form = event.target;
+            if (event.defaultPrevented) return;
+            if ((form.getAttribute("method") || "get").toLowerCase() !== "post") return;
+            if (form.hasAttribute("data-no-busy") || form.getAttribute("target") === "_blank") return;
+            if (form.dataset.enviando === "1") { event.preventDefault(); return; }
+            form.dataset.enviando = "1";
+            var boton = event.submitter || form.querySelector("[type=submit]");
+            var texto = (boton && boton.getAttribute("data-busy-text")) || form.getAttribute("data-busy-text");
+            // Se deshabilita en el siguiente ciclo para que el valor del
+            // botón pulsado (name/value) sí viaje con el formulario.
+            // Se marcan los que se bloquean aquí para no reactivar después
+            // los que la página ya tenía deshabilitados a propósito.
+            setTimeout(function () {
+                form.querySelectorAll("button[type=submit], button:not([type]), input[type=submit]").forEach(function (b) {
+                    if (b.disabled) return;
+                    b.disabled = true;
+                    b.dataset.bloqueoEnvio = "1";
+                });
+                form.setAttribute("aria-busy", "true");
+                if (boton && texto) {
+                    boton.dataset.textoOriginal = boton.innerHTML;
+                    boton.textContent = texto;
+                }
+            }, 0);
+        });
+
+        // Al volver con "Atrás" el navegador puede restaurar la página con
+        // los botones bloqueados: se reactivan.
+        window.addEventListener("pageshow", function (event) {
+            if (!event.persisted) return;
+            document.querySelectorAll("form[data-enviando='1']").forEach(function (form) {
+                delete form.dataset.enviando;
+                form.removeAttribute("aria-busy");
+                form.querySelectorAll("button, input[type=submit]").forEach(function (b) {
+                    if (b.dataset.bloqueoEnvio) {
+                        b.disabled = false;
+                        delete b.dataset.bloqueoEnvio;
+                    }
+                    if (b.dataset.textoOriginal) {
+                        b.innerHTML = b.dataset.textoOriginal;
+                        delete b.dataset.textoOriginal;
+                    }
+                });
+            });
+        });
+    })();
+    </script>
+    {# Después de los scripts anteriores: su envío con barra de progreso
+       debe correr tras el bloqueo de doble envío. #}
+    <script src="/static/ui.js?v={{ static_version('ui.js') }}"></script>
+    <script src="/static/ui-refinada.js?v={{ static_version('ui-refinada.js') }}" defer></script>
+    <script src="/static/pwa.js?v={{ static_version('pwa.js') }}"></script>
+    <script type="module" src="/static/vue/shell.js?v={{ static_version('vue/shell.js') }}"></script>
+</body>
+
+</html>

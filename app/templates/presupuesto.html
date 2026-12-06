@@ -1,0 +1,170 @@
+{% extends "base.html" %}
+{% block title %}Fichas presupuestales | Contratos Menores AMSAC{% endblock %}
+{% block heading %}Fichas presupuestales{% endblock %}
+{% block subheading %}Revise las fichas recibidas antes de que comiencen sus rutas de firma.{% endblock %}
+{% block content %}
+
+<details class="ds-process-help">
+    <summary>Cómo se aprueba una ficha presupuestal</summary>
+    <p>El analista envía la ficha tras seleccionar al proveedor. Revise la cadena presupuestal y el calendario de compromisos. Si da su conformidad, comenzará la ruta de firmas configurada; si algo no corresponde, obsérvela.</p>
+</details>
+
+<section class="card lt-tabla-card">
+    <div class="lt-tabla-bar">
+        <p><b>{{ pendientes | length }}</b> ficha{{ "" if pendientes | length == 1 else "s" }} por revisar</p>
+    </div>
+    {% if pendientes %}
+    <div class="pf-lista">
+        {% for f in pendientes %}
+        <article class="pf-ficha" id="ficha-{{ f.id }}">
+            <header class="pf-cab">
+                <div>
+                    <span class="t-code">{{ f.expediente.codigo }}</span>
+                    <small class="lt-sub-code">Req. {{ f.expediente.requisicion_numero }} · enviada {{ f.fecha_envio | fecha_hora }} por {{ f.enviada_por.nombre_completo or f.enviada_por.correo }}</small>
+                    <h3>{{ proveedores.get(f.expediente_id, "Proveedor") }}</h3>
+                </div>
+                <div class="pf-monto">
+                    <span>{{ f.monto | moneda(f.moneda or "PEN") }}</span>
+                    <small>{{ f.plazo_dias }} días · desde {{ f.fecha | fecha }}</small>
+                </div>
+            </header>
+
+            <div class="pf-pdf-viewer">
+                <div class="pf-pdf-bar">
+                    <strong><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-file-text"></use></svg> Ficha presupuestal</strong>
+                    <div class="pf-pdf-tools"><button class="btn ghost" type="button" data-pf-expandir>Ampliar</button><a class="btn ghost" href="/presupuesto/fichas/{{ f.id }}/pdf" target="_blank" rel="noopener">Abrir PDF</a></div>
+                </div>
+                <iframe src="/presupuesto/fichas/{{ f.id }}/pdf#toolbar=1&amp;navpanes=0" title="Ficha presupuestal de {{ f.expediente.codigo }}" loading="lazy"></iframe>
+            </div>
+
+            {% set fi = (firmas | default({})).get(f.id, {}) %}
+            {% if fi.get("pasos") %}
+            {# Ficha con firma digital: Presupuesto la aprueba firmándola (paso 3). #}
+            <ol class="fo-pasos" aria-label="Flujo de firmas de la ficha presupuestal">
+                {% for p in fi.pasos %}
+                {% set es_ok = p.estado == 'FIRMADA' %}
+                {% set es_actual = fi.actual and p.id == fi.actual.id %}
+                <li class="fo-paso {{ 'ok' if es_ok else ('actual' if es_actual else 'pendiente') }}" {% if es_actual %}aria-current="step"{% endif %}>
+                    <div class="fo-paso-indicador" aria-hidden="true">
+                        {% if es_ok %}
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="/static/vendor/lucide/icons.svg#lucide-check"></use></svg>
+                        {% else %}
+                        {{ p.paso }}
+                        {% endif %}
+                    </div>
+                    <div class="fo-paso-cuerpo">
+                        <b>{{ etiqueta_firma(p) }}</b>
+                        {% if es_ok %}
+                        <small>Firmó {{ (p.usuario.nombre_completo or p.usuario.correo) if p.usuario else "" }} · {{ p.fecha_firma | fecha_hora }}{% if p.firmante %} · certificado: {{ p.firmante }}{% endif %}</small>
+                        <span class="fo-paso-badge ok">Firmado</span>
+                        {% elif es_actual %}
+                        <small>En espera de firma</small>
+                        <span class="fo-paso-badge actual">Le toca firmar</span>
+                        {% else %}
+                        <small>Paso posterior</small>
+                        <span class="fo-paso-badge pendiente">Pendiente</span>
+                        {% endif %}
+                    </div>
+                </li>
+                {% endfor %}
+            </ol>
+            {% endif %}
+
+            <div class="pf-acciones">
+                {% if fi.get("pasos") and not fi.get("listo_para_presupuesto") %}
+                {% if fi.puede_firmar %}
+                <div class="fo-action-card pf-aprobar-card">
+                    <div class="fo-action-cab">
+                        <div class="fo-action-ico" aria-hidden="true">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="/static/vendor/lucide/icons.svg#lucide-pen-line"></use></svg>
+                        </div>
+                        <div class="fo-action-tit">
+                            <strong>Le corresponde aprobar firmando</strong>
+                            <span>Revise la ficha y confirme la disponibilidad presupuestal con su firma digital.</span>
+                        </div>
+                    </div>
+                    <div class="pf-acciones pf-firma-metodos">
+                {% for m in firma_metodos %}
+                <button class="btn btn-firma {{ 'ghost' if not loop.first }}" type="button" data-firmar-url="/firmas/fichas/{{ f.id }}/iniciar" data-metodo="{{ m }}" aria-label="Firmar y aprobar ficha con {{ {"firmaperu": "Firma Perú", "refirma": "ReFirma"}[m] }}">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-pen-line"></use></svg>
+                    Firmar y aprobar con {{ {"firmaperu": "Firma Perú (PCM)", "refirma": "ReFirma (RENIEC)"}[m] }}
+                </button>
+                {% else %}
+                <button class="btn" type="button" disabled>Firma digital no disponible</button>
+                {% endfor %}
+                    </div>
+                    {% if not firma_metodos %}
+                    <small class="hint-text state-error u-m0">Falta configurar Firma Perú. Comuníquese con el administrador.</small>
+                    {% endif %}
+                </div>
+                {% else %}
+                <span class="hint-text pf-espera">Esperando la firma de: <b>{{ etiqueta_firma(fi.actual) if fi.actual else "—" }}</b>.</span>
+                {% endif %}
+                {% else %}
+                <form class="pf-conformidad" action="/presupuesto/fichas/{{ f.id }}/aprobar" method="post"
+                      data-confirm="¿Dar conformidad a la ficha de {{ f.expediente.codigo }}? Después comenzará la ruta de firmas configurada.">
+                    <button class="btn" type="submit" data-busy-text="Registrando…">{{ 'Completar revisión' if f.estado == 'PENDIENTE' else 'Dar conformidad y pasar a firmas' }}</button>
+                </form>
+                {% endif %}
+                <details class="pf-observar">
+                    <summary class="btn ghost"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-circle-alert"></use></svg> Observar ficha</summary>
+                    <form action="/presupuesto/fichas/{{ f.id }}/observar" method="post">
+                        <div class="pf-observar-cab"><strong>Indique qué debe corregirse</strong><span>El analista recibirá esta observación y podrá reenviar la ficha.</span></div>
+                        <label class="criterio-field-label" for="obs-{{ f.id }}">Motivo de la observación</label>
+                        <textarea id="obs-{{ f.id }}" name="observacion" rows="4" maxlength="1000" required placeholder="Ej.: la cuenta contable no corresponde o el calendario debe empezar en noviembre."></textarea>
+                        <div class="pf-observar-pie"><span>Describa el cambio concreto para facilitar la corrección.</span><button class="btn" type="submit" data-busy-text="Enviando…">Enviar observación</button></div>
+                    </form>
+                </details>
+            </div>
+        </article>
+        {% endfor %}
+    </div>
+    {% else %}
+    <p class="pf-vacio">No hay fichas por revisar.</p>
+    {% endif %}
+    <p id="fo-estado" class="fo-estado" role="status" aria-live="polite"></p>
+</section>
+{% include "_firmaperu.html" %}
+
+{% if revisadas %}
+<section class="card lt-tabla-card">
+    <div class="lt-tabla-bar"><p>Revisadas recientemente</p></div>
+    <div class="table-responsive table-cards">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th scope="col">Expediente</th>
+                    <th scope="col">Proveedor</th>
+                    <th scope="col" class="num">Importe</th>
+                    <th scope="col">Resultado</th>
+                    <th scope="col"><span class="sr-only">Ficha</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for f in revisadas %}
+                <tr>
+                    <td data-label=""><span class="t-code">{{ f.expediente.codigo }}</span></td>
+                    <td data-label="Proveedor">{{ proveedores.get(f.expediente_id, "—") }}</td>
+                    <td class="num" data-label="Importe">{{ f.monto | moneda(f.moneda or "PEN") }}</td>
+                    <td data-label="Resultado">
+                        <span class="status {{ 'ok' if f.estado == 'APROBADA' else 'warning' }}">{{ "Aprobada" if f.estado == "APROBADA" else "Observada" }}</span>
+                        <small class="lt-muted">{{ f.fecha_revision | fecha_hora }}{% if f.revisada_por %} · {{ f.revisada_por.nombre_completo or f.revisada_por.correo }}{% endif %}</small>
+                        {% if f.observacion_revision %}<small class="lt-muted">{{ f.observacion_revision }}</small>{% endif %}
+                    </td>
+                    <td data-label=""><a href="/presupuesto/fichas/{{ f.id }}/pdf" target="_blank" rel="noopener">Ver PDF</a></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endif %}
+<script>
+document.addEventListener('click', function (event) {
+    const button = event.target.closest('[data-pf-expandir]');
+    if (!button) return;
+    const viewer = button.closest('.pf-pdf-viewer');
+    if (viewer && viewer.requestFullscreen) viewer.requestFullscreen();
+});
+</script>
+{% endblock %}

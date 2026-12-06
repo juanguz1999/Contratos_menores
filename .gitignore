@@ -1,0 +1,21 @@
+.env
+certs/
+.venv/
+__pycache__/
+*.pyc
+data/
+uploads/
+
+# Claude Code: configuración local y registros del servidor
+.claude/settings.local.json
+logs/
+frontend/node_modules/
+
+# Secretos y respaldos
+.env
+.env.*
+*.env.bak
+!.env.example
+respaldos/
+uploads/
+*.bak

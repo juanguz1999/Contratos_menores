@@ -1,0 +1,152 @@
+﻿{% extends "base.html" %}
+{% block heading %}Proveedores y documentos adicionales{% endblock %}
+{% block subheading %}Complete esta etapa después de la aprobación del TDR/EETT.{% endblock %}
+{% block crumb %}<a href="/tdr-eett">Documentos TDR/EETT</a> <span aria-hidden="true">/</span> <a href="/tdr-eett/{{ tdr.id }}">{{ tdr.codigo }}</a> <span aria-hidden="true">/</span> Proveedores{% endblock %}
+{% block content %}
+<style>
+.post-docs { width: 100%; max-width: 1200px; margin: 0 auto 32px; }
+.post-docs-intro { padding: 24px 28px; margin-bottom: 20px; border: 1px solid var(--c-border); border-radius: 16px; background: var(--c-surface-2); }
+.post-docs-intro h2 { margin: 7px 0 8px; font-size: clamp(20px, 2vw, 26px); }
+.post-docs-intro p { margin: 0; color: var(--c-muted); line-height: 1.5; }
+.post-docs-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 18px; align-items: stretch; }
+.post-docs .card { margin: 0; padding: 24px; min-width: 0; height: 100%; }
+.post-docs .card h3 { margin: 0 0 10px; font-size: 18px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.post-docs .card h3 small { color: var(--c-muted); font-size: 11px; font-weight: 700; border: 1px solid var(--c-border); border-radius: 99px; padding: 3px 8px; }
+.post-docs .card p { color: var(--c-muted); line-height: 1.5; }
+.post-docs .post-step { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 28px; width: 28px; height: 28px; border-radius: 50%; background: #0c5049; color: #7cf5d7; font-size: 13px; }
+.post-docs label { display: block; margin: 14px 0 7px; font-weight: 600; }
+.post-docs select, .post-docs input[type="search"], .post-docs input[type="file"], .post-docs textarea { width: 100%; }
+.post-docs .post-proveedor { padding: 11px 13px; margin-top: 8px; border: 1px solid var(--c-border); border-radius: 9px; background: var(--c-surface-2); }
+.post-docs .post-proveedor > label { display: flex; align-items: center; gap: 9px; margin: 0; cursor: pointer; }
+.post-docs .post-proveedor small { display: block; color: var(--c-muted); }
+.post-docs fieldset.post-proveedor { min-width: 0; margin: 12px 0; padding: 16px; }
+.post-docs .post-proveedor legend { padding: 0 6px; font-weight: 700; }
+.post-docs .post-campos { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 0 14px; }
+.post-docs .post-campos label, .post-docs fieldset.post-proveedor > label { display: block; margin: 8px 0; }
+.post-docs .post-campos input { display: block; width: 100%; margin-top: 6px; }
+.post-docs .post-quitar { margin-top: 8px; }
+.post-docs .post-sustento { margin-top: 10px; }
+.post-docs .post-sustento label { margin: 0 0 6px; font-size: 12px; }
+.post-docs .post-final { margin-top: 18px; padding: 21px 24px; border: 1px solid var(--c-border); border-radius: 14px; background: var(--c-surface-2); }
+.post-docs .post-final h3 { margin: 0 0 5px; font-size: 17px; }
+.post-docs .post-final p { color: var(--c-muted); margin: 0 0 16px; }
+.post-docs .post-confirmacion { display: flex; gap: 11px; align-items: flex-start; margin: 0; padding: 15px; border: 1px solid var(--c-border); border-radius: 10px; background: var(--c-surface); cursor: pointer; line-height: 1.45; }
+.post-docs .post-confirmacion input { flex: 0 0 auto; width: 17px; height: 17px; margin: 2px 0 0; }
+.post-docs .post-acciones { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+.post-docs .post-actual { display: block; margin: 10px 0; font-size: 13px; }
+.post-docs .post-firma { margin-bottom: 20px; padding: 22px 26px; border: 1px solid #278b78; border-radius: 14px; background: #10332f; color: #f4fffc; }
+.post-docs .post-firma .eyebrow { color: #91e7d5; }
+.post-docs .post-firma h2 { margin: 4px 0 8px; font-size: 20px; color: #fff; }
+.post-docs .post-firma p { margin: 0 0 15px; line-height: 1.5; color: #d3eee7; }
+.post-docs .post-firma .hint-text { color: #d3eee7; }
+.post-docs .post-firma-acciones { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.post-docs .post-guardado { margin-bottom: 20px; padding: 16px 20px; border: 1px solid var(--success-bd); border-radius: 12px; background: var(--success-bg); color: var(--c-text); line-height: 1.5; }
+.post-docs .post-guardado strong { color: var(--success-fg); }
+.post-docs .post-guardado a { color: var(--c-link); font-weight: 700; text-underline-offset: 3px; }
+.post-docs-intro { position: relative; overflow: hidden; padding: 28px 32px; border-color: color-mix(in srgb, var(--c-brand-text) 22%, var(--c-border)); background: color-mix(in srgb, var(--c-brand-text) 4%, var(--c-surface)); }
+.post-docs-intro::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 4px; background: var(--c-brand-text); }
+.post-docs-intro h2 { color: var(--c-text); letter-spacing: -.025em; }
+.post-docs-intro p { max-width: 76ch; }
+.post-docs-grid { gap: 16px; align-items: start; }
+.post-docs .card { height: auto; padding: 25px; border-radius: 15px; box-shadow: 0 3px 16px rgba(15, 34, 56, .035); }
+.post-docs .card h3 { margin-bottom: 7px; color: var(--c-text); }
+.post-docs .card > p { min-height: 48px; margin: 0 0 18px; font-size: 13px; }
+.post-docs .post-step { background: var(--brand-50); color: var(--c-brand-text); font-weight: 800; }
+.post-docs .post-modo { margin: 0; padding: 0; border: 0; }
+.post-docs .post-modo legend { margin-bottom: 9px; color: var(--c-text-2); font-size: 12px; font-weight: 700; }
+.post-docs .post-modo-opciones { display: grid; gap: 8px; }
+.post-docs .post-modo-opcion { display: flex; align-items: center; gap: 11px; margin: 0; padding: 11px 12px; border: 1px solid var(--c-border); border-radius: 10px; background: var(--c-surface-2); cursor: pointer; transition: border-color .15s, background .15s; }
+.post-docs .post-modo-opcion:has(input:checked) { border-color: var(--c-brand-text); background: color-mix(in srgb, var(--c-brand-text) 8%, var(--c-surface)); }
+.post-docs .post-modo-opcion:focus-within { outline: 2px solid var(--c-brand-text); outline-offset: 2px; }
+.post-docs .post-modo-opcion input { flex: none; margin: 0; accent-color: var(--c-brand-text); }
+.post-modo-opcion span { display: grid; gap: 2px; }
+.post-modo-opcion strong { color: var(--c-text); font-size: 13px; }
+.post-modo-opcion small { color: var(--c-muted); font-size: 11px; font-weight: 400; line-height: 1.4; }
+.post-docs #post-generar, .post-docs #post-adjuntar { margin-top: 16px; padding-top: 15px; border-top: 1px solid var(--c-border); }
+.post-docs #post-generar[hidden], .post-docs #post-adjuntar[hidden] { display: none; }
+.post-docs .post-final { padding: 22px 25px; border-color: color-mix(in srgb, var(--c-brand-text) 24%, var(--c-border)); border-radius: 15px; background: var(--c-surface); }
+.post-docs .post-final p { font-size: 13px; line-height: 1.5; }
+.post-docs .post-confirmacion { align-items: center; background: var(--c-surface-2); font-size: 13px; }
+.post-docs .post-confirmacion:has(input:checked) { border-color: var(--c-brand-text); background: color-mix(in srgb, var(--c-brand-text) 7%, var(--c-surface)); }
+.post-docs .post-confirmacion input { accent-color: var(--c-brand-text); }
+.post-docs .post-ruc-estado { display: block; min-height: 18px; margin: 8px 0 0; color: var(--c-muted); font-size: 11px; line-height: 1.4; }
+.post-docs .post-ruc-estado.is-ok { color: var(--success-fg); }
+.post-docs .post-ruc-estado.is-error { color: var(--danger-fg); }
+.post-docs .post-ruc-estado.is-loading { color: var(--c-brand-text); }
+.post-docs .post-ruc-auto { border-color: var(--success-fg); }
+.post-docs .post-ruc-campo { grid-column: 1 / -1; margin: 8px 0 12px; padding: 15px 16px; border: 1px solid color-mix(in srgb, var(--c-brand-text) 38%, var(--c-border)); border-radius: 11px; background: color-mix(in srgb, var(--c-brand-text) 6%, var(--c-surface)); }
+.post-docs .post-ruc-campo > span { display: block; margin-bottom: 7px; color: var(--c-brand-text); font-size: 13px; font-weight: 800; }
+.post-docs .post-ruc-campo input { min-height: 46px; border-color: color-mix(in srgb, var(--c-brand-text) 35%, var(--c-border)); background: var(--c-surface); font-size: 17px; font-weight: 700; letter-spacing: .05em; font-variant-numeric: tabular-nums; }
+.post-docs .post-ruc-campo input:focus { border-color: var(--c-brand-text); }
+.post-docs .post-ruc-campo .post-ruc-estado { margin-top: 8px; }
+.post-docs .post-edit-pending { margin-top: 18px; border: 1px solid var(--c-border); border-radius: 14px; background: var(--c-surface); }
+.post-docs .post-edit-pending > summary { padding: 15px 18px; color: var(--c-link); font-size: 13px; font-weight: 700; cursor: pointer; }
+.post-docs .post-edit-pending[open] > summary { border-bottom: 1px solid var(--c-border); }
+.post-docs .post-edit-pending form { padding: 18px; }
+.post-docs .post-registrado { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; padding: 15px 18px; border: 1px solid var(--success-bd); border-radius: 12px; background: var(--success-bg); }
+.post-docs .post-registrado strong { display: block; color: var(--success-fg); font-size: 14px; }
+.post-docs .post-registrado small { display: block; margin-top: 3px; color: var(--c-text-2); font-size: 12px; }
+@media (prefers-reduced-motion: reduce) { .post-docs .post-modo-opcion { transition: none; } }
+@media (max-width: 760px) { .post-docs-grid, .post-docs .post-campos { grid-template-columns: 1fr; } .post-docs-intro, .post-docs .card, .post-docs .post-final { padding: 18px; } .post-docs .post-acciones { flex-direction: column-reverse; } .post-docs .post-acciones .btn { width: 100%; } }
+</style>
+<div class="post-docs">
+  <div class="post-docs-intro ds-view-hero"><span class="eyebrow">TDR/EETT aprobado · {{ tdr.codigo }}</span><h2>{{ 'Documentos registrados: falta firmar la propuesta' if puede_firmar_proveedores else 'Documentos de su contratación' }}</h2><p>{{ 'La propuesta de proveedores ya está guardada. Revise el PDF y fírmelo para avisar al analista.' if puede_firmar_proveedores else 'Elija si presentará proveedores propuestos y adjunte un sustento adicional si corresponde. Si presenta proveedores, deberá firmar digitalmente ese documento antes de enviarlo al analista.' }}</p></div>
+  {% if puede_firmar_proveedores %}
+  <section class="post-firma" aria-labelledby="post-firma-titulo"><span class="eyebrow">Siguiente paso · Firma digital</span><h2 id="post-firma-titulo">Firme el documento de proveedores</h2><p>Revise el documento que acaba de registrar y fírmelo con su certificado digital. Después de recibir la firma, volverá al TDR/EETT y avisaremos al analista.</p><div class="post-firma-acciones"><a class="btn ghost" href="/tdr-eett/{{ tdr.id }}/anexo/proveedores" target="_blank" rel="noopener">Revisar documento</a>{% for metodo in firma_metodos %}<button class="btn" type="button" data-firmar-url="/firmas/proveedores/{{ tdr.id }}/iniciar" data-firma-retorno="/tdr-eett/{{ tdr.id }}" data-metodo="{{ metodo }}">Firmar con Firma Perú</button>{% else %}<span class="hint-text">Firma Perú no está configurada. Comuníquese con el administrador.</span>{% endfor %}</div><p id="fo-estado" class="fo-estado" role="status" aria-live="polite"></p></section>
+  {% elif tdr.proveedores_firmado %}
+  <div class="post-guardado" role="status"><strong>Documento de proveedores firmado.</strong> La etapa ya se envió al analista y los documentos registrados ya no se pueden modificar. <a href="/tdr-eett/{{ tdr.id }}">Volver al TDR/EETT</a></div>
+  {% endif %}
+  {% if tdr.anexos_confirmados or tdr.proveedores_firmado %}
+  {% if not tdr.proveedores_firmado %}<div class="post-guardado" role="status"><strong>Etapa cerrada.</strong> Los documentos registrados ya no se pueden modificar. <a href="/tdr-eett/{{ tdr.id }}">Volver al TDR/EETT</a></div>{% endif %}
+  {% else %}
+  {% if puede_firmar_proveedores %}<div class="post-registrado"><div><strong>Propuesta de proveedores guardada</strong><small>{{ referidos | length }} proveedor{{ '' if referidos | length == 1 else 'es' }} registrado{{ '' if referidos | length == 1 else 's' }} · {{ 'Documento adicional guardado' if tdr.informe_url_archivo else 'Sin documento adicional' }}</small></div><a class="btn ghost sm" href="/tdr-eett/{{ tdr.id }}/anexo/proveedores" target="_blank" rel="noopener">Ver PDF generado</a></div><details class="post-edit-pending"><summary>Corregir los documentos antes de firmar</summary>{% endif %}
+  <form action="/tdr-eett/{{ tdr.id }}/documentos-posteriores" method="post" enctype="multipart/form-data" data-busy-text="Guardando documentos…">
+    <input type="hidden" name="edicion" value="{{ tdr.edicion }}">
+    <div class="post-docs-grid">
+      <section class="card"><h3><span class="post-step">1</span> Proveedores propuestos <small>Opcional</small></h3><p>Registre los datos del proveedor y el sustento de su propuesta, o adjunte un documento ya elaborado.</p>
+        {% if tdr.proveedores_url_archivo %}<a class="post-actual" href="/tdr-eett/{{ tdr.id }}/anexo/proveedores" target="_blank" rel="noopener">Ver documento de proveedores guardado: {{ tdr.proveedores_nombre_archivo }}</a>{% endif %}
+        <fieldset class="post-modo"><legend>¿Cómo presentará los proveedores?</legend><div class="post-modo-opciones">
+          <label class="post-modo-opcion"><input type="radio" name="proveedores_modo" value="ninguno" {% if modo == 'ninguno' %}checked{% endif %}><span><strong>No presentaré proveedores</strong><small>Puede continuar con el documento adicional.</small></span></label>
+          <label class="post-modo-opcion"><input type="radio" name="proveedores_modo" value="generar" {% if modo == 'generar' %}checked{% endif %}><span><strong>Registrar proveedores aquí</strong><small>Complete los datos y generaremos el documento.</small></span></label>
+          <label class="post-modo-opcion"><input type="radio" name="proveedores_modo" value="adjuntar" {% if modo == 'adjuntar' %}checked{% endif %}><span><strong>Adjuntar un PDF</strong><small>Use un documento de proveedores ya preparado.</small></span></label>
+        </div></fieldset>
+        <div id="post-generar" hidden>
+          <p class="hint-text">Ingrese el RUC para completar la razón social desde SUNAT. Los proveedores quedarán propuestos en el expediente para que el analista elija cuáles registrar e invitar a cotizar. Puede añadir hasta diez.</p>
+          <div id="post-proveedores">
+          {% for p in referidos if p.get('razon_social') %}
+            <fieldset class="post-proveedor" data-indice="{{ loop.index }}"><legend>Proveedor {{ loop.index }}</legend>
+              <div class="post-campos"><label class="post-ruc-campo"><span>RUC del proveedor</span><input name="proveedor_{{ loop.index }}_ruc" value="{{ p.get('ruc', p.get('documento', '') if p.get('tipo') == 'RUC' else '') }}" inputmode="numeric" pattern="[0-9]{11}" maxlength="11" autocomplete="off" placeholder="Ingrese los 11 dígitos"><small class="post-ruc-estado" role="status" aria-live="polite">Ingrese 11 dígitos para consultar SUNAT.</small></label><label>Nombre o razón social <input name="proveedor_{{ loop.index }}_nombre" value="{{ p.get('razon_social', '') }}" maxlength="250" required></label><label>DNI, de ser el caso <input name="proveedor_{{ loop.index }}_dni" value="{{ p.get('dni', p.get('documento', '') if p.get('tipo') == 'DNI' else '') }}" inputmode="numeric" pattern="[0-9]{8}" maxlength="8"></label><label>Persona de contacto <input name="proveedor_{{ loop.index }}_contacto" value="{{ p.get('persona_contacto', p.get('contacto', '')) }}" maxlength="250"></label><label>Correo electrónico <input type="email" name="proveedor_{{ loop.index }}_correo" value="{{ p.get('correo', '') }}" maxlength="250"></label><label>Teléfono <input type="tel" name="proveedor_{{ loop.index }}_telefono" value="{{ p.get('telefono', '') }}" maxlength="50"></label></div>
+              <label>Sustento técnico <textarea name="proveedor_{{ loop.index }}_sustento" maxlength="1500" rows="3" required>{{ p.get('sustento', '') }}</textarea></label>
+              <button class="btn ghost sm post-quitar" type="button">Quitar proveedor</button>
+            </fieldset>
+          {% endfor %}
+          </div>
+          <button class="btn ghost sm" id="post-agregar" type="button">+ Añadir proveedor</button>
+        </div>        <div id="post-adjuntar" hidden><label for="post-archivo">PDF de proveedores propuestos</label><input id="post-archivo" name="proveedores_documento" type="file" accept="application/pdf,.pdf" data-max-mb="{{ max_pdf_mb }}"><p>Máximo {{ max_pdf_mb }} MB. Si ya existe un PDF, se conservará mientras no adjunte otro.</p></div>
+      </section>
+      <section class="card"><h3><span class="post-step">2</span> Documento adicional <small>Opcional</small></h3><p>Adjunte un PDF de sustento si corresponde. Puede hacerlo mientras el expediente no se haya enviado a aprobación.</p>{% if tdr.informe_url_archivo %}<a class="post-actual" href="/tdr-eett/{{ tdr.id }}/anexo/informe" target="_blank" rel="noopener">Ver documento guardado: {{ tdr.informe_nombre_archivo }}</a>{% endif %}<label for="post-adicional">Archivo PDF</label><input id="post-adicional" name="documento_adicional" type="file" accept="application/pdf,.pdf" data-max-mb="{{ max_pdf_mb }}"><p>Máximo {{ max_pdf_mb }} MB.</p></section>
+    </div>
+    <section class="post-final" aria-labelledby="post-final-titulo"><h3 id="post-final-titulo">Confirmar y continuar</h3><p>Revise sus documentos antes de continuar. Si registra proveedores, el siguiente paso será firmarlos digitalmente.</p><label class="post-confirmacion"><input type="checkbox" name="confirmar_anexos" value="si" required><span>Confirmo que terminé de registrar los documentos opcionales. Si no adjunté ninguno, confirmo que no los presentaré por ahora.</span></label><div class="post-acciones"><a class="btn ghost" href="/tdr-eett/{{ tdr.id }}">Volver</a><button class="btn" type="submit">Guardar y continuar</button></div></section>
+  </form>
+  {% if puede_firmar_proveedores %}</details>{% endif %}
+  {% endif %}
+</div>
+{% if not (tdr.anexos_confirmados or tdr.proveedores_firmado) %}
+<script>
+(function(){
+ const modos=document.querySelectorAll('input[name="proveedores_modo"]'), generar=document.getElementById('post-generar'), adjuntar=document.getElementById('post-adjuntar'), archivo=document.getElementById('post-archivo'), lista=document.getElementById('post-proveedores'), agregar=document.getElementById('post-agregar');
+ let siguiente=Math.max(0,...Array.from(lista.querySelectorAll('[data-indice]'), e=>Number(e.dataset.indice)))+1;
+ function actualizar(){const elegido=document.querySelector('input[name="proveedores_modo"]:checked'),registro=elegido?.value==='generar',pdf=elegido?.value==='adjuntar';generar.hidden=!registro;adjuntar.hidden=!pdf;archivo.disabled=!pdf;lista.querySelectorAll('input,textarea').forEach(e=>e.disabled=!registro);if(registro&&!lista.children.length) nuevo();agregar.disabled=lista.children.length>=10;}
+ function nuevo(){if(lista.children.length>=10)return;const n=siguiente++,f=document.createElement('fieldset');f.className='post-proveedor';f.dataset.indice=n;const legend=document.createElement('legend');legend.textContent='Proveedor '+(lista.children.length+1);f.append(legend);const campos=document.createElement('div');campos.className='post-campos';for(const [key,label,type,max,required,pattern] of [['ruc','RUC del proveedor','text',11,false,'[0-9]{11}'],['nombre','Nombre o razón social','text',250,true,''],['dni','DNI, de ser el caso','text',8,false,'[0-9]{8}'],['contacto','Persona de contacto','text',250,false,''],['correo','Correo electrónico','email',250,false,''],['telefono','Teléfono','tel',50,false,'']]){const l=document.createElement('label'),i=document.createElement('input');if(key==='ruc'){l.className='post-ruc-campo';const titulo=document.createElement('span');titulo.textContent=label;l.append(titulo)}else l.textContent=label;i.name=`proveedor_${n}_${key}`;i.type=type;i.maxLength=max;i.required=required;if(pattern){i.pattern=pattern;i.inputMode='numeric'}if(key==='ruc')i.placeholder='Ingrese los 11 dígitos';l.append(i);if(key==='ruc'){const s=document.createElement('small');s.className='post-ruc-estado';s.setAttribute('role','status');s.setAttribute('aria-live','polite');s.textContent='Ingrese 11 dígitos para consultar SUNAT.';l.append(s)}campos.append(l)}f.append(campos);const l=document.createElement('label'),t=document.createElement('textarea');l.textContent='Sustento técnico';t.name=`proveedor_${n}_sustento`;t.maxLength=1500;t.rows=3;t.required=true;l.append(t);f.append(l);const quitar=document.createElement('button');quitar.type='button';quitar.className='btn ghost sm post-quitar';quitar.textContent='Quitar proveedor';f.append(quitar);lista.append(f);actualizar()}
+ const consultas=new WeakMap();
+ function estadoRuc(input,texto,clase){const estado=input.closest('label').querySelector('.post-ruc-estado');if(!estado)return;estado.textContent=texto;estado.className='post-ruc-estado'+(clase?' '+clase:'')}
+ async function consultarRuc(input){const ruc=input.value.trim();if(!/^\d{11}$/.test(ruc))return;const anterior=consultas.get(input);if(anterior?.ruc===ruc)return;if(anterior?.controller)anterior.controller.abort();const controller=new AbortController();consultas.set(input,{ruc,controller});estadoRuc(input,'Consultando datos del RUC…','is-loading');try{const respuesta=await fetch('/api/proveedores/ruc/'+encodeURIComponent(ruc),{credentials:'same-origin',headers:{Accept:'application/json'},signal:controller.signal});const datos=await respuesta.json().catch(()=>({}));if(!respuesta.ok)throw new Error(datos.detail||'No se encontró información para este RUC.');if(input.value.trim()!==ruc)return;const nombre=input.closest('.post-proveedor').querySelector('input[name$="_nombre"]');if(nombre&&datos.razon_social){const anteriorAuto=nombre.dataset.autoRucNombre||'';if(!nombre.value.trim()||nombre.value.trim()===anteriorAuto){nombre.value=datos.razon_social;nombre.dataset.autoRucNombre=datos.razon_social;nombre.classList.add('post-ruc-auto')}}estadoRuc(input,'Datos encontrados en SUNAT. Revise la razón social antes de guardar.','is-ok')}catch(error){if(error.name==='AbortError')return;consultas.delete(input);estadoRuc(input,error.message||'No se pudo consultar el RUC. Puede completar los datos manualmente.','is-error')}}
+ lista.addEventListener('input',e=>{if(!e.target.matches('input[name$="_ruc"]'))return;const input=e.target;input.value=input.value.replace(/\D/g,'').slice(0,11);const anterior=consultas.get(input);if(anterior&&anterior.ruc!==input.value){anterior.controller.abort();consultas.delete(input)}if(input.value.length===11)consultarRuc(input);else estadoRuc(input,'Ingrese 11 dígitos para consultar SUNAT.','')});
+ lista.addEventListener('focusout',e=>{if(e.target.matches('input[name$="_ruc"]'))consultarRuc(e.target)});
+ agregar.addEventListener('click',nuevo);lista.addEventListener('click',e=>{if(!e.target.closest('.post-quitar'))return;e.target.closest('.post-proveedor').remove();lista.querySelectorAll('legend').forEach((l,i)=>l.textContent='Proveedor '+(i+1));actualizar()});modos.forEach(modo=>modo.addEventListener('change',actualizar));actualizar();
+})();
+</script>
+{% endif %}
+{% if puede_firmar_proveedores %}{% include "_firmaperu.html" %}{% endif %}
+{% endblock %}
+

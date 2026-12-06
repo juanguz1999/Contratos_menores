@@ -1,0 +1,56 @@
+{% extends 'base.html' %}
+{% block heading %}Integraciones{% endblock %}
+{% block subheading %}Consulte los servicios que utiliza el sistema y acceda a los ajustes que administra desde la aplicación.{% endblock %}
+{% block content %}
+{% set erp_error = config.erp_enabled and erp_status and erp_status.status == 'error' %}
+{% set evaluacion_ia_activa = config.groq_enabled and config.groq_api_key %}
+<div id="ig-vue-root" hidden data-state='{{ {"erpEnabled": config.erp_enabled, "erpStatus": erp_status.status if erp_status else "", "erpMessage": erp_status.message if erp_status and erp_status.message else "", "erpTechnical": erp_status.detalle_tecnico if erp_status and erp_status.detalle_tecnico else "", "aiEnabled": true if evaluacion_ia_activa else false, "entraEnabled": config.entra_enabled} | tojson }}'></div>
+<script type="module" src="/static/vue/configuracion.js?v={{ static_version('vue/configuracion.js') }}"></script>
+<div id="ig-jinja-fallback">
+<div class="ig-page">
+  <header class="ig-intro ds-page-feature">
+    <div><span class="eyebrow">ESTADO DEL SISTEMA</span><h2>Conexiones y servicios</h2><p>Vea qué está disponible y cómo afecta al trabajo diario. Las conexiones técnicas las administra TI.</p></div>
+    <a class="btn ghost sm" href="/auditoria">Ver auditoría</a>
+  </header>
+  <div class="ig-summary" aria-label="Resumen de integraciones">
+    <div><strong>{{ (1 if config.erp_enabled and not erp_error else 0) + (1 if evaluacion_ia_activa else 0) + (1 if config.entra_enabled else 0) }}</strong><span>Servicios activos</span></div>
+    <div><strong>{{ (1 if erp_error or not config.erp_enabled else 0) + (1 if not evaluacion_ia_activa else 0) + (1 if not config.entra_enabled else 0) }}</strong><span>Sin servicio</span></div>
+    <div><strong>1</strong><span>Próxima fase</span></div>
+  </div>
+  <section class="ig-grid" aria-label="Estado de las integraciones">
+    <article class="ig-service {{ 'ig-service-error' if erp_error else '' }}">
+      <div class="ig-service-head"><span class="ig-icon">ERP</span><span class="status {{ 'danger' if erp_error else ('ok' if config.erp_enabled else 'neutral') }}">{{ 'Sin conexión' if erp_error else ('Activo' if config.erp_enabled else 'No activo') }}</span></div>
+      <h3>ERP Spring</h3><p>Origen de los requerimientos aprobados. El sistema los consulta en modo de solo lectura.</p>
+      <div class="ig-impact"><b>En el trabajo diario</b><span>{% if erp_error %}No se pueden consultar requerimientos ni crear expedientes nuevos hasta que TI restablezca la conexión.{% elif config.erp_enabled %}Puede consultar requerimientos aprobados y generar expedientes desde ellos.{% else %}No se pueden consultar requerimientos ni crear expedientes nuevos.{% endif %}</span></div>
+      {% if erp_error and erp_status.message %}<p class="integration-error" role="status">{{ erp_status.message }}</p>{% endif %}
+      {% if erp_error and erp_status.detalle_tecnico %}<details class="integration-error-detail"><summary>Ver detalle técnico</summary><code>{{ erp_status.detalle_tecnico }}</code></details>{% endif %}
+      <a class="ig-link" href="/requerimientos">Ir a Requerimientos <span aria-hidden="true">→</span></a>
+    </article>
+    <article class="ig-service">
+      <div class="ig-service-head"><span class="ig-icon">IA</span><span class="status {{ 'ok' if evaluacion_ia_activa else 'neutral' }}">{{ 'Activo' if evaluacion_ia_activa else 'No activo' }}</span></div>
+      <h3>Evaluación con IA</h3><p>Compara criterios del TDR/EETT con los documentos de cada proveedor.</p>
+      <div class="ig-impact"><b>En el trabajo diario</b><span>{% if evaluacion_ia_activa %}El analista puede solicitar una evaluación y revisar el resultado antes de decidir.{% else %}La evaluación se realiza manualmente; «Evaluar con IA» no está disponible.{% endif %}</span></div>
+    </article>
+    <article class="ig-service">
+      <div class="ig-service-head"><span class="ig-icon">365</span><span class="status {{ 'ok' if config.entra_enabled else 'neutral' }}">{{ 'Activo' if config.entra_enabled else 'No activo' }}</span></div>
+      <h3>Microsoft 365</h3><p>Inicio de sesión corporativo mediante Microsoft Entra ID.</p>
+      <div class="ig-impact"><b>En el trabajo diario</b><span>{% if config.entra_enabled %}El personal ingresa con su cuenta corporativa y aparece en Usuarios y roles tras su primer acceso.{% else %}El inicio de sesión corporativo no está disponible hasta que TI active la conexión.{% endif %}</span></div>
+      <a class="ig-link" href="/admin/usuarios">Ir a Usuarios y roles <span aria-hidden="true">→</span></a>
+    </article>
+    <article class="ig-service ig-service-future">
+      <div class="ig-service-head"><span class="ig-icon">SP</span><span class="status info">Próxima fase</span></div>
+      <h3>SharePoint</h3><p>Repositorio documental previsto para el expediente electrónico.</p>
+      <div class="ig-impact"><b>Situación actual</b><span>Los PDF se guardan en este sistema. SharePoint todavía no forma parte del flujo.</span></div>
+    </article>
+  </section>
+  <section class="ig-settings" aria-labelledby="ig-settings-title">
+    <div class="ig-settings-head"><span class="eyebrow">ADMINISTRACIÓN</span><h2 id="ig-settings-title">Ajustes de la aplicación</h2><p>Estos cambios sí se realizan desde el sistema.</p></div>
+    <div class="ig-settings-grid">
+      <a href="/admin/usuarios"><span class="ig-settings-num">01</span><b>Usuarios y roles</b><span>Defina quién accede y qué funciones puede realizar.</span><span class="ig-settings-arrow" aria-hidden="true">→</span></a>
+      <a href="/admin/flujos"><span class="ig-settings-num">02</span><b>Flujos de aprobación</b><span>Configure los roles y el orden de revisión, aprobación y firma.</span><span class="ig-settings-arrow" aria-hidden="true">→</span></a>
+      <a href="/admin/asignaciones"><span class="ig-settings-num">03</span><b>Asignar analistas</b><span>Indique quién revisa cada TDR/EETT y gestiona cada expediente.</span><span class="ig-settings-arrow" aria-hidden="true">→</span></a>
+    </div>
+  </section>
+</div>
+</div>
+{% endblock %}

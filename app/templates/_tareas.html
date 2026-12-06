@@ -1,0 +1,43 @@
+{# Piezas de "Mi trabajo de hoy" (dashboard.html; datos de app/services/mi_trabajo.py). #}
+
+{# Una tarea: icono del tipo de tarea, acción, etiqueta de estado/plazo, línea
+   "código · objeto" y botón que lleva al lugar donde se resuelve.
+   El icono (solo visual) se tiñe según el tipo: verificar/revisar = azul,
+   adjuntar/cargar = verde, corregir = ámbar, asignar = violeta,
+   urgente (plazo vencido) = rojo. #}
+{% macro fila_tarea(t) %}
+{% set _acc = (t.accion or "") | lower %}
+{% if t.urgencia == "danger" %}{% set _ico = "urgente" %}
+{% elif t.urgencia == "devuelto" or _acc.startswith("corregir") %}{% set _ico = "corregir" %}
+{% elif t.tipo == "asignacion" %}{% set _ico = "asignar" %}
+{% elif t.tipo == "aprobacion" or _acc.startswith("verificar") or _acc.startswith("revisar") %}{% set _ico = "verificar" %}
+{% else %}{% set _ico = "cargar" %}{% endif %}
+<li class="mt-tarea u-{{ t.urgencia }}" data-mt-tarea data-grupo="{{ t.grupo }}" data-urgente="{{ '1' if t.urgente else '0' }}">
+    <span class="mt-ico mt-ico-{{ _ico }}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="/static/vendor/lucide/icons.svg#lucide-{{ {'urgente':'triangle-alert','corregir':'pen-line','asignar':'user-round-plus','verificar':'square-check-big','cargar':'upload'}[_ico] }}"></use></svg></span>
+    <div class="mt-cuerpo">
+        <div class="mt-linea1">
+            <strong class="mt-accion">{% if t.urgencia == "danger" %}<span class="sr-only">Urgente: </span>{% elif t.urgencia == "warning" %}<span class="sr-only">Atención: </span>{% endif %}{{ t.accion }}</strong>
+            {% if t.etiqueta %}<span class="status {{ t.etiqueta_clase }}">{{ t.etiqueta }}</span>{% endif %}
+        </div>
+        <p class="mt-linea2">
+            {% if t.codigo %}<span class="mt-codigo">{{ t.codigo }}</span><span class="mt-sep" aria-hidden="true">·</span>{% endif %}<span class="mt-objeto" title="{{ t.objeto }}">{{ t.objeto }}</span>
+        </p>
+        {% if t.detalle %}<p class="mt-detalle">{{ t.detalle }}</p>{% endif %}
+    </div>
+    <a class="btn sm mt-ir{{ '' if t.urgente else ' ghost' }}" href="{{ t.url }}">{{ t.boton }}{% if t.codigo %}<span class="sr-only">: {{ t.codigo }}</span>{% endif %}</a>
+</li>
+{% endmacro %}
+
+{# Una alerta de plazo (app/services/alertas.py) en la columna lateral. #}
+{% macro fila_plazo(a) %}
+{% set partes = (a.dias_texto or "").split(" ") %}
+<li class="mt-plazo {{ a.gravedad }}">
+    <span class="mt-plazo-dias" aria-hidden="true">
+        {% if partes | length == 2 %}<strong>{{ partes[0] }}</strong><span>{{ partes[1] }}</span>{% else %}<strong class="txt">{{ a.dias_texto }}</strong>{% endif %}
+    </span>
+    <div class="mt-plazo-texto">
+        <a href="{{ a.url }}"><span class="sr-only">{{ "Urgente: " if a.gravedad == "danger" else "Atención: " }}</span>{{ a.titulo }}</a>
+        <small>{{ a.detalle }}</small>
+    </div>
+</li>
+{% endmacro %}

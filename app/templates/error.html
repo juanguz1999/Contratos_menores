@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ title }} | Contratos Menores AMSAC</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+
+    <link rel="stylesheet" href="/static/app.css?v={{ static_version('app.css') }}">
+    <link rel="stylesheet" href="/static/modern-guidance.css?v={{ static_version('modern-guidance.css') }}">
+<link rel="stylesheet" href="/static/design-system.css?v={{ static_version('design-system.css') }}">
+</head>
+
+<body class="login">
+
+    <main class="loginbox">
+
+        {# Logo a color: se lee sobre el recuadro claro y sobre el oscuro. #}
+        <img src="/static/img/logo-amsac.png" alt="AMSAC" class="login-logo">
+
+        <div class="error-icon{{ ' neutral' if status_code in [401, 403] }}" aria-hidden="true">
+            {% if status_code == 404 %}
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="/static/vendor/lucide/icons.svg#lucide-search"></use></svg>
+            {% elif status_code >= 500 or status_code == 400 %}
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="/static/vendor/lucide/icons.svg#lucide-triangle-alert"></use></svg>
+            {% else %}
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="/static/vendor/lucide/icons.svg#lucide-lock-keyhole"></use></svg>
+            {% endif %}
+        </div>
+
+        <span class="eyebrow">Error {{ status_code }}</span>
+
+        <h1>{{ title }}</h1>
+
+        <p>{{ message }}</p>
+
+        {% if referencia %}
+        <p class="error-ref">Código de referencia: <b>{{ referencia }}</b></p>
+        {% endif %}
+
+        <div class="error-actions">
+            {% if user %}
+                {% if cuenta_desactivada %}
+                {# Con la cuenta desactivada cualquier página vuelve a este error:
+                   la única salida útil es cerrar sesión (o entrar con otra cuenta). #}
+                <a href="/auth/logout" class="btn">Cerrar sesión</a>
+                {% else %}
+                <a href="/" class="btn">Volver a Mi trabajo</a>
+                <button type="button" class="btn ghost" onclick="history.length > 1 ? history.back() : (window.location.href = '/')">Volver atrás</button>
+                <a href="/auth/logout" class="btn link">Cerrar sesión</a>
+                {% endif %}
+            {% else %}
+            <a href="/login" class="btn">Ir a iniciar sesión</a>
+            <button type="button" class="btn ghost" onclick="history.length > 1 ? history.back() : (window.location.href = '/login')">Volver atrás</button>
+            {% endif %}
+        </div>
+
+        <small class="login-footer">
+            {% if cuenta_desactivada %}
+            Para reactivar su cuenta, comuníquese con el administrador del sistema.
+            {% else %}
+            Si considera que esto es un error, comuníquese con el administrador del sistema{% if referencia %} e indique el código de referencia{% endif %}.
+            {% endif %}
+        </small>
+
+    </main>
+
+</body>
+</html>

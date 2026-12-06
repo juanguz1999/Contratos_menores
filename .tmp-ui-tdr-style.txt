@@ -1,0 +1,70 @@
+﻿390px /tdr-eett
+390px /login
+390px /qa-postor-correo
+390px /qa-postor-codigo
+390px /qa-postor-error
+390px /qa-error
+390px /qa-analista-tdr
+{
+  "vistas": 7,
+  "plantillas_sin_renderizar": [
+    "admin/asignaciones.html",
+    "admin/flujos.html",
+    "admin/usuarios.html",
+    "aprobaciones.html",
+    "auditoria.html",
+    "ayuda.html",
+    "cmn.html",
+    "configuracion.html",
+    "dashboard.html",
+    "detalle.html",
+    "directorio_proveedores.html",
+    "documento_tecnico_detalle.html",
+    "documento_tecnico_editor.html",
+    "expedientes.html",
+    "firmas.html",
+    "mi_sello.html",
+    "mis_expedientes.html",
+    "notificaciones.html",
+    "presupuesto.html",
+    "proveedor_editor.html",
+    "requerimientos.html",
+    "revision_aprobador.html",
+    "tdr_documentos_posteriores.html",
+    "tdr_firmado_detalle.html",
+    "tdr_form.html"
+  ],
+  "anchos": 1,
+  "temas": 2,
+  "consistencia": {
+    "/tdr-eett": {
+      "heading": [
+        "23.1px",
+        "27.72px",
+        "700"
+      ],
+      "cardRadius": null,
+      "buttonRadius": "10px",
+      "feature": [
+        "16px",
+        "20px",
+        "20px"
+      ]
+    },
+    "/qa-analista-tdr": {
+      "heading": [
+        "23.1px",
+        "27.72px",
+        "700"
+      ],
+      "cardRadius": null,
+      "buttonRadius": "10px",
+      "feature": [
+        "16px",
+        "20px",
+        "20px"
+      ]
+    }
+  },
+  "incidencias": []
+}

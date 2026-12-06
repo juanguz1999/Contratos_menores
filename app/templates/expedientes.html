@@ -1,0 +1,9 @@
+{% extends 'base.html' %}
+{% block title %}Expedientes | Contratos Menores AMSAC{% endblock %}
+{% block heading %}Expedientes{% endblock %}
+{% block subheading %}Consulte el avance de cada contratación y encuentre sus expedientes.{% endblock %}
+{% block page_styles %}<link rel="stylesheet" href="/static/expedientes_listado.css?v={{ static_version('expedientes_listado.css') }}">{% endblock %}
+{% block content %}
+<div id="exp-vue-root" data-state='{{ vue_state | tojson }}' aria-busy="true"></div>
+<script type="module" src="/static/vue/expedientes.js?v={{ static_version('vue/expedientes.js') }}"></script>
+{% endblock %}

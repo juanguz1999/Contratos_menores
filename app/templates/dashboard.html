@@ -1,0 +1,201 @@
+{% extends "base.html" %}
+{% from "_tareas.html" import fila_tarea, fila_plazo %}
+
+{% block title %}Mi trabajo | Contratos Menores AMSAC{% endblock %}
+
+{# Mismo nombre que el menú ("Mi trabajo"); el saludo y la fecha van en el subtítulo. #}
+{% block heading %}Mi trabajo{% endblock %}
+
+{% block subheading %}{% set nombre_completo = ((user.get('name') or '') if user else '') | trim %}{% set nombre_corto = nombre_completo.split(' ')[0] if nombre_completo and '@' not in nombre_completo else '' %}{% if nombre_corto %}<span class="saludo">Hola, {{ nombre_corto }}.</span> {% endif %}Hoy es {{ hoy_texto | default('') }}.{% endblock %}
+
+{% block content %}
+<div id="mt-vue-root" data-state='{{ vue_state | default({}) | tojson }}' hidden></div>
+<div id="mt-jinja-fallback">
+{% set b = bandeja %}
+{% set tareas = b.tareas if b else [] %}
+{% set conteos = b.conteos if b else {"todas": 0, "urgentes": 0, "expedientes": 0, "documentos": 0} %}
+{% set alertas = alertas | default([]) %}
+{% set kpis_activos = (b.resumen["items"] | selectattr("valor") | list) if b and b.resumen else [] %}
+
+{% if not b or b.incompleto %}
+<div class="notice warning" role="status">No se pudieron cargar todas sus tareas. Se muestra lo que sí se pudo leer; vuelva a cargar la página en unos minutos.</div>
+{% endif %}
+{% if b and not b.erp_disponible %}
+<div class="notice warning" role="status">No se pudo consultar el ERP Spring; el objeto de algunos expedientes puede aparecer como no disponible.</div>
+{% endif %}
+
+{% if tareas %}
+<section class="mt-focus" aria-labelledby="mt-focus-titulo">
+    <div class="mt-focus-icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><use href="/static/vendor/lucide/icons.svg#lucide-circle-check"></use></svg></div>
+    <div class="mt-focus-copy">
+        <span>Bandeja personal</span>
+        <h2 id="mt-focus-titulo">Requiere su atenci&oacute;n</h2>
+        <p>Aqu&iacute; aparecen &uacute;nicamente las revisiones, firmas y decisiones asignadas a usted.</p>
+    </div>
+    <div class="mt-focus-datos" aria-label="Resumen de su bandeja">
+        <div><strong class="tabular">{{ conteos.todas }}</strong><span>{{ "pendiente" if conteos.todas == 1 else "pendientes" }}</span></div>
+        {% if conteos.urgentes %}<div class="is-alert"><strong class="tabular">{{ conteos.urgentes }}</strong><span>{{ "urgente" if conteos.urgentes == 1 else "urgentes" }}</span></div>{% endif %}
+        {% if alertas %}<div class="is-alert"><strong class="tabular">{{ alertas|length }}</strong><span>{{ "plazo en riesgo" if alertas|length == 1 else "plazos en riesgo" }}</span></div>{% endif %}
+    </div>
+</section>
+{% endif %}
+
+<div class="mt-layout{{ ' mt-layout-solo' if not alertas and not kpis_activos else '' }}">
+    {# ===== Columna principal: tareas ordenadas por urgencia ===== #}
+    <section class="mt-main" aria-labelledby="mt-titulo" data-tour="panel-pendientes">
+        {% if conteos.todas %}
+        <div class="mt-head">
+            <div class="mt-head-texto">
+                <h2 id="mt-titulo">Pendientes que requieren su acci&oacute;n</h2>
+                <p>{% if conteos.todas > 1 %}Ordenadas por urgencia{% else %}Para hoy{% endif %}{% if conteos.urgentes %} · <b class="mt-urgentes-txt">{{ conteos.urgentes }} {{ "urgente" if conteos.urgentes == 1 else "urgentes" }}</b>{% endif %}</p>
+            </div>
+            {% if conteos.todas > 1 %}
+            {# Filtros en el cliente: sin JavaScript quedan ocultos y se ven todas.
+               "Expedientes" y "Documentos" solo si hay tareas de ese tipo. #}
+            <div class="mt-filtros" role="group" aria-label="Filtrar tareas" data-tour="panel-filtros" data-mt-filtros hidden>
+                {% for clave, texto, n in [
+                    ("todas", "Todas", conteos.todas),
+                    ("urgentes", "Urgentes", conteos.urgentes),
+                    ("expediente", "Expedientes", conteos.expedientes),
+                    ("documento", "Documentos", conteos.documentos),
+                ] %}{% if n or clave in ("todas", "urgentes") %}
+                <button type="button" class="mt-chip" data-filtro="{{ clave }}" aria-pressed="{{ 'true' if clave == 'todas' else 'false' }}">{{ texto }} <span class="mt-chip-n">{{ n }}</span></button>
+                {% endif %}{% endfor %}
+            </div>
+            {% endif %}
+        </div>
+        {% else %}
+        <h2 id="mt-titulo" class="sr-only">Tareas</h2>
+        {% endif %}
+
+        {% if tareas %}
+        <ul class="mt-lista" data-tour="panel-tareas" data-mt-lista>
+            {% for t in tareas %}{{ fila_tarea(t) }}{% endfor %}
+        </ul>
+        <p class="mt-filtro-vacio" data-mt-vacio hidden>No hay tareas con este filtro.</p>
+        {% else %}
+        <div class="card mt-aldia" data-tour="panel-tareas">
+            <span class="mt-aldia-icono"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-circle-check"></use></svg></span>
+            <div>
+                {% if b and b.orientacion_inicio %}
+                <span class="mt-aldia-kicker">Bienvenida</span>
+                <strong>No tiene acciones pendientes</strong>
+                <p>{{ b.orientacion_inicio.detalle }}</p>
+                <a href="{{ b.orientacion_inicio.url }}">{{ b.orientacion_inicio.boton }}</a>
+                {% else %}
+                <span class="mt-aldia-kicker">Bandeja personal</span>
+                <strong>No tiene acciones pendientes</strong>
+                {% if b and b.es_aprobador and not b.es_analista and not b.es_admin %}
+                <p>Cuando un expediente llegue a su turno de aprobaci&oacute;n, aparecer&aacute; aqu&iacute; y recibir&aacute; una notificaci&oacute;n.</p>
+                {% else %}
+                <p>Las revisiones, firmas y decisiones aparecer&aacute;n aqu&iacute; cuando requieran su intervenci&oacute;n.</p>
+                {% endif %}
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+
+    </section>
+
+    {# ===== Columna lateral: plazos, resumen y acción principal ===== #}
+    {% if alertas or kpis_activos %}
+    <div class="mt-lateral" role="complementary" aria-label="Plazos y resumen">
+        {% if alertas %}
+        <section class="card mt-plazos" aria-labelledby="mt-plazos-titulo" data-tour="panel-plazos">
+            <div class="mt-card-head">
+                <h2 id="mt-plazos-titulo">Plazos</h2>
+                {# «vencido» solo cuando hay una fecha límite incumplida (subsanación);
+                   una espera larga sin fecha límite es «atrasado» (mi_trabajo.resumen_plazos). #}
+                {% set pz = (b.plazos if b and b.plazos is defined else none) or {"rojas": 0, "vencidos": 0, "atrasados": 0} %}
+                {% if pz.vencidos %}<span class="status danger">{{ pz.vencidos }} {{ "vencido" if pz.vencidos == 1 else "vencidos" }}</span>{% endif %}
+                {% if pz.atrasados %}<span class="status danger">{{ pz.atrasados }} {{ "atrasado" if pz.atrasados == 1 else "atrasados" }}</span>{% endif %}
+            </div>
+            {% if alertas %}
+            <ul class="mt-plazos-lista">
+                {% for a in alertas[:5] %}{{ fila_plazo(a) }}{% endfor %}
+            </ul>
+            {% if alertas | length > 5 %}
+            <details class="mt-plazos-mas">
+                <summary>Ver todas ({{ alertas | length }})</summary>
+                <ul class="mt-plazos-lista">
+                    {% for a in alertas[5:] %}{{ fila_plazo(a) }}{% endfor %}
+                </ul>
+            </details>
+            {% endif %}
+            {% else %}
+            <p class="mt-plazos-ok">Ningún plazo en riesgo.</p>
+            {% endif %}
+        </section>
+        {% endif %}
+
+        {% if kpis_activos %}
+        {# Cifras del rol (mi_trabajo._resumen): cada tarjeta trae su explicación.
+           Solo las que requieren su acción (tono «ok») van resaltadas; las
+           informativas (tono «neutral») y las que están en cero van en gris, y
+           una cifra en cero no es enlace (no hay lista que abrir). #}
+        {% set kpis = kpis_activos %}
+        <section class="card mt-resumen" aria-labelledby="mt-resumen-titulo" data-tour="panel-resumen">
+            <h2 id="mt-resumen-titulo">{{ b.resumen.titulo }}</h2>
+            <p class="mt-resumen-ayuda">{{ b.resumen.ayuda | default("Pulse una cifra para ver la lista.") }}</p>
+            <ul class="mt-kpis">
+                {% for k in kpis %}
+                {% set gris = (not k.valor) or k.tono == "neutral" %}
+                {# Con un número impar de tarjetas, la primera (la que requiere su
+                   acción) ocupa el ancho completo. #}
+                <li class="u-span-all"{% if loop.first and kpis | length is odd %}{% endif %}>
+                    {% if k.url %}
+                    <a class="mt-kpi{{ ' is-zero' if gris }}" href="{{ k.url }}">
+                        <span class="mt-kpi-valor tabular">{{ k.valor }}</span>
+                        <span class="mt-kpi-etiqueta">{{ k.etiqueta }}</span>
+                        {% if k.ayuda %}<span class="mt-kpi-ayuda">{{ k.ayuda }}</span>{% endif %}
+                    </a>
+                    {% else %}
+                    <span class="mt-kpi is-zero" title="Ninguno por ahora">
+                        <span class="mt-kpi-valor tabular">{{ k.valor }}</span>
+                        <span class="mt-kpi-etiqueta">{{ k.etiqueta }}</span>
+                        {% if k.ayuda %}<span class="mt-kpi-ayuda">{{ k.ayuda }}</span>{% endif %}
+                    </span>
+                    {% endif %}
+                </li>
+                {% endfor %}
+            </ul>
+        </section>
+        {% endif %}
+    </div>
+    {% endif %}
+</div>
+
+</div>
+<script type="module" src="/static/vue/dashboard.js?v={{ static_version('vue/dashboard.js') }}"></script>
+<script>
+(function () {
+    "use strict";
+    var grupo = document.querySelector("[data-mt-filtros]");
+    var lista = document.querySelector("[data-mt-lista]");
+    if (!grupo || !lista) return;
+    var vacio = document.querySelector("[data-mt-vacio]");
+    var botones = grupo.querySelectorAll("[data-filtro]");
+    var filas = lista.querySelectorAll("[data-mt-tarea]");
+    grupo.hidden = false;
+    function aplicar(filtro) {
+        var visibles = 0;
+        for (var i = 0; i < filas.length; i++) {
+            var f = filas[i];
+            var ver = filtro === "todas"
+                || (filtro === "urgentes" && f.getAttribute("data-urgente") === "1")
+                || f.getAttribute("data-grupo") === filtro;
+            f.hidden = !ver;
+            if (ver) visibles++;
+        }
+        for (var j = 0; j < botones.length; j++) {
+            botones[j].setAttribute("aria-pressed", botones[j].getAttribute("data-filtro") === filtro ? "true" : "false");
+        }
+        if (vacio) vacio.hidden = visibles > 0;
+    }
+    grupo.addEventListener("click", function (ev) {
+        var b = ev.target.closest ? ev.target.closest("[data-filtro]") : null;
+        if (b) aplicar(b.getAttribute("data-filtro"));
+    });
+})();
+</script>
+{% endblock %}

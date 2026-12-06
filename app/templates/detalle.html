@@ -1,0 +1,1946 @@
+﻿{% extends "base.html" %}
+
+{% block title %}{{ e.codigo }} | Contratos Menores AMSAC{% endblock %}
+{% block heading %}{{ e.codigo }}{% endblock %}
+{% block subheading %}{{ (e.requirement or {}).get('objeto') or 'Consulte el avance y los documentos de este expediente.' }}{% endblock %}
+{# Enlace de vuelta a la lista de origen: el analista responsable vuelve a
+   "Mis expedientes"; el resto, a la lista general. #}
+{% block crumb %}{% set _flecha %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-arrow-left"></use></svg>{% endset %}{% if can_manage | default(false) %}<a class="volver" href="/mis-expedientes" title="Volver a Mis expedientes">{{ _flecha }}Mis expedientes</a>{% elif nav_expedientes | default(false) %}<a class="volver" href="/expedientes" title="Volver a Expedientes">{{ _flecha }}Expedientes</a>{% else %}<a class="volver" href="/" title="Volver al inicio">{{ _flecha }}Inicio</a>{% endif %}{% endblock %}
+
+{% block page_styles %}<link rel="stylesheet" href="/static/documento_detalle.css?v={{ static_version('documento_detalle.css') }}"><link rel="stylesheet" href="/static/expediente_detalle.css?v={{ static_version('expediente_detalle.css') }}"><link rel="stylesheet" href="/static/vue/expediente_resumen.css?v={{ static_version('vue/expediente_resumen.css') }}">{% endblock %}
+{% block content %}
+
+{% set req = e.requirement or {} %}
+{% set erp = e.erp or {} %}
+{% set estado = e.estado or "" %}
+{% set tipo_documento = req.tipo_documento_tecnico or e.tipo_documento_tecnico or "DOCUMENTO_TECNICO" %}
+{% set nombre_documento = req.nombre_documento_tecnico or e.nombre_documento_tecnico or "Documento técnico" %}
+{% set clasificacion = req.clasificacion or erp.clasificacion or "SIN CLASIFICACIÓN" %}
+{% set simbolo_erp = erp.moneda_simbolo or req.moneda_simbolo %}
+{% set moneda_simbolo = req.moneda | simbolo_moneda(simbolo_erp) %}
+{% set monto_texto = req.monto | moneda(req.moneda, simbolo_erp, "Monto no disponible") %}
+
+{# Tipo de documento principal que este expediente admite subir (el que se
+   puede volver a cargar tras eliminarlo). #}
+{% set tipo_principal = tipo_documento if tipo_documento in ["TDR", "EETT"] else "DOCUMENTO_TECNICO" %}
+{% set tipos_orden = ["ORDEN_DE_COMPRA", "ORDEN_DE_SERVICIO", "CONTRATO"] %}
+{% set tipos_orden_label = {"ORDEN_DE_COMPRA": "Orden de compra", "ORDEN_DE_SERVICIO": "Orden de servicio", "CONTRATO": "Contrato"} %}
+{% set tipos_doc_label = {"TDR": "TDR", "EETT": "EETT", "DOCUMENTO_TECNICO": "Documento técnico", "FICHA_TECNICA": "Ficha técnica", "CV": "CV", "DOC_POSTOR": "Documento del proveedor", "SUBSANACION": "Subsanación", "FICHA_PRESUPUESTAL": "Ficha presupuestal", "ORDEN_DE_COMPRA": "Orden de compra", "ORDEN_DE_SERVICIO": "Orden de servicio", "CONTRATO": "Contrato"} %}
+{% set estados_cerrados = ["ORDEN_NOTIFICADA", "CULMINADO", "CANCELADO"] %}
+{# Etapas de proveedores (misma regla que el servidor):
+   - proveedores_abiertos: aprobado por todos los niveles y aún sin
+     selección -> registrar, subir CV, evaluar y eliminar.
+   - proveedores_editables: tras la aprobación y hasta el cierre solo se
+     corrige el contacto (el correo se usa al notificar la orden). #}
+{% set proveedores_abiertos = (cotizacion_habilitada | default(false)) and estado in ["PENDIENTE_REGISTRO_PROVEEDORES", "PENDIENTE_EVALUACION", "EN_EVALUACION", "PENDIENTE_CUADRO_COMPARATIVO"] and not seleccion %}
+{% set proveedores_editables = (cotizacion_habilitada | default(false)) and estado not in estados_cerrados %}
+{# La etapa de proveedores se muestra con el expediente aprobado (o como
+   historial si se canceló con proveedores). #}
+{% set proveedores_visibles = (cotizacion_habilitada | default(false)) or (estado == "CANCELADO" and candidates) %}
+{# La evaluación general (EETT / documento técnico) se puede modificar hasta
+   seleccionar al proveedor o cerrar el expediente (misma regla que
+   _redirigir_si_evaluacion_cerrada en el servidor). La de cada proveedor
+   sigue a proveedores_abiertos. #}
+{% set evaluacion_general_abierta = estado not in (estados_cerrados + ["PENDIENTE_ORDEN", "ORDEN_EMITIDA"]) and not seleccion %}
+
+{# Formulario que el servidor rechazó: lo escrito vuelve precargado y el
+   campo con error queda marcado (una sola vez; ver _rechazar_formulario). #}
+{% set fp = form_previo or {} %}
+{% set fpv = fp.valores or {} %}
+{% macro aria_campo(fp, formulario, campo, id_error, otros="") -%}
+{%- set con_error = fp.formulario == formulario and fp.campo_error == campo -%}
+{%- if con_error %} aria-invalid="true"{% endif -%}
+{%- set ids = ([id_error] if con_error else []) + ([otros] if otros else []) -%}
+{%- if ids %} aria-describedby="{{ ids | join(' ') }}"{% endif -%}
+{%- endmacro %}
+{% macro error_campo(fp, formulario, campo, id_error) -%}
+{%- if fp.formulario == formulario and fp.campo_error == campo -%}
+<small id="{{ id_error }}" class="hint-text state-error campo-error">{{ fp.error }}{% if fp.recortado %} Parte del texto era muy largo y no se pudo conservar: revíselo.{% endif %}</small>
+{%- endif -%}
+{%- endmacro %}
+
+{# Pestaña que se abre según la etapa en curso. #}
+{% if estado == "PENDIENTE_ENVIO_APROBACION" %}
+    {% set tab_inicial = "aprobacion" if doc_principal else "resumen" %}
+{% elif estado in ["PENDIENTE_APROBACION", "CANCELADO"] %}
+    {% set tab_inicial = "aprobacion" %}
+{% elif estado in ["PENDIENTE_REGISTRO_PROVEEDORES", "PENDIENTE_EVALUACION", "EN_EVALUACION", "PENDIENTE_CUADRO_COMPARATIVO", "PENDIENTE_VALIDACION_TECNICA"] %}
+    {% set tab_inicial = "proveedores" %}
+{% elif estado == "PENDIENTE_FICHA_PRESUPUESTAL" %}
+    {% set tab_inicial = "ficha" %}
+{% elif estado in ["PENDIENTE_ORDEN", "ORDEN_EMITIDA", "ORDEN_NOTIFICADA", "CULMINADO"] %}
+    {% set tab_inicial = "orden" %}
+{% else %}
+    {% set tab_inicial = "resumen" %}
+{% endif %}
+{% set estados_seleccionables = ["PENDIENTE_EVALUACION", "EN_EVALUACION", "PENDIENTE_CUADRO_COMPARATIVO"] %}
+
+{# Usuario actual y responsable del expediente #}
+{% set analista = e.analista_responsable %}
+{% set analista_nombre = (analista.nombre or analista.correo) if analista else "" %}
+{% set usuario_id = current_user_id | default(database_user.id if database_user else none) %}
+{% set es_analista = "ANALISTA_COMPRAS" in (user_roles | default([])) %}
+{% set fue_rechazado = estado == "CANCELADO" and (revisiones_expediente | default([]) | selectattr("decision", "equalto", "RECHAZADO") | list | length > 0) %}
+{% set titulo_cancelado = "Expediente rechazado" if fue_rechazado else "Expediente cancelado" %}
+
+{# Motivo por el que el usuario no puede editar (solo se usa si not can_manage) #}
+{% if estado == "ORDEN_NOTIFICADA" %}
+    {% set lectura_texto = "La orden ya fue enviada al proveedor; el analista aún debe confirmar la culminación." %}
+{% elif estado in estados_cerrados %}
+    {% set lectura_texto = "El expediente está cerrado; ya no admite cambios." %}
+{% elif not analista %}
+    {% set lectura_texto = "Falta asignar analista; el administrador debe asignarlo. Hasta entonces nadie puede editar este expediente." %}
+{% elif es_analista and (usuario_id is none or analista.id != usuario_id) %}
+    {% set lectura_texto = "Este expediente está a cargo de " ~ analista_nombre ~ ". Solo esa persona puede editarlo." %}
+{% else %}
+    {% set lectura_texto = "Su rol no permite editar este expediente." %}
+{% endif %}
+
+{# La selección solo se muestra cuando la etapa de proveedores ya empezó: con
+   la pestaña bloqueada no tiene sentido (las revisiones heredadas del flujo
+   anterior van al Historial, en "Decisiones del flujo anterior"). #}
+{% set muestra_seleccion = proveedores_visibles and (puede_seleccionar_proveedor or seleccion) %}
+{# Ficha presupuestal y orden: pestañas separadas (la orden, tras aprobar la ficha). #}
+{% set muestra_ficha = ficha | default(none) or estado in ["PENDIENTE_FICHA_PRESUPUESTAL", "PENDIENTE_ORDEN", "ORDEN_EMITIDA", "ORDEN_NOTIFICADA", "CULMINADO"] %}
+{% set ficha_pendiente_spring = estado == "PENDIENTE_FICHA_PRESUPUESTAL" and (not ficha_spring or ficha_spring_error or ficha_bloqueo_spring) %}
+{% if ficha_pendiente_spring %}
+    {% set muestra_ficha = true %}
+    {% set tab_inicial = "ficha" %}
+{% endif %}
+{% set muestra_orden = puede_generar_orden or puede_cerrar_expediente or orden or estado in ["PENDIENTE_ORDEN", "ORDEN_EMITIDA", "ORDEN_NOTIFICADA", "CULMINADO"] %}
+
+{#
+    Botón "Evaluar/Recomendar con IA" + overlay de espera + su script.
+    Se usa en dos lugares posibles (nunca los dos a la vez): dentro de
+    "Documentos técnicos" para EETT/DOCUMENTO_TECNICO o TDR sin proveedores
+    todavía, y dentro de "Proveedores participantes" cuando el expediente es
+    TDR y ya hay proveedores registrados (ahí la evaluación es una
+    recomendación entre proveedores, así que vive junto a ellos).
+#}
+{# El overlay de espera va aparte (macro ai_overlay, fuera de las pestañas):
+   lo usan este botón y los de cada proveedor, que viven en pestañas
+   distintas. #}
+{% macro eval_trigger_block(eid, evaluation, tipo_documento, candidates) %}
+<form id="eval-form" action="/expedientes/{{ eid }}/analizar" method="post">
+    <button class="btn btn-analyze" type="submit" id="eval-submit-btn">
+        <svg class="amsac-neural-logo btn-analyze-icon" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+            <circle class="amsac-svg-ring" cx="50" cy="50" r="45" />
+            <circle class="amsac-svg-ring-dashed" cx="50" cy="50" r="39" />
+            <path class="amsac-svg-mountain" d="M 15 60 L 35 40 L 45 48 L 60 25 L 85 60" />
+            <circle class="amsac-svg-node" cx="35" cy="40" r="3" />
+            <circle class="amsac-svg-node" cx="60" cy="25" r="4" />
+            <path class="amsac-svg-waves" d="M 45 52 Q 55 48 68 55 M 48 57 Q 58 53 70 60" />
+            <path class="amsac-svg-river" d="M 15 68 Q 50 65 85 68" />
+            <path class="amsac-svg-bird b1" d="M 22 35 Q 25 32 28 35 Q 31 32 34 35" />
+            <path class="amsac-svg-bird b2" d="M 30 28 Q 32 25 34 28 Q 36 25 38 28" />
+        </svg>
+        {% if tipo_documento == "TDR" and candidates %}
+        <span id="eval-submit-label">{{ "Volver a recomendar proveedor con IA" if evaluation else "Recomendar proveedor con IA" }}</span>
+        {% else %}
+        <span id="eval-submit-label">{{ "Volver a evaluar cumplimiento técnico con IA" if evaluation else "Evaluar cumplimiento técnico con IA" }}</span>
+        {% endif %}
+    </button>
+    {% if not (tipo_documento == "TDR" and candidates) %}<small class="hint-text u-text-center">Asistido por IA · verifique el resultado.</small>{% endif %}
+    <small class="hint-text u-text-center" id="eval-submit-hint" aria-live="polite"></small>
+</form>
+{% endmacro %}
+
+{% macro ai_overlay() %}
+<!-- Overlay de espera de la evaluación con IA -->
+<div class="ai-overlay" id="aiOverlay">
+    <div class="ai-modal" id="siriPill" role="dialog" aria-modal="true" aria-labelledby="aiOverlayTitle" aria-describedby="siriMeta">
+        <h2 id="aiOverlayTitle" class="sr-only">Evaluación con IA en curso</h2>
+        <div class="siri-ring" id="siriRing" aria-hidden="true">
+            <div class="dot-wrap" style="--i: 0; --dot-color: var(--green);"><div class="dot"></div></div>
+            <div class="dot-wrap" style="--i: 1; --dot-color: var(--blue);"><div class="dot"></div></div>
+            <div class="dot-wrap" style="--i: 2; --dot-color: var(--green);"><div class="dot"></div></div>
+            <div class="dot-wrap" style="--i: 3; --dot-color: var(--blue);"><div class="dot"></div></div>
+            <div class="dot-wrap" style="--i: 4; --dot-color: var(--green);"><div class="dot"></div></div>
+            <div class="dot-wrap" style="--i: 5; --dot-color: var(--blue);"><div class="dot"></div></div>
+            <div class="amsac-ai-icon-wrapper">
+                <svg class="amsac-neural-logo" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+                    <circle class="amsac-svg-ring" cx="50" cy="50" r="45" />
+                    <circle class="amsac-svg-ring-dashed" cx="50" cy="50" r="39" />
+                    <path class="amsac-svg-mountain" d="M 15 60 L 35 40 L 45 48 L 60 25 L 85 60" />
+                    <circle class="amsac-svg-node" cx="35" cy="40" r="3" />
+                    <circle class="amsac-svg-node" cx="60" cy="25" r="4" />
+                    <path class="amsac-svg-waves" d="M 45 52 Q 55 48 68 55 M 48 57 Q 58 53 70 60" />
+                    <path class="amsac-svg-river" d="M 15 68 Q 50 65 85 68" />
+                    <path class="amsac-svg-bird b1" d="M 22 35 Q 25 32 28 35 Q 31 32 34 35" />
+                    <path class="amsac-svg-bird b2" d="M 30 28 Q 32 25 34 28 Q 36 25 38 28" />
+                </svg>
+            </div>
+        </div>
+        <div class="siri-text">
+            <div class="siri-label" id="siriLabel" aria-live="polite">Evaluando cumplimiento técnico...</div>
+            <div class="siri-meta" id="siriMeta">Esto puede tardar varios minutos.</div>
+        </div>
+        <div class="siri-bar" aria-hidden="true">
+            <div class="siri-bar-fill" id="siriBar"></div>
+        </div>
+        <p class="ai-wait-note">Si deja de esperar, la evaluación continuará en el servidor; recargue la página en unos minutos para ver el resultado.</p>
+        <button type="button" class="ai-cancel" id="aiCancelBtn">Dejar de esperar</button>
+    </div>
+</div>
+
+<script>
+(function () {
+    var form = document.getElementById("eval-form");
+    var label = document.getElementById("eval-submit-label");
+    var hint = document.getElementById("eval-submit-hint");
+    var overlay = document.getElementById("aiOverlay");
+    var siriLabel = document.getElementById("siriLabel");
+    var siriBar = document.getElementById("siriBar");
+    var cancelBtn = document.getElementById("aiCancelBtn");
+
+    var textoInicial = label ? label.textContent : "";
+    var MENSAJE_SEGUIR = "La evaluación continuará en el servidor; recargue la página en unos minutos para ver el resultado.";
+
+    var etapas = [
+        "Leyendo documentos del expediente...",
+        "Extrayendo texto (OCR si es necesario)...",
+        "Evaluando cumplimiento técnico con IA...",
+        "Redactando el resultado de la evaluación..."
+    ];
+    var etapaIndex = 0;
+    var progreso = 0;
+    var etapaTimer = null;
+    var barTimer = null;
+    var focoPrevio = null;
+
+    function limpiarTimers() {
+        if (etapaTimer) clearInterval(etapaTimer);
+        if (barTimer) clearInterval(barTimer);
+        etapaTimer = null;
+        barTimer = null;
+    }
+
+    // El bloqueo de botones lo hace base.html al enviar; si se deja de
+    // esperar, hay que deshacerlo para poder volver a intentarlo.
+    function liberarFormulario(f) {
+        if (!f) return;
+        delete f.dataset.enviando;
+        f.removeAttribute("aria-busy");
+        f.querySelectorAll("button").forEach(function (b) { b.disabled = false; });
+    }
+
+    function mostrarOverlay() {
+        etapaIndex = 0;
+        progreso = 0;
+        siriBar.style.width = "0%";
+        document.getElementById("siriRing").classList.remove("done");
+        siriLabel.textContent = etapas[0];
+        overlay.classList.remove("exit");
+        overlay.classList.add("active");
+        focoPrevio = document.activeElement;
+        setTimeout(function () { cancelBtn.focus(); }, 50);
+        document.addEventListener("keydown", atraparFoco);
+
+        etapaTimer = setInterval(function () {
+            etapaIndex = Math.min(etapaIndex + 1, etapas.length - 1);
+            siriLabel.textContent = etapas[etapaIndex];
+        }, 6000);
+
+        // Progreso indicativo: no hay avance real del servidor (proceso
+        // síncrono), así que se acerca al 90% y se queda esperando ahí.
+        barTimer = setInterval(function () {
+            progreso = Math.min(progreso + (90 - progreso) * 0.08, 90);
+            siriBar.style.width = progreso.toFixed(1) + "%";
+        }, 500);
+    }
+
+    // Diálogo modal: Escape equivale a "Dejar de esperar" y el foco no sale
+    // del diálogo (su único control es ese botón).
+    function atraparFoco(event) {
+        if (!overlay.classList.contains("active")) return;
+        if (event.key === "Escape") {
+            event.preventDefault();
+            cancelBtn.click();
+        } else if (event.key === "Tab") {
+            event.preventDefault();
+            cancelBtn.focus();
+        }
+    }
+
+    function ocultarOverlay(inmediato) {
+        limpiarTimers();
+        document.removeEventListener("keydown", atraparFoco);
+        if (inmediato) {
+            overlay.classList.remove("active", "exit");
+        } else {
+            overlay.classList.add("exit");
+            setTimeout(function () { overlay.classList.remove("active", "exit"); }, 400);
+        }
+        if (focoPrevio && focoPrevio.focus) focoPrevio.focus();
+    }
+
+    // Cualquier formulario (el general o el de un proveedor) puede mostrar
+    // este mismo overlay compartido; se guarda cómo devolver su botón a su
+    // estado normal si se deja de esperar.
+    var activeReset = null;
+
+    // El botón general puede no estar (sin nada que evaluar): el overlay
+    // sigue sirviendo a los botones de cada proveedor.
+    if (form) form.addEventListener("submit", function () {
+        label.textContent = "Procesando con IA...";
+        hint.textContent = "Puede tardar varios minutos en documentos escaneados largos. No cierre esta página.";
+        activeReset = function (mensaje) {
+            liberarFormulario(form);
+            label.textContent = textoInicial;
+            hint.textContent = mensaje || "";
+        };
+        mostrarOverlay();
+    });
+
+    cancelBtn.addEventListener("click", function () {
+        // Corta la espera del navegador; el servidor sigue procesando la
+        // evaluación ya iniciada.
+        window.stop();
+        // Primero se libera el botón (para que pueda recibir el foco).
+        if (activeReset) activeReset(MENSAJE_SEGUIR);
+        activeReset = null;
+        ocultarOverlay(false);
+    });
+
+    // Al volver con "Atrás" la página puede restaurarse con el overlay abierto.
+    window.addEventListener("pageshow", function (event) {
+        if (!event.persisted) return;
+        if (activeReset) activeReset("");
+        activeReset = null;
+        ocultarOverlay(true);
+    });
+
+    window.AmsacAIOverlay = {
+        show: mostrarOverlay,
+        setActiveReset: function (fn) { activeReset = fn; },
+        liberar: liberarFormulario,
+        mensajeSeguir: MENSAJE_SEGUIR
+    };
+})();
+</script>
+{% endmacro %}
+
+{# Resumen "3 cumplen · 1 no cumple · 1 en subsanación" #}
+{% macro resumen_conteo(ns) -%}
+{%- set partes = [] -%}
+{%- if ns.cumple %}{% set _ = partes.append(ns.cumple ~ (" cumplen" if ns.cumple != 1 else " cumple")) %}{% endif -%}
+{%- if ns.no_cumple %}{% set _ = partes.append(ns.no_cumple ~ (" no cumplen" if ns.no_cumple != 1 else " no cumple")) %}{% endif -%}
+{%- if ns.no_acreditado %}{% set _ = partes.append(ns.no_acreditado ~ (" no acreditados" if ns.no_acreditado != 1 else " no acreditado")) %}{% endif -%}
+{%- if ns.subsanacion %}{% set _ = partes.append(ns.subsanacion ~ " en subsanación") %}{% endif -%}
+{{ partes | join(" · ") }}
+{%- endmacro %}
+
+{% macro criterios_list(datos) %}
+{% set items_comparativos = datos.criterios or datos.comparativo %}
+{% if items_comparativos %}
+{% if datos.comparativo and not datos.criterios %}
+<div class="eyebrow u-mt-18">Comparativo por proveedor</div>
+{% endif %}
+{% set ns = namespace(cumple=0, no_cumple=0, no_acreditado=0, subsanacion=0) %}
+{% for c in items_comparativos %}
+    {% set r = c.resultado if c.resultado in ["CUMPLE", "NO_CUMPLE", "NO_ACREDITADO"] else ("CUMPLE" if c.cumple else "NO_CUMPLE") %}
+    {% if r == "CUMPLE" %}{% set ns.cumple = ns.cumple + 1 %}{% elif r == "NO_ACREDITADO" %}{% set ns.no_acreditado = ns.no_acreditado + 1 %}{% else %}{% set ns.no_cumple = ns.no_cumple + 1 %}{% endif %}
+{% endfor %}
+<details class="criterios-toggle" {% if ns.no_cumple %}open{% endif %}>
+    <summary>Ver detalle ({{ items_comparativos | length }} punto{{ "s" if items_comparativos | length != 1 else "" }}): {{ resumen_conteo(ns) }}</summary>
+    <div class="eval-criteria">
+        {% for c in items_comparativos %}
+        {% set resultado_c = c.resultado if c.resultado in ["CUMPLE", "NO_CUMPLE", "NO_ACREDITADO"] else ("CUMPLE" if c.cumple else "NO_CUMPLE") %}
+        <div class="eval-criterion {{ 'ok' if resultado_c == 'CUMPLE' else ('warn' if resultado_c == 'NO_ACREDITADO' else 'fail') }}">
+            {% if c.proveedor and not c.requisito and not c.especificacion_requerida %}
+            <div class="eval-criterion-icon avatar" aria-hidden="true">{{ (c.proveedor[:2] if c.proveedor else "PR") | upper }}</div>
+            {% else %}
+            <div class="eval-criterion-icon" aria-hidden="true">
+                {% if resultado_c == 'CUMPLE' %}
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="/static/vendor/lucide/icons.svg#lucide-check"></use></svg>
+                {% elif resultado_c == 'NO_ACREDITADO' %}
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="/static/vendor/lucide/icons.svg#lucide-circle-help"></use></svg>
+                {% else %}
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="/static/vendor/lucide/icons.svg#lucide-x"></use></svg>
+                {% endif %}
+            </div>
+            {% endif %}
+            <div>
+                <strong>{{ c.requisito or c.especificacion_requerida or c.proveedor }}</strong>
+                <span class="sr-only">{{ resultado_c | estado_label }}.</span>
+                {% if resultado_c == 'NO_ACREDITADO' %}<span class="eval-value warn" aria-hidden="true">No acreditado</span>{% endif %}
+                {% if c.valor_ofertado %}<span class="eval-value">Ofertado: {{ c.valor_ofertado }}</span>{% endif %}
+                {% if c.justificacion %}<p>{{ c.justificacion }}</p>{% endif %}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</details>
+{% elif datos %}
+{# Sin criterios ni comparativo no se vuelca la respuesta cruda de la IA. #}
+<p class="hint-text eval-generic" role="note">
+    {% if datos.resumen or datos.resultado_general %}La IA no devolvió el detalle por requisito. Vuelva a intentarlo o evalúe manualmente.{% else %}La IA no devolvió un resultado estructurado. Vuelva a intentarlo o evalúe manualmente.{% endif %}
+</p>
+{% endif %}
+{% endmacro %}
+
+{#
+    Igual que criterios_list, pero con el resultado (CUMPLE / NO_CUMPLE /
+    NO_ACREDITADO / REQUIERE_SUBSANACION) de cada requisito ya guardado en
+    BD. Solo el analista a cargo (can_manage) puede corregirlo y gestionar
+    la subsanación, y solo mientras la evaluación siga abierta (`editable`);
+    los demás ven el resultado.
+    Todos los requisitos se guardan juntos con un único "Guardar evaluación":
+    los campos apuntan (atributo form) a un formulario al final de la lista,
+    porque cada requisito puede llevar dentro su propio formulario de
+    "Cerrar subsanación" y los formularios no se pueden anidar.
+    `grupo`: "proveedor-<id>" o "general" (identifica el formulario).
+#}
+{% macro criterios_editables(eid, criterios, editable=false, grupo="general", fp={}) %}
+{% if criterios %}
+{% set editar = can_manage and editable %}
+{% set form_id = "criterios-form-" ~ grupo %}
+{% set fp_criterios = fp if fp.formulario == "criterios-" ~ grupo else {} %}
+{% set fpc = fp_criterios.valores or {} %}
+{% set ns = namespace(cumple=0, no_cumple=0, no_acreditado=0, subsanacion=0, pendiente=false) %}
+{% for criterio in criterios %}
+    {% if criterio.resultado == "CUMPLE" %}{% set ns.cumple = ns.cumple + 1 %}
+    {% elif criterio.resultado == "REQUIERE_SUBSANACION" %}{% set ns.subsanacion = ns.subsanacion + 1 %}
+    {% elif criterio.resultado == "NO_ACREDITADO" %}{% set ns.no_acreditado = ns.no_acreditado + 1 %}
+    {% else %}{% set ns.no_cumple = ns.no_cumple + 1 %}{% endif %}
+    {% if criterio.subsanacion and not criterio.subsanacion.resultado_revision %}{% set ns.pendiente = true %}{% endif %}
+{% endfor %}
+<details class="criterios-toggle" {% if ns.no_cumple or ns.subsanacion or ns.pendiente %}open{% endif %}>
+    <summary>Ver detalle ({{ criterios | length }} punto{{ "s" if criterios | length != 1 else "" }}): {{ resumen_conteo(ns) }}</summary>
+    <div class="eval-criteria">
+    {% for criterio in criterios %}
+    {% set en_subsanacion = criterio.resultado == 'REQUIERE_SUBSANACION' %}
+    <div class="eval-criterion criterio-editable {{ 'ok' if criterio.resultado == 'CUMPLE' else ('warn' if en_subsanacion else 'fail') }}" id="criterio-{{ criterio.id }}">
+        <div class="eval-criterion-icon" aria-hidden="true">
+            {% if criterio.resultado == 'CUMPLE' %}
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="/static/vendor/lucide/icons.svg#lucide-check"></use></svg>
+            {% elif en_subsanacion %}
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="/static/vendor/lucide/icons.svg#lucide-clock-3"></use></svg>
+            {% else %}
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="/static/vendor/lucide/icons.svg#lucide-x"></use></svg>
+            {% endif %}
+        </div>
+        <div class="criterio-body">
+            <strong>{{ criterio.requisito }}</strong>
+            {% if criterio.justificacion_ia %}<p>{{ criterio.justificacion_ia }}</p>{% endif %}
+
+            {% if editar %}
+            {% set cid = criterio.id %}
+            {% set obs_guardada = criterio.subsanacion.observacion if criterio.subsanacion else '' %}
+            {% set plazo_guardado = criterio.subsanacion.plazo_subsanacion.isoformat() if criterio.subsanacion and criterio.subsanacion.plazo_subsanacion else '' %}
+            {# Con un rechazo del servidor se muestra lo que el usuario había elegido. #}
+            {% set resultado_mostrado = fpc.get("resultado_" ~ cid) or criterio.resultado %}
+            {% set mostrar_subsanacion = resultado_mostrado == 'REQUIERE_SUBSANACION' %}
+            <div class="criterio-resultado" data-resultado-actual="{{ criterio.resultado }}" data-plazo-guardado="{{ plazo_guardado }}">
+                <input type="hidden" name="criterio_id" value="{{ cid }}" form="{{ form_id }}">
+                <label class="sr-only" for="resultado-criterio-{{ cid }}">Resultado del requisito: {{ criterio.requisito }}</label>
+                <select id="resultado-criterio-{{ cid }}" name="resultado_{{ cid }}" form="{{ form_id }}" class="criterio-resultado-select"{{ aria_campo(fp_criterios, "criterios-" ~ grupo, "resultado_" ~ cid, "resultado-criterio-error-" ~ cid) }}>
+                    <option value="CUMPLE" {% if resultado_mostrado == 'CUMPLE' %}selected{% endif %}>Cumple</option>
+                    <option value="NO_CUMPLE" {% if resultado_mostrado == 'NO_CUMPLE' %}selected{% endif %}>No cumple</option>
+                    <option value="NO_ACREDITADO" {% if resultado_mostrado == 'NO_ACREDITADO' %}selected{% endif %}>No acreditado</option>
+                    <option value="REQUIERE_SUBSANACION" {% if mostrar_subsanacion %}selected{% endif %}>Requiere subsanación</option>
+                </select>
+                {{ error_campo(fp_criterios, "criterios-" ~ grupo, "resultado_" ~ cid, "resultado-criterio-error-" ~ cid) }}
+                <div class="criterio-subsanacion-campos" {% if not mostrar_subsanacion %}hidden{% endif %}>
+                    <label class="criterio-field-label" for="observacion-criterio-{{ cid }}">Observación para el proveedor (obligatoria)</label>
+                    <textarea id="observacion-criterio-{{ cid }}" name="observacion_{{ cid }}" form="{{ form_id }}" placeholder="Qué le falta corregir al proveedor..." {% if mostrar_subsanacion %}required{% endif %}{{ aria_campo(fp_criterios, "criterios-" ~ grupo, "observacion_" ~ cid, "observacion-criterio-error-" ~ cid) }}>{{ fpc.get("observacion_" ~ cid, obs_guardada) if fp_criterios else obs_guardada }}</textarea>
+                    {{ error_campo(fp_criterios, "criterios-" ~ grupo, "observacion_" ~ cid, "observacion-criterio-error-" ~ cid) }}
+                    <label class="criterio-plazo-label" for="plazo-criterio-{{ cid }}">Plazo de subsanación (obligatorio)</label>
+                    <input id="plazo-criterio-{{ cid }}" type="date" name="plazo_subsanacion_{{ cid }}" form="{{ form_id }}" data-min-hoy value="{{ fpc.get('plazo_subsanacion_' ~ cid, plazo_guardado) if fp_criterios else plazo_guardado }}" data-valor-guardado="{{ plazo_guardado }}" {% if mostrar_subsanacion %}required{% endif %}{{ aria_campo(fp_criterios, "criterios-" ~ grupo, "plazo_subsanacion_" ~ cid, "plazo-criterio-error-" ~ cid) }}>
+                    {{ error_campo(fp_criterios, "criterios-" ~ grupo, "plazo_subsanacion_" ~ cid, "plazo-criterio-error-" ~ cid) }}
+                </div>
+            </div>
+            {% else %}
+            <span class="status {{ criterio.resultado | estado_clase }}">{{ criterio.resultado | estado_label }}</span>
+            {% endif %}
+
+            {% if criterio.subsanacion %}
+            {# id: destino del enlace de la alerta de plazos (#subsanacion-N). #}
+            <div class="subsanacion-panel" id="subsanacion-{{ criterio.subsanacion.id }}">
+                <div class="subsanacion-meta">
+                    <span class="eyebrow">Subsanación solicitada</span>
+                    <small>{{ criterio.subsanacion.fecha_solicitud | fecha }}{% if criterio.subsanacion.plazo_subsanacion %} · Plazo: {{ criterio.subsanacion.plazo_subsanacion | fecha }}{% endif %}</small>
+                </div>
+                {% if criterio.subsanacion.observacion and not editar %}
+                <p class="subsanacion-doc">{{ criterio.subsanacion.observacion }}</p>
+                {% endif %}
+                {% if criterio.subsanacion.documento_observado %}
+                <p class="subsanacion-doc">Documento observado: {{ criterio.subsanacion.documento_observado.nombre_archivo }}</p>
+                {% endif %}
+
+                {% if criterio.subsanacion.resultado_revision %}
+                <div class="subsanacion-resuelta {{ criterio.subsanacion.resultado_revision | lower }}">
+                    <b>Resultado de la revisión: {{ criterio.subsanacion.resultado_revision | estado_label }}</b>
+                    {% if criterio.subsanacion.documento_subsanado %}<p>Documento subsanado: {{ criterio.subsanacion.documento_subsanado.nombre_archivo }}</p>{% endif %}
+                    {% if criterio.subsanacion.observacion_revision %}<p>{{ criterio.subsanacion.observacion_revision }}</p>{% endif %}
+                </div>
+                {% elif editar %}
+                {% set sid = criterio.subsanacion.id %}
+                {% set f_sub = "subsanacion-" ~ sid %}
+                {% set fps = fp if fp.formulario == f_sub else {} %}
+                {% set fpsv = fps.valores or {} %}
+                {# Formulario propio (no usa el "Guardar evaluación"): cierra la
+                   subsanación de inmediato. #}
+                <form class="subsanacion-resolver-form" action="/expedientes/{{ eid }}/subsanaciones/{{ sid }}/resolver" method="post" enctype="multipart/form-data"
+                      data-confirm="¿Cerrar la subsanación con el resultado seleccionado? Ya no podrá modificarse.">
+                    <label class="criterio-field-label" for="subsanacion-archivo-{{ sid }}">Documento subsanado (PDF, opcional)</label>
+                    <input id="subsanacion-archivo-{{ sid }}" type="file" name="file" accept="application/pdf,.pdf" data-max-mb="{{ max_pdf_mb | default(25) }}"{{ aria_campo(fps, f_sub, "archivo", "subsanacion-archivo-error-" ~ sid) }}>
+                    {{ error_campo(fps, f_sub, "archivo", "subsanacion-archivo-error-" ~ sid) }}
+                    <small class="hint-text">PDF, máx. {{ max_pdf_mb | default(25) }} MB</small>
+                    <label class="criterio-field-label" for="subsanacion-resultado-{{ sid }}">Resultado de la revisión</label>
+                    <select id="subsanacion-resultado-{{ sid }}" name="resultado_revision" required{{ aria_campo(fps, f_sub, "resultado_revision", "subsanacion-resultado-error-" ~ sid) }}>
+                        <option value="" disabled {% if not fpsv.resultado_revision %}selected{% endif %}>Seleccione el resultado...</option>
+                        {% for valor, texto in [("CUMPLE", "Cumple"), ("NO_CUMPLE", "No cumple"), ("NO_ACREDITADO", "No acreditado")] %}
+                        <option value="{{ valor }}" {% if fpsv.resultado_revision == valor %}selected{% endif %}>{{ texto }}</option>
+                        {% endfor %}
+                    </select>
+                    {{ error_campo(fps, f_sub, "resultado_revision", "subsanacion-resultado-error-" ~ sid) }}
+                    <label class="criterio-field-label" for="subsanacion-comentario-{{ sid }}">Comentario de la revisión (opcional)</label>
+                    <textarea id="subsanacion-comentario-{{ sid }}" name="observacion_revision">{{ fpsv.observacion_revision or '' }}</textarea>
+                    <button type="submit" class="btn ghost btn-sm" data-busy-text="Guardando…">Cerrar subsanación</button>
+                </form>
+                {% elif can_manage %}
+                <p class="subsanacion-doc">Quedó sin revisar: la evaluación ya está cerrada.</p>
+                {% else %}
+                <p class="subsanacion-doc">Pendiente de revisión por el analista a cargo.</p>
+                {% endif %}
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    {% endfor %}
+    </div>
+    {% if editar %}
+    {# Un solo guardado para todos los requisitos de esta evaluación. #}
+    <form id="{{ form_id }}" class="criterios-guardar-form" action="/expedientes/{{ eid }}/criterios/resultados" method="post" data-cambios-pendientes>
+        <button type="submit" class="btn btn-sm" data-busy-text="Guardando evaluación…">Guardar evaluación</button>
+        <small class="hint-text criterios-cambios" aria-live="polite"></small>
+    </form>
+    {% elif can_manage %}
+    <p class="hint-text">La evaluación está cerrada (ya se seleccionó al proveedor o el expediente no admite cambios): solo lectura.</p>
+    {% endif %}
+</details>
+{% endif %}
+{% endmacro %}
+
+{# `mostrar_detalle=false`: sin la lista de criterios/comparativo (en la
+   pestaña Selección ya está en el cuadro comparativo). #}
+{% macro eval_result_block(eid, evaluation, criterios_persistidos=[], editable=false, fp={}, mostrar_detalle=true) %}
+{% if evaluation %}
+<div class="eval-card">
+    <div class="eval-head">
+        <div>
+            <span class="eyebrow">Evaluación con IA</span>
+            <h3>{{ evaluation.etiqueta }}</h3>
+        </div>
+        {% if evaluation.datos.resultado_general %}
+        <span class="eval-badge {{ evaluation.datos.resultado_general | lower }}">{{ evaluation.datos.resultado_general | estado_label }}</span>
+        {% endif %}
+    </div>
+
+    {% if evaluation.datos.resumen %}
+    <p class="eval-summary">{{ evaluation.datos.resumen }}</p>
+    {% endif %}
+
+    {% if evaluation.datos.proveedor_recomendado %}
+    <div class="eval-recommended">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-award"></use></svg>
+        <div>
+            <small>Proveedor recomendado</small>
+            <strong>{{ evaluation.datos.proveedor_recomendado }}</strong>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if criterios_persistidos %}
+    {{ criterios_editables(eid, criterios_persistidos, editable, "general", fp) }}
+    {% elif mostrar_detalle %}
+    {{ criterios_list(evaluation.datos) }}
+    {% endif %}
+
+    <div class="eval-meta">
+        {# El modelo de IA usado no aporta al usuario: solo la fecha. #}
+        <small>Asistido por IA · verifique el resultado{% if evaluation.fecha %} · {{ evaluation.fecha | fecha_hora }}{% endif %}</small>
+        {# Auditoría es solo para administradores (a los demás les daría 403). #}
+        {% if is_admin | default(false) %}
+        <a href="/auditoria?expediente_id={{ eid }}&evento=EVALUACION_IA_EJECUTADA">Ver historial en Auditoría</a>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
+{% endmacro %}
+
+{% if not (erp_disponible | default(true)) %}
+<div class="notice warning" role="status">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-triangle-alert"></use></svg>
+    <div>No se pudo consultar el ERP Spring; algunos datos pueden faltar.</div>
+</div>
+{% endif %}
+
+{# ------------------------------------------------------------------
+   Avance del expediente: las mismas 7 etapas que la barra de los
+   listados (app/proceso.py, `avance` lo arma el servidor). Los estados
+   observados quedan en su paso con aviso.
+------------------------------------------------------------------ #}
+{% set evaluados = candidates | default([]) | selectattr("evaluacion") | list %}
+{# La evaluación con IA es opcional; basta con tener proveedores registrados. #}
+{% set ns_pend = namespace(lista=[]) %}
+{% for c in candidates | default([]) %}
+    {% if not c.evaluacion %}{% set ns_pend.lista = ns_pend.lista + [c] %}{% endif %}
+{% endfor %}
+{% set pendientes_eval = ns_pend.lista %}
+{% set seleccion_habilitada = seleccion or (candidates | default([]) | length > 0) %}
+{% set seleccion_sin_evaluacion = tipo_documento == "TDR" and candidates | default([]) and not evaluados %}
+{% if tab_inicial == "proveedores" and seleccion_habilitada and estado in estados_seleccionables and candidates %}
+    {% set tab_inicial = "seleccion" %}
+{% endif %}
+{% set paso_alerta = "stopped" if estado == "CANCELADO" else ("warn" if estado in ["DOCUMENTOS_INCOMPLETOS", "DEBIDA_DILIGENCIA_OBSERVADA"] else "") %}
+
+{# ------------------------------------------------------------------
+   Próximo paso: qué toca, quién lo hace y enlace a la sección.
+------------------------------------------------------------------ #}
+{% set quien_analista = "Le corresponde a usted." if can_manage else ("Responsable: " ~ analista_nombre ~ " (analista a cargo)." if analista else "Falta asignar analista; el administrador debe asignarlo.") %}
+{% set ps = namespace(titulo="", detalle="", quien=quien_analista, href="", boton="", tono="info") %}
+{% if estado == "CANCELADO" %}
+    {% set ps.titulo = titulo_cancelado %}
+    {% set ps.detalle = "El expediente no continúa. No hay acciones pendientes." %}
+    {% set ps.quien = "" %}
+    {% set ps.tono = "danger" %}
+    {% if revisiones_expediente %}{% set ps.href = "#seccion-aprobacion" %}{% set ps.boton = "Ver historial de aprobación" %}{% endif %}
+{% elif estado == "CULMINADO" %}
+    {% set ps.titulo = "Proceso culminado" %}
+    {% set ps.detalle = "El proveedor devolvió la orden firmada y el analista confirmó la culminación." %}
+    {% set ps.quien = "" %}
+    {% set ps.tono = "success" %}
+    {% set ps.href = "#seccion-orden" %}{% set ps.boton = "Ver orden" %}
+{% elif estado == "ORDEN_NOTIFICADA" %}
+    {% set ps.titulo = "Revisar la orden devuelta y confirmar la culminación" if orden_devuelta else "Esperar la orden firmada por el proveedor" %}
+    {% set ps.detalle = "El proveedor devolvió la orden firmada. El analista debe revisar el PDF y confirmar la culminación." if orden_devuelta else "La orden fue enviada al proveedor. El expediente sigue abierto hasta recibir su PDF firmado y confirmar la culminación." %}
+    {% set ps.quien = quien_analista if orden_devuelta else "Le corresponde al proveedor ganador devolver la orden firmada." %}
+    {% set ps.tono = "warning" if orden_devuelta else "info" %}
+    {% set ps.href = "#seccion-cierre" %}{% set ps.boton = "Revisar devolución" if orden_devuelta else "Ver orden" %}
+{% elif estado == "PENDIENTE_APROBACION" %}
+    {% set ps.titulo = "Aprobación del expediente" ~ (" (nivel " ~ aprobacion.nivel_actual ~ " de " ~ aprobacion.total_niveles ~ ")" if aprobacion and aprobacion.nivel_actual else "") %}
+    {% set ps.detalle = "Cuando aprueben todos los niveles se podrán registrar proveedores y cotizar." %}
+    {% set pendientes_nivel = [] %}
+    {# El analista responsable no decide sobre su propio expediente
+       (fila.excluido): no se lo nombra como pendiente. #}
+    {% for nivel in (aprobacion.niveles if aprobacion else []) %}{% if nivel.situacion == "en_curso" %}{% for fila in nivel.detalle %}{% if not fila.aprobado and not fila.excluido and not (analista and fila.aprobador.id == analista.id) %}{% set _ = pendientes_nivel.append(fila.aprobador.nombre_completo or fila.aprobador.correo) %}{% endif %}{% endfor %}{% endif %}{% endfor %}
+    {% if puede_revisar_aprobador %}
+        {% set ps.quien = "Le corresponde a usted revisar y decidir." %}
+        {% set ps.href = "/expedientes/" ~ e.id ~ "/revision" %}{% set ps.boton = "Revisar y decidir" %}
+    {% elif autoaprobacion_bloqueada | default(false) %}
+        {# Analista que además es aprobador: se explica por qué no decide. #}
+        {% set ps.detalle = motivo_bloqueo %}
+        {% set ps.tono = "danger" if aprobacion and aprobacion.nivel_sin_aprobadores else "info" %}
+        {% set ps.quien = ("Responsable: " ~ (pendientes_nivel | join(", ")) ~ ".") if pendientes_nivel else "" %}
+        {% set ps.href = "#seccion-aprobacion" %}{% set ps.boton = "Ver estado de la aprobación" %}
+    {% else %}
+        {% set ps.quien = ("Responsable: " ~ (pendientes_nivel | join(", ")) ~ ".") if pendientes_nivel else "Responsable: aprobadores del nivel en curso." %}
+        {% set ps.href = "#seccion-aprobacion" %}{% set ps.boton = "Ver estado de la aprobación" %}
+    {% endif %}
+{% elif not analista %}
+    {% set ps.titulo = "Asignar analista" %}
+    {% set ps.detalle = "Falta asignar analista; el administrador debe asignarlo. Hasta entonces el expediente no puede avanzar." %}
+    {% set ps.quien = "Le corresponde a usted." if is_admin | default(false) else "Responsable: administrador del sistema." %}
+    {% set ps.tono = "warning" %}
+    {% if is_admin | default(false) %}{% set ps.href = "/admin/asignaciones" %}{% set ps.boton = "Asignar analista" %}{% endif %}
+{% elif estado == "PENDIENTE_ENVIO_APROBACION" %}
+    {% if not doc_principal %}
+        {% set ps.titulo = "Cargar el documento técnico (" ~ nombre_documento ~ ")" %}
+        {% set ps.detalle = "Es necesario antes de enviar el expediente a aprobación." %}
+        {% set ps.href = "#seccion-documentos" %}{% set ps.boton = "Ir a documentos técnicos" %}
+    {% elif ultima_devolucion %}
+        {% set ps.titulo = "Atender las observaciones y volver a enviar a aprobación" %}
+        {% set ps.detalle = "Revise la observación y responda al aprobador. Si requiere cambiar el TDR/EETT ya firmado o sus anexos, ese cambio no está habilitado en esta etapa." %}
+        {% set ps.tono = "warning" %}
+        {% set ps.href = "#seccion-aprobacion" %}{% set ps.boton = "Ver observaciones" %}
+    {% else %}
+        {% set ps.titulo = "Configurar la aprobación" if bloqueo_config_aprobacion else "Enviar el expediente a aprobación" %}
+        {% set ps.detalle = bloqueo_config_aprobacion if bloqueo_config_aprobacion else "Revise los datos y el documento técnico antes de enviarlo." %}
+        {% set ps.tono = "warning" if bloqueo_config_aprobacion else ps.tono %}
+        {% set ps.href = "#seccion-aprobacion" %}{% set ps.boton = "Ver qué falta" if bloqueo_config_aprobacion else ("Ir a enviar a aprobación" if can_manage else "Ver aprobación") %}
+    {% endif %}
+{% elif estado == "PENDIENTE_REGISTRO_PROVEEDORES" or (estado in estados_seleccionables and not candidates) %}
+    {% set ps.titulo = "Registrar a los proveedores y sus cotizaciones" %}
+    {% set ps.detalle = "Registre al menos un proveedor para poder comparar y seleccionar." if can_manage else "Se necesita al menos un proveedor registrado para comparar y seleccionar." %}
+    {% set ps.href = "#seccion-proveedores" %}{% set ps.boton = "Ir a proveedores" %}
+{% elif estado in estados_seleccionables %}
+    {% set ps.titulo = "Comparar a los proveedores y registrar al seleccionado" %}
+    {% set ps.detalle = (candidates | length) ~ " proveedor" ~ ("es registrados" if candidates | length != 1 else " registrado") ~ ". La evaluación con IA es opcional." %}
+    {% set ps.href = "#seccion-seleccion" %}{% set ps.boton = "Ir a selección" %}
+{% elif estado == "PENDIENTE_FICHA_PRESUPUESTAL" %}
+    {% set fx = ficha | default(none) %}
+    {% set ffa = ficha_firma_actual | default(none) %}
+    {% if ficha_pendiente_spring %}
+        {% set ps.titulo = "Esperar la aprobación en SPRING" %}
+        {% set ps.detalle = "La ficha presupuestal estará disponible cuando SPRING tenga una cotización asignada y aprobada con su cronograma de compromisos." %}
+        {% set ps.quien = "Actualice esta página después de completar el trámite en SPRING." %}
+        {% set ps.tono = "warning" %}
+        {% set ps.href = none %}{% set ps.boton = none %}
+    {% elif fx and fx.estado == "PENDIENTE" and ffa %}
+        {% set ps.titulo = "Firmar la ficha presupuestal: " ~ firma_etiquetas_ficha.get(ffa.paso) ~ " (firma " ~ ffa.paso ~ " de " ~ (ficha_pasos | length) ~ ")" %}
+        {% set ps.detalle = revisor_ficha_nombre ~ " ya dio su conformidad. Complete la ruta de firmas configurada; después podrá registrarse la orden." %}
+        {% set ps.quien = "Le corresponde a usted firmar." if puede_firmar_ficha else "Responsable: " ~ firma_etiquetas_ficha.get(ffa.paso) ~ "." %}
+        {% set ps.href = "#seccion-firma-ficha" %}{% set ps.boton = "Ir a firmar" if puede_firmar_ficha else "Ver firmas" %}
+    {% elif fx and fx.estado == "REVISION" %}
+        {% set ps.titulo = "Esperar la revisión de " ~ revisor_ficha_nombre %}
+        {% set ps.detalle = revisor_ficha_nombre ~ " revisará la ficha antes de que comience la ruta de firmas." %}
+        {% set ps.quien = "Responsable: " ~ revisor_ficha_nombre ~ "." %}
+        {% set ps.href = "#seccion-ficha" %}{% set ps.boton = "Ver ficha" %}
+    {% elif fx and fx.estado == "PENDIENTE" %}
+        {% set ps.titulo = "Esperar que terminen las firmas de la ficha" %}
+        {% set ps.detalle = revisor_ficha_nombre ~ " ya dio su conformidad. La orden se habilita cuando concluyan las firmas." %}
+        {% set ps.href = "#seccion-ficha" %}{% set ps.boton = "Ver ficha" %}
+    {% else %}
+        {% set ps.titulo = "Corregir y reenviar la ficha presupuestal" if fx and fx.estado == "OBSERVADA" else ("No se pudo consultar SPRING" if ficha_spring_error else ("Esperar la cotización asignada en SPRING" if not ficha_spring else "Enviar la ficha presupuestal a " ~ revisor_ficha_nombre)) %}
+        {% set ps.detalle = (revisor_ficha_nombre ~ " la observó: " ~ fx.observacion_revision) if fx and fx.estado == "OBSERVADA" else ("Vuelva a cargar la página para consultar el ERP antes de generar la ficha." if ficha_spring_error else ("SPRING aún no tiene una cotización asignada a este requerimiento. Cuando esté disponible podrá generar la ficha aquí." if not ficha_spring else "Revise los datos de SPRING y envíe la ficha a " ~ revisor_ficha_nombre ~ ". Tras su conformidad comenzará la ruta de firmas configurada.")) %}
+        {% set ps.tono = "warning" if fx and fx.estado == "OBSERVADA" else "info" %}
+        {% set ps.href = "#seccion-ficha" %}{% set ps.boton = "Ir a la ficha" %}
+    {% endif %}
+{% elif estado == "PENDIENTE_ORDEN" %}
+    {% set os_spring = orden_erp | default(none) %}
+    {% if clasificacion == 'SER' and (not os_spring or os_spring.tipo != 'ORDEN_DE_SERVICIO' or os_spring.estado != 'AP' or not os_spring.coincide_proveedor) %}
+        {% set ps.titulo = "Elaborar y aprobar la orden de servicio en SPRING" %}
+        {% set ps.detalle = "La ficha ya está firmada. La orden de servicio del proveedor seleccionado debe estar aprobada en SPRING para continuar con sus firmas." %}
+        {% set ps.tono = "warning" %}
+    {% else %}
+        {% set ps.titulo = "Continuar con la orden" %}
+        {% set ps.detalle = "La ficha presupuestal ya está firmada. Revise la orden y continúe con su ruta de firmas." %}
+    {% endif %}
+    {% if muestra_orden %}{% set ps.href = "#seccion-orden" %}{% set ps.boton = "Ir a la orden" %}{% endif %}
+{% elif estado == "ORDEN_EMITIDA" and firma_actual | default(none) %}
+    {# Orden de servicio aún sin sus tres firmas digitales. #}
+    {% set fa = firma_actual %}
+    {% set ps.titulo = "Firmar la orden de servicio: " ~ (firma_etiquetas.get(fa.paso) | default("firmante")) ~ " (firma " ~ fa.paso ~ " de " ~ (firma_pasos | length) ~ ")" %}
+    {% set ps.detalle = "Firman en este orden: analista, Jefe del Departamento de Administración y Logística y Gerente de Administración y Finanzas. Con las tres firmas se podrá notificar al proveedor y cerrar." %}
+    {% set ps.quien = "Le corresponde a usted firmar." if puede_firmar_orden else "Responsable: " ~ (firma_etiquetas.get(fa.paso) | default("firmante")) ~ "." %}
+    {% set ps.href = "#seccion-firma-orden" %}{% set ps.boton = "Ir a firmar" if puede_firmar_orden else "Ver firmas" %}
+{% elif estado == "ORDEN_EMITIDA" %}
+    {% set ps.titulo = "Enviar la orden al proveedor ganador" %}
+    {% set ps.detalle = "El proveedor debe devolver la orden firmada; después el analista confirmará la culminación." %}
+    {% set ps.href = "#seccion-cierre" if puede_cerrar_expediente else "#seccion-orden" %}{% set ps.boton = "Ir a enviar la orden" if puede_cerrar_expediente else "Ver orden" %}
+{% else %}
+    {% set ps.titulo = estado | estado_label %}
+    {% set ps.detalle = "Revise el detalle del expediente." %}
+    {% set ps.tono = "warning" if paso_alerta else "info" %}
+{% endif %}
+
+<!-- Cabecera Resumen (Summary) -->
+{% set objeto_texto = req.objeto or "Requerimiento sin descripción" %}
+<section class="summary-detail exp-header" data-tour="exp-cabecera">
+    <div class="exp-header-main">
+        <div class="exp-header-estado">
+            {# Igual que en los listados: "Devuelto con observaciones" / "Rechazado". #}
+            <span class="status {{ e.estado_color if e.estado_texto is defined else (estado | estado_clase) }}">{{ e.estado_texto or (estado | estado_label) }}</span>
+        </div>
+        <h2 class="exp-title" title="{{ objeto_texto }}">{{ objeto_texto }}</h2>
+        <div class="exp-meta" aria-label="Datos principales del expediente">
+            <span class="exp-meta-dato"><small>Requerimiento</small><b>{{ req.number or e.requisicion_numero }}</b></span>
+            <span class="exp-meta-dato"><small>Área usuaria</small><b>{{ req.area or "Área pendiente de identificar" }}</b></span>
+            <span class="exp-meta-dato"><small>Monto</small><strong class="summary-amount">{{ monto_texto }}</strong></span>
+        </div>
+    </div>
+
+    <!-- Avance del expediente -->
+    {# Mismo lenguaje que la barra de etapas de los listados: completadas en
+       verde con ✓, la actual rellena, las futuras en gris. En móvil se lee
+       "Paso X de 7: nombre" y los pasos quedan como una fila de números. #}
+    {% if avance is defined and avance %}
+    {% set motivo_detenido = "rechazado" if fue_rechazado else "cancelado" %}
+    <div class="pb-avance" data-tour="exp-avance">
+        <p class="pb-av-resumen" aria-hidden="true">
+            {% if avance.cancelado %}Detenido en el paso {{ avance.actual }} de {{ avance.total }}: {{ avance.nombre_actual }} ({{ motivo_detenido }})
+            {% elif avance.terminado %}Paso {{ avance.total }} de {{ avance.total }}: proceso culminado
+            {% else %}Paso {{ avance.actual }} de {{ avance.total }}: {{ avance.nombre_actual }}{{ " (observado)" if avance.alerta }}{% endif %}
+        </p>
+        <ol class="pb-av-lista" aria-label="Avance del expediente">
+            {% for p in avance.pasos %}
+            {# El paso actual abre la pestaña de la etapa en curso (p. ej. el paso
+               «Orden» con la ficha en firma abre «Ficha presupuestal»). #}
+            {% set tab_paso = tab_inicial if p.situacion == "actual" else p.tab %}
+            <li class="pb-av-paso {{ p.situacion }}{{ ' ' ~ avance.alerta if p.situacion == 'actual' and avance.alerta }}"{% if p.situacion in ["actual", "detenido"] %} aria-current="step"{% endif %}>
+                <a href="#tab-{{ tab_paso }}" data-ir-tab="{{ tab_paso }}" title="Paso {{ p.n }}: {{ p.nombre }}">
+                    <span class="pb-av-n">
+                        {% if p.situacion == "hecho" %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-check"></use></svg>
+                        {% elif p.situacion == "detenido" %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-x"></use></svg>
+                        {% endif %}<span class="pb-av-num"><span class="pb-av-pal">Paso </span>{{ p.n }}</span>
+                    </span>
+                    <span class="pb-av-nombre">{{ p.nombre }}{% if p.situacion == "detenido" %}: {{ motivo_detenido }}{% endif %}</span>
+                    <span class="sr-only">{% if p.situacion == "hecho" %} (completado){% elif p.situacion == "actual" %} (en curso{{ ", observado" if avance.alerta }}){% elif p.situacion == "pendiente" %} (pendiente){% endif %}</span>
+                </a>
+            </li>
+            {% endfor %}
+        </ol>
+    </div>
+    {% endif %}
+
+    <!-- Próximo paso -->
+    {# Borde de color según quién actúa: verde de marca si le toca al usuario. #}
+    {% set ps_mio = ps.quien.startswith('Le corresponde') %}
+    <div class="next-step {{ ps.tono }}{{ ' mine' if ps_mio }}" role="region" aria-label="Próximo paso" data-tour="exp-proximo">
+        <div class="next-step-body">
+            <span class="next-step-label">Próximo paso</span>
+            <strong>{{ ps.titulo }}</strong>
+            {% if ps.detalle %}<p>{{ ps.detalle }}</p>{% endif %}
+            {% if ps.quien %}<p class="next-step-quien">{{ ps.quien }}</p>{% endif %}
+            {% if estado == "PENDIENTE_APROBACION" and not analista %}<p>Además, falta asignar analista; el administrador debe asignarlo.</p>{% endif %}
+        </div>
+        {% if ps.href and ps.boton %}
+        <a class="btn {{ '' if ps.quien.startswith('Le corresponde') else 'ghost' }}" href="{{ ps.href }}">{{ ps.boton }}</a>
+        {% endif %}
+    </div>
+</section>
+
+{% include "_detalle_pestanas_nav.html" %}
+
+<div class="tab-panel" id="tab-resumen" role="tabpanel" aria-labelledby="tabbtn-resumen" data-tab="resumen">
+{# Resumen y documentos en una sola vista (la revisa la alta dirección): lo
+   que sustenta el requerimiento en un visor, sus datos al lado y, al final,
+   la gestión de documentos solo para quien puede editar. #}
+{% set formato_url = ("/expedientes/" ~ e.id ~ "/formato-requerimiento") if estado == "PENDIENTE_ENVIO_APROBACION" else (("/expedientes/" ~ e.id ~ "/documentos/" ~ doc_formato.id ~ "/archivo") if doc_formato and doc_formato.url_archivo else none) %}
+{% set otros_docs = docs_tecnicos | rejectattr("id", "equalto", doc_principal.id if doc_principal else none) | list %}
+{# TDR/EETT firmado y verificado en Documentos TDR/EETT: él y sus anexos los
+   gestiona el área usuaria; en el expediente el analista no los cambia. #}
+{% set tdr_verificado = doc_protegido_id is not none %}
+{% set gestiona_tecnico = can_manage and not tdr_verificado %}
+{# La evaluación con IA compara con lo que presentan los proveedores: se
+   ofrece desde la etapa de proveedores. #}
+{% set falta_anexo_verificado = can_manage and tdr_verificado and estado == "PENDIENTE_ENVIO_APROBACION" and not doc_proveedores | default(none) and document_module_enabled %}
+{% set evaluar_aqui = can_manage and proveedores_abiertos and not evaluation_module_pending and not (tipo_documento == "TDR" and candidates) and evaluacion_general_abierta %}
+{% set mostrar_gestion = otros_docs or gestiona_tecnico or evaluar_aqui or falta_anexo_verificado
+    or (can_manage and tipo_documento == "EETT" and proveedores_abiertos)
+    or (evaluation and not (tipo_documento == "TDR" and candidates)) %}
+{% set docs_vista = [
+    ("principal", (nombre_documento ~ (" firmado" if tdr_firmado else "")), ("/expedientes/" ~ e.id ~ "/documentos/" ~ doc_principal.id ~ "/archivo") if doc_principal and doc_principal.url_archivo else none, doc_principal.nombre_archivo if doc_principal else none, true,
+        ("Firmado y verificado conforme" if doc_protegido_id else "Documento técnico")),
+    ("proveedores", "Proveedores propuestos", ("/expedientes/" ~ e.id ~ "/documentos/" ~ doc_proveedores.id ~ "/archivo") if doc_proveedores | default(none) else none, doc_proveedores.nombre_archivo if doc_proveedores | default(none) else none, false, "Anexo opcional"),
+    ("informe", "Documento adicional", ("/expedientes/" ~ e.id ~ "/documentos/" ~ doc_informe.id ~ "/archivo") if doc_informe | default(none) else none, doc_informe.nombre_archivo if doc_informe | default(none) else none, false, "Anexo para la aprobación"),
+    ("formato", "Formato de requerimiento", formato_url, doc_formato.nombre_archivo if doc_formato and estado != "PENDIENTE_ENVIO_APROBACION" else "Requerimiento_" ~ e.requisicion_numero ~ ".pdf", false, "Formato actual de ERP Spring; se archivará al enviar" if estado == "PENDIENTE_ENVIO_APROBACION" else ("Copia archivada al enviar a aprobación" if doc_formato else "No hay una copia archivada")),
+] %}
+{% set resumen_docs_items = [] %}
+{% for clave, titulo, url, nombre, obligatorio, ayuda in docs_vista %}
+{% set _ = resumen_docs_items.append({"key": clave, "title": titulo, "url": url, "name": nombre, "required": obligatorio, "help": ayuda}) %}
+{% endfor %}
+{% set resumen_docs_vue = {
+    "type": tipo_documento,
+    "sectionId": none if mostrar_gestion else "seccion-documentos",
+    "annexAnchor": not (gestiona_tecnico or falta_anexo_verificado),
+    "signedUrl": ("/tdr-eett/" ~ tdr_firmado.id) if tdr_firmado else none,
+    "mobileScript": "/static/pdf_mobile.mjs?v=" ~ static_version("pdf_mobile.mjs"),
+    "documents": resumen_docs_items
+} %}
+<div id="expediente-resumen-docs-vue" data-state="{{ resumen_docs_vue | tojson | forceescape }}"></div>
+<script type="module" src="/static/vue/expediente_resumen.js?v={{ static_version('vue/expediente_resumen.js') }}"></script>
+{% set resumen_items_v = namespace(items=[]) %}
+{% for item in erp.detalles | default([]) %}
+{% set _ = resumen_items_v.items.append({'sequence': item.secuencia, 'description': item.descripcion or 'Sin descripción', 'quantity': '{:,.2f}'.format(item.cantidad | float) if item.cantidad is not none else '—', 'unit': item.unidad or '—', 'costCenter': item.centro_costo or '—', 'amount': item.precio_total | moneda(req.moneda, simbolo_erp, '—')}) %}
+{% endfor %}
+{% set analista_roles_v = namespace(items=[]) %}
+{% if analista %}{% for role in analista.roles %}{% set _ = analista_roles_v.items.append(role.replace('_', ' ')) %}{% endfor %}{% endif %}
+{% set compania_erp_v = (erp.compania or e.compania_socio or '') | string | trim %}
+{% set resumen_info_v = {'items': resumen_items_v.items, 'number': req.number or e.requisicion_numero, 'classification': {'SER': 'Servicios y consultorías', 'BIE': 'Bienes', 'ACT': 'Activos', 'SUM': 'Suministros'}.get(clasificacion, clasificacion), 'approved': req.fecha_aprobacion | fecha('Pendiente en el ERP'), 'company': compania_erp_v if compania_erp_v and compania_erp_v | replace('0', '') else '', 'author': req.preparada_por_nombre or '—', 'email': req.preparada_por_email or '', 'analyst': {'name': analista.nombre or 'Sin nombre registrado', 'email': analista.correo, 'initials': (analista.nombre[:2] if analista.nombre else 'NA') | upper, 'roles': analista_roles_v.items} if analista else none, 'isAdmin': is_admin | default(false)} %}
+<div id="expediente-resumen-info-vue" data-state="{{ resumen_info_v | tojson | forceescape }}"></div>
+{# Gestión de documentos: cargar, adjuntar o eliminar y la evaluación con IA.
+   Quien solo consulta la ve únicamente si hay otros documentos o una
+   evaluación (lo demás ya está en el visor de arriba). #}
+{% if mostrar_gestion %}
+{% set gv = namespace(docs=[], uploads=[], annexes=[]) %}
+{% for d in (docs_tecnicos if gestiona_tecnico else otros_docs) | default([], true) %}
+{% if not (ficha_pendiente_spring and d.tipo_documento == 'FICHA_PRESUPUESTAL') %}
+  {% set removable = can_manage and d.id != doc_protegido_id and d.tipo_documento not in tipos_orden and estado not in estados_cerrados and d.id not in (docs_en_subsanacion | default([])) and not (d.tipo_documento == tipo_principal and estado != 'PENDIENTE_ENVIO_APROBACION') %}
+  {% set _ = gv.docs.append({'id':d.id,'name':d.nombre_archivo,'label':tipos_doc_label.get(d.tipo_documento,d.tipo_documento or 'Documento'),'tooltip':d.nombre_archivo,'url':'/expedientes/' ~ e.id ~ '/documentos/' ~ d.id ~ '/archivo' if d.url_archivo else '','deletable':removable,'replaceable':document_module_enabled and (d.tipo_documento == tipo_principal or (d.tipo_documento == 'FICHA_TECNICA' and tipo_documento == 'EETT')),'deleteUrl':'/expedientes/' ~ e.id ~ '/documentos/' ~ d.id ~ '/eliminar'}) %}
+{% endif %}
+{% endfor %}
+{% set upload_main = not doc_principal and estado == 'PENDIENTE_ENVIO_APROBACION' %}
+{% if can_manage and document_module_enabled and upload_main %}
+ {% set upload_type = tipo_documento if tipo_documento in ['TDR','EETT'] else 'DOCUMENTO_TECNICO' %}
+ {% set upload_title = 'Términos de referencia' if upload_type == 'TDR' else 'Especificaciones técnicas' if upload_type == 'EETT' else 'Documento técnico general' %}
+ {% set _ = gv.uploads.append({'type':upload_type,'title':upload_title,'description':'Adjunte el documento técnico aprobado.','action':'/expedientes/' ~ e.id ~ '/documentos/' ~ upload_type}) %}
+{% endif %}
+{% if can_manage and document_module_enabled and tipo_documento == 'EETT' and proveedores_abiertos %}
+ {% set _ = gv.uploads.append({'type':'FICHA_TECNICA','title':'Ficha técnica o catálogo','description':'Adjunte el sustento técnico del proveedor.','action':'/expedientes/' ~ e.id ~ '/documentos/FICHA_TECNICA'}) %}
+{% endif %}
+{% for tipo,titulo,doc in [('PROVEEDORES_PROPUESTOS','Proveedores propuestos',doc_proveedores | default(none)),('INFORME_TECNICO_PREVIO','Documento adicional',doc_informe | default(none))] if gestiona_tecnico or (tipo == 'PROVEEDORES_PROPUESTOS' and not doc) %}
+ {% set _ = gv.annexes.append({'type':tipo,'title':titulo,'name':doc.nombre_archivo if doc else '','url':'/expedientes/' ~ e.id ~ '/documentos/' ~ doc.id ~ '/archivo' if doc else '','deletable':can_manage and estado == 'PENDIENTE_ENVIO_APROBACION','deleteUrl':'/expedientes/' ~ e.id ~ '/documentos/' ~ doc.id ~ '/eliminar' if doc else '','uploadable':can_manage and estado == 'PENDIENTE_ENVIO_APROBACION' and document_module_enabled,'action':'/expedientes/' ~ e.id ~ '/documentos/' ~ tipo}) %}
+{% endfor %}
+{% set notice = namespace(value=none) %}
+{% if can_manage and document_module_enabled and not doc_principal and not upload_main %}
+ {% set notice.value = {'title':'Documento técnico no cargado','text':'Solo se puede cargar antes de enviar el expediente a aprobación.'} %}
+{% elif can_manage and document_module_enabled and doc_principal and not tdr_verificado %}
+ {% set notice.value = {'title':nombre_documento ~ ' cargado','text':'El expediente está cerrado; el documento ya no se puede cambiar.' if estado in estados_cerrados else 'El expediente ya se envió a aprobación; no se puede reemplazar.' if estado != 'PENDIENTE_ENVIO_APROBACION' else 'Para cambiarlo, elimine el archivo actual y vuelva a subirlo.'} %}
+{% endif %}
+{% set gestion_state = {'title':'Gestión de documentos' if gestiona_tecnico else 'Documentos adicionales del expediente','canManage':can_manage,'moduleEnabled':document_module_enabled,'maxMb':max_pdf_mb | default(25),'mainNotice':notice.value,'uploads':gv.uploads,'documents':gv.docs,'supplierHint':'La ficha técnica se adjunta en la etapa de proveedores.' if tipo_documento == 'EETT' and estado in ['PENDIENTE_ENVIO_APROBACION','PENDIENTE_APROBACION'] else '','showAnnexes':gestiona_tecnico or falta_anexo_verificado,'annexes':gv.annexes} %}
+<div id="expediente-resumen-gestion-vue" data-state="{{ gestion_state | tojson | forceescape }}"></div>
+{% if evaluar_aqui or (can_manage and proveedores_abiertos and evaluation_module_pending) or (evaluation and not (tipo_documento == 'TDR' and candidates)) %}
+<section class="card card-detail exp-gestion-eval">
+            {# La evaluación TDR-vs-proveedores vive en la sección de
+               Proveedores participantes; aquí solo queda para EETT,
+               documento técnico general, o TDR mientras no haya
+               proveedores registrados todavía. #}
+            {# Tras seleccionar al proveedor la evaluación queda cerrada. #}
+            {% if evaluar_aqui %}
+            {# Solo se ofrece si hay un documento técnico que evaluar (el
+               servidor no evalúa nada sin TDR, EETT o documento técnico). #}
+            {% if doc_principal %}
+            {{ eval_trigger_block(e.id, evaluation, tipo_documento, candidates) }}
+            {% else %}
+            <p class="hint-text">Para evaluar con IA, cargue primero el {{ nombre_documento }}.</p>
+            {% endif %}
+            {% elif can_manage and proveedores_abiertos and evaluation_module_pending %}
+            <p class="hint-text">La evaluación con IA no está disponible en este momento (módulo inactivo).</p>
+            {% endif %}
+
+            {% if evaluation and not (tipo_documento == "TDR" and candidates) %}
+            {{ eval_result_block(e.id, evaluation, criterios_generales, evaluacion_general_abierta, fp) }}
+            {% endif %}
+        </section>
+{% endif %}
+{% endif %}
+</div>{# fin pestaña resumen #}
+
+{# Aprobación escalonada del expediente: sigue al requerimiento y a los
+   documentos técnicos (lo que se aprueba) y precede a proveedores, porque
+   mientras no esté aprobado no se puede cotizar. #}
+<div class="tab-panel" id="tab-aprobacion" role="tabpanel" aria-labelledby="tabbtn-aprobacion" data-tab="aprobacion">
+{% set approval_levels = namespace(items=[]) %}
+{% for nivel in aprobacion.niveles | default([]) %}
+  {% set approval_people = namespace(items=[]) %}
+  {% for fila in nivel.detalle %}
+    {% set _ = approval_people.items.append({'name': fila.aprobador.nombre_completo or fila.aprobador.correo, 'approved': fila.aprobado | default(false)}) %}
+  {% endfor %}
+  {% set _ = approval_levels.items.append({'number': nivel.nivel, 'status': nivel.situacion | default('en_espera'), 'people': approval_people.items}) %}
+{% endfor %}
+{% set approval_requirements = namespace(items=[]) %}
+{% for item in requisitos_envio | default([]) %}
+  {% set item_url = ('/expedientes/' ~ e.id ~ '/formato-requerimiento') if item.codigo == 'formato_requerimiento' else ('#anexos-aprobacion' if 'proveedores' in item.etiqueta else '#seccion-documentos') %}
+  {% set _ = approval_requirements.items.append({'code': item.codigo, 'label': item.etiqueta, 'done': item.cumple, 'url': item_url, 'notice': item.aviso | default(''), 'missing': item.falta | default('')}) %}
+{% endfor %}
+{% set approval_reviews = namespace(items=[]) %}
+{% for revision in revisiones_expediente | default([]) %}
+  {% set _ = approval_reviews.items.append({'decision': revision.decision | estado_label, 'decisionClass': revision.decision | lower, 'by': revision.aprobador.nombre_completo or revision.aprobador.correo, 'level': revision.nivel, 'date': revision.fecha_revision | fecha_hora, 'note': revision.observaciones}) %}
+{% endfor %}
+{% set approval_state = {
+  'status': estado,
+  'heading': ('Observación pendiente de atención' if ultima_devolucion else (e.estado_texto if e.estado_texto is defined and e.estado_texto else estado | estado_label)) if estado == 'PENDIENTE_ENVIO_APROBACION' else ('En aprobación' if estado == 'PENDIENTE_APROBACION' else (titulo_cancelado if estado == 'CANCELADO' else ('Expediente aprobado' if estado in ['PENDIENTE_REGISTRO_PROVEEDORES', 'PENDIENTE_EVALUACION', 'EN_EVALUACION', 'PENDIENTE_CUADRO_COMPARATIVO', 'PENDIENTE_VALIDACION_TECNICA', 'PENDIENTE_ORDEN', 'ORDEN_EMITIDA', 'ORDEN_NOTIFICADA', 'CULMINADO'] else estado | estado_label))),
+  'code': e.codigo, 'analyst': analista_nombre if analista else '', 'canManage': can_manage,
+  'canSend': puede_enviar_aprobacion, 'canReview': puede_revisar_aprobador,
+  'ready': envio_listo | default(true), 'block': bloqueo_config_aprobacion,
+  'isAdmin': is_admin | default(false), 'currentLevel': aprobacion.nivel_actual | default(0),
+  'levels': approval_levels.items, 'requirements': approval_requirements.items, 'reviews': approval_reviews.items,
+  'returned': {'by': ultima_devolucion.aprobador.nombre_completo or ultima_devolucion.aprobador.correo, 'level': ultima_devolucion.nivel, 'note': ultima_devolucion.observaciones} if ultima_devolucion else none,
+  'correction': {'signed': tdr_firmado is not none, 'code': tdr_firmado.codigo if tdr_firmado else '', 'pending': {'status': correccion_tdr_pendiente.estado | estado_label, 'url': '/tdr-eett/' ~ correccion_tdr_pendiente.id} if correccion_tdr_pendiente else none, 'applied': {'version': correccion_tdr_aplicada.version, 'date': correccion_tdr_aplicada.fecha.strftime('%d/%m/%Y %H:%M'), 'test': correccion_tdr_aplicada.sin_firma} if correccion_tdr_aplicada else none},
+  'urls': {'correct': '/expedientes/' ~ e.id ~ '/corregir-tdr', 'send': '/expedientes/' ~ e.id ~ '/enviar-aprobacion', 'review': '/expedientes/' ~ e.id ~ '/revision'}
+} %}
+<div id="expediente-aprobacion-vue" data-state="{{ approval_state | tojson | forceescape }}"></div>
+</div>{# fin pestaña aprobación #}
+
+<div class="tab-panel" id="tab-proveedores" role="tabpanel" aria-labelledby="tabbtn-proveedores" data-tab="proveedores">
+<header class="exp-providers-intro">
+    <div><span class="eyebrow">Contratación · proveedores</span><h2>Proveedores y cotizaciones</h2><p>Revise quiénes participan, sus documentos y el estado de cada cotización.</p></div>
+    {% if candidates %}<span class="exp-providers-intro__count"><strong>{{ candidates | length }}</strong> {{ 'participante' if candidates | length == 1 else 'participantes' }}</span>{% endif %}
+</header>
+{% if doc_proveedores or (datos_tecnicos | default({}) and datos_tecnicos.get('referidos')) %}
+{% set referidos_pendientes_v = datos_tecnicos.get('referidos', []) | rejectattr('registrado_en_expediente') | list %}
+<details class="exp-proposed-disclosure"{% if referidos_pendientes_v and can_manage and cotizacion_habilitada %} open{% endif %}>
+<summary><span>Propuesta del área usuaria <small>{{ datos_tecnicos.get('referidos', []) | length }} {{ 'proveedor' if datos_tecnicos.get('referidos', []) | length == 1 else 'proveedores' }}</small></span><span>Ver propuesta</span></summary>
+<section class="card card-detail exp-referidos-vigentes" aria-labelledby="titulo-referidos-vigentes">
+    <div class="exp-referidos-cab">
+        <div><span class="eyebrow">01 · Propuesta del área usuaria</span><h3 id="titulo-referidos-vigentes">Proveedores propuestos{% if datos_tecnicos.get('referidos') %} ({{ datos_tecnicos.get('referidos', []) | length }}){% endif %}</h3><p class="exp-proveedores-subtitulo">El área usuaria los propone; el analista decide cuáles registrar e invitar a cotizar.</p>{% if tdr_firmado and tdr_firmado.denominacion %}<p class="exp-proveedores-origen"><strong>TDR/EETT vinculado:</strong> {{ tdr_firmado.denominacion }}</p>{% endif %}</div>
+        {% if doc_proveedores %}<a class="btn ghost sm" href="/expedientes/{{ e.id }}/documentos/{{ doc_proveedores.id }}/archivo" target="_blank" rel="noopener">Ver documento de proveedores propuestos</a>{% endif %}
+    </div>
+    {% if referidos_sin_cambio %}<p class="exp-referidos-nota"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-info"></use></svg>La nueva versión conservó la misma lista de proveedores propuestos.</p>{% endif %}
+    {% if doc_proveedores and not datos_tecnicos.get('referidos') and datos_tecnicos.get('proveedores_modo') == 'generar' %}
+    <div class="exp-referidos-accion" role="status"><div><strong>No se pudo mostrar la lista registrada por el área usuaria</strong><p>El documento se generó en la aplicación, pero sus datos no están disponibles en este expediente. Consulte el documento antes de registrar proveedores.</p></div></div>
+    {% elif can_manage and cotizacion_habilitada and doc_proveedores and not datos_tecnicos.get('referidos') %}
+    <div class="exp-referidos-accion">
+        <div><strong>Revise la propuesta del área usuaria</strong><p>Consulte el documento para elegir a quién invitar. También puede buscar otros proveedores en el OECE, más abajo.</p></div>
+        <button type="button" class="btn ghost sm" data-abrir-registro-proveedor>Agregar proveedor propuesto</button>
+    </div>
+    {% endif %}
+    <div class="exp-referidos-lista">
+    {% for p in datos_tecnicos.get('referidos', []) %}
+        <div class="exp-referido-item"><div><strong>{{ p.razon_social }}</strong><small>RUC / DNI {{ p.documento }}{% if p.representante_legal %} · Representante: {{ p.representante_legal }}{% endif %}</small></div>{% if p.registrado_en_expediente %}<span class="provider-status-badge registrado">Ya registrado</span>{% elif can_manage and cotizacion_habilitada %}<button type="button" class="btn ghost sm" data-referido-documento="{{ p.documento }}" data-referido-nombre="{{ p.razon_social }}" data-referido-correo="{{ p.correo or '' }}" data-referido-telefono="{{ p.telefono or '' }}" data-referido-representante="{{ p.representante_legal or '' }}" data-referido-repdoc="{{ p.representante_documento or '' }}" data-referido-domicilio="{{ p.domicilio_legal or '' }}">Usar para registrar</button>{% endif %}</div>
+    {% endfor %}
+    </div>
+    {% if datos_tecnicos.get('referidos') %}<p class="hint-text u-mt-12">Los proveedores marcados como «Ya registrado» están incorporados en este expediente. Use «Usar para registrar» solo para los demás. Las sugerencias del OECE se consultan por separado.</p>{% endif %}
+</section>
+</details>
+{% endif %}
+{% if not proveedores_visibles %}
+{% include "_detalle_etapa_bloqueada.html" with context %}
+{% endif %}
+{# Proveedores: la sección aparece recién cuando el expediente está aprobado
+   por todos los niveles (antes esa etapa no ha empezado; el avance lo
+   indica el stepper). Proveedores guardados de antes de la aprobación no se
+   muestran hasta entonces; en un cancelado se muestran como historial. #}
+{% if proveedores_visibles %}
+<!-- Proveedores (ancho completo) -->
+<section class="card card-detail exp-proveedores-registro" id="seccion-proveedores" data-tour="exp-proveedores">
+            <div class="exp-proveedores-encabezado"><span class="eyebrow">Participantes del expediente</span>
+            <h3>{{ 'Proveedores registrados' if candidates else 'Registre a los proveedores' }}</h3>
+            <p class="hint-text">{{ 'Consulte las ofertas y los documentos de cada participante.' if candidates else 'Agregue proveedores para invitarlos a cotizar.' }}</p></div>
+
+            {% if provider_module_pending %}
+            <div class="alert-box neutral">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-circle-alert"></use></svg>
+                <div>
+                    <strong>Registro de proveedores no disponible</strong>
+                    <p>Esta función aún no está habilitada en el sistema. Si la necesita, comuníquese con el administrador.</p>
+                </div>
+            </div>
+            {% else %}
+            {% if not cotizacion_habilitada %}
+            <div class="alert-box neutral">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-lock-keyhole"></use></svg>
+                <div>
+                    <strong>{{ titulo_cancelado if estado == "CANCELADO" else "Disponible cuando el expediente esté aprobado" }}</strong>
+                    <p>{{ "No se pueden registrar proveedores." if estado == "CANCELADO" else "Los proveedores se registran y se cotiza recién cuando el expediente lo aprueban todos los niveles." }}</p>
+                </div>
+            </div>
+            {% elif not can_manage %}
+            <div class="alert-box neutral">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-circle-alert"></use></svg>
+                <div>
+                    <strong>Solo lectura</strong>
+                    <p>{{ lectura_texto }}</p>
+                </div>
+            </div>
+            {% elif not proveedores_abiertos %}
+            <p class="exp-providers-closed"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-lock-keyhole"></use></svg>{{ "Registro cerrado tras seleccionar al proveedor." if seleccion or estado in ["PENDIENTE_ORDEN", "ORDEN_EMITIDA"] else "El expediente no admite nuevos proveedores en su estado actual." }}</p>
+            {% else %}
+            {# Con proveedores ya registrados el formulario queda plegado para que
+               la lista sea lo primero; sin ninguno, se muestra abierto. #}
+            {# Sugerencias: proveedores con contratos en procesos similares en el OECE
+               (búsqueda en línea en la API OCDS del OECE, en segundo plano).
+               Se consultan antes de fijar el plazo o al cerrar la recepción. #}
+            {% if not recepcion.fecha_limite or recepcion.cerrada %}
+            <div class="seace-sug" id="seace-sug" data-eid="{{ e.id }}">
+                <div class="seace-sug-cab">
+                    <div>
+                        <strong>Explorar proveedores en el OECE</strong>
+                        <small class="hint-text">Proveedores con contratos publicados para objetos similares a este requerimiento.</small>
+                    </div>
+                    <div class="seace-sug-controles">
+                        <label for="seace-sug-meses">Periodo</label>
+                        <select id="seace-sug-meses" aria-label="Periodo de contratos del OECE">
+                            <option value="3">Últimos 3 meses</option>
+                            <option value="6" selected>Últimos 6 meses</option>
+                            <option value="12">Últimos 12 meses</option>
+                        </select>
+                        <button type="button" class="btn ghost btn-sm" id="seace-sug-rebuscar" hidden>Buscar proveedores</button>
+                    </div>
+                </div>
+                <p class="seace-sug-estado hint-text" id="seace-sug-estado" aria-live="polite">Consultando…</p>
+                <div class="seace-sug-vacio" id="seace-sug-vacio" hidden>
+                    <span class="seace-sug-vacio-icono" aria-hidden="true">⌕</span>
+                    <div><strong>Sin coincidencias en este periodo</strong><p>Pruebe ampliar el periodo o registre directamente a un proveedor por su RUC.</p></div>
+                </div>
+                <ol class="seace-sug-lista" id="seace-sug-lista" hidden></ol>
+                <button type="button" class="btn ghost btn-sm seace-sug-ver-mas" id="seace-sug-ver-mas" hidden></button>
+            </div>
+            <style>
+                .seace-sug { border: 1px solid var(--info-bd, #c7dcf3); background: var(--info-bg, #ebf3fc); border-radius: 8px; padding: 12px 16px; margin: 4px 0 8px; }
+                .seace-sug-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+                .seace-sug-cab small { display: block; }
+                .seace-sug-estado { margin: 8px 0 0; }
+                .seace-sug-lista { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
+                .seace-sug-item { background: var(--c-surface, #fff); border: 1px solid var(--c-border, #e2e8f0); border-radius: 8px; padding: 10px 12px; }
+                .seace-sug-fila { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+                .seace-sug-nombre { font-weight: 600; color: var(--c-text, #0f172a); }
+                .seace-sug-meta { color: var(--c-muted, #64748b); font-size: 12.5px; }
+                .seace-sug-ant { margin: 6px 0 0; padding-left: 18px; font-size: 12.5px; color: var(--c-text-2, #334155); }
+                .seace-sug-ant li { margin-top: 3px; overflow-wrap: anywhere; }
+                .seace-sug-nivel { display: inline-block; vertical-align: middle; font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--info-bg, #ebf3fc); color: var(--info-fg, #1a5590); }
+                .seace-sug-nivel.rel { background: var(--neutral-bg, #f1f5f9); color: var(--neutral-fg, #475569); }
+                .seace-sug-tag { display: inline-block; font-size: 11.5px; padding: 1px 8px; border-radius: 999px; background: var(--success-bg, #e7f6f1); color: var(--success-fg, #07705f); }
+            </style>
+            <script>
+            (function () {
+                var caja = document.getElementById("seace-sug");
+                if (!caja) return;
+                var eid = caja.getAttribute("data-eid");
+                var estadoEl = document.getElementById("seace-sug-estado");
+                var listaEl = document.getElementById("seace-sug-lista");
+                var verMasBtn = document.getElementById("seace-sug-ver-mas");
+                var vacioEl = document.getElementById("seace-sug-vacio");
+                var rebuscarBtn = document.getElementById("seace-sug-rebuscar");
+                var mesesEl = document.getElementById("seace-sug-meses");
+                var temporizador = null;
+                var mostrarTodos = false;
+
+                verMasBtn.addEventListener("click", function () {
+                    mostrarTodos = !mostrarTodos;
+                    Array.prototype.forEach.call(listaEl.children, function (item, indice) {
+                        item.hidden = !mostrarTodos && indice >= 5;
+                    });
+                    verMasBtn.textContent = mostrarTodos ? "Mostrar solo los 5 más recientes" : "Ver todos los proveedores";
+                });
+
+                function soles(monto, moneda) {
+                    if (typeof monto !== "number") return "";
+                    var texto = monto.toLocaleString("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                    return (moneda === "PEN" || !moneda ? "S/ " : moneda + " ") + texto;
+                }
+
+                function el(tag, clase, texto) {
+                    var nodo = document.createElement(tag);
+                    if (clase) nodo.className = clase;
+                    if (texto != null) nodo.textContent = texto;
+                    return nodo;
+                }
+
+                function usarRuc(ruc) {
+                    var detalles = document.querySelector("details.agregar-proveedor");
+                    var rucInput = document.getElementById("provider-ruc");
+                    if (!rucInput) return;
+                    if (detalles) detalles.open = true;
+                    rucInput.value = ruc;
+                    rucInput.dispatchEvent(new Event("input"));
+                    rucInput.dispatchEvent(new Event("blur"));
+                    rucInput.scrollIntoView({ behavior: "smooth", block: "center" });
+                    var correo = document.getElementById("provider-email");
+                    if (correo) correo.focus({ preventScroll: true });
+                }
+
+                function pintar(datos) {
+                    rebuscarBtn.hidden = !datos.puede_buscar || datos.estado === "PROCESANDO";
+                    listaEl.innerHTML = "";
+                    listaEl.hidden = true;
+                    verMasBtn.hidden = true;
+                    mostrarTodos = false;
+                    vacioEl.hidden = true;
+                    if (datos.estado === "PROCESANDO") {
+                        var a = datos.avance || {};
+                        var partes = ["Buscando adjudicaciones en el OECE…"];
+                        if (a.entregas) partes.push((a.entregas || 0).toLocaleString("es-PE") + " publicaciones consultadas");
+                        estadoEl.textContent = partes.join(" · ");
+                        temporizador = setTimeout(consultar, 6000);
+                        return;
+                    }
+                    if (datos.estado === "INTERRUMPIDA") {
+                        estadoEl.textContent = "La búsqueda anterior se interrumpió. " + (datos.puede_buscar ? "Use \"Buscar de nuevo\"." : "");
+                        return;
+                    }
+                    if (datos.estado === "SIN_BUSQUEDA") {
+                        estadoEl.textContent = datos.mensaje || "Aún no se buscaron proveedores con contrato para este expediente.";
+                        return;
+                    }
+                    if (datos.estado === "NO_DISPONIBLE" || datos.estado === "ERROR") {
+                        estadoEl.textContent = datos.mensaje || "No se pudo obtener sugerencias.";
+                        return;
+                    }
+                    var r = datos.resultado || {};
+                    var proveedores = r.proveedores || [];
+                    var resumen = "Muestra de procesos con contrato firmado de los últimos " + (r.meses || 6) + " meses"
+                        + (datos.fecha_fin ? " · Consultado " + datos.fecha_fin : "")
+                        + ". La búsqueda rápida puede omitir algunos procesos.";
+                    if (datos.mensaje) resumen += " " + datos.mensaje;
+                    if (mesesEl && r.meses) mesesEl.value = String(r.meses);
+                    if (!proveedores.length) {
+                        estadoEl.textContent = resumen;
+                        vacioEl.hidden = false;
+                        return;
+                    }
+                    estadoEl.textContent = "Mostrando " + Math.min(5, proveedores.length) + " de " + proveedores.length
+                        + " proveedores, ordenados por su contrato más reciente · " + resumen;
+                    proveedores.forEach(function (p, indice) {
+                        var li = el("li", "seace-sug-item");
+                        li.hidden = indice >= 5;
+                        var fila = el("div", "seace-sug-fila");
+                        var info = el("div", "seace-sug-info");
+                        var nombre = el("div", "seace-sug-nombre", p.nombre || "(sin nombre)");
+                        // nivel 2: ganó procesos del mismo objeto; 1: solo del rubro relacionado.
+                        info.appendChild(nombre);
+                        info.appendChild(el("span", "seace-sug-nivel" + (p.nivel === 1 ? " rel" : ""),
+                            p.nivel === 1 ? "Rubro relacionado" : "Objeto similar"));
+                        fila.appendChild(info);
+                        if (p.registrado) {
+                            fila.appendChild(el("span", "seace-sug-tag", "Ya registrado"));
+                        } else if (p.ruc) {
+                            var btn = el("button", "btn ghost btn-sm", "Usar este RUC");
+                            btn.type = "button";
+                            btn.addEventListener("click", function () { usarRuc(p.ruc); });
+                            fila.appendChild(btn);
+                        }
+                        li.appendChild(fila);
+                        var datosClave = el("div", "seace-sug-datos");
+                        [[p.ruc ? "RUC" : (p.codigo_oece ? "Código OECE (no es RUC)" : "RUC"),
+                          p.ruc || p.codigo_oece || "No publicado"],
+                         ["Contratos similares", String(p.adjudicaciones || 0)],
+                         ["Monto contratado", p.monto_pen ? soles(p.monto_pen, "PEN") : "No disponible"]]
+                            .forEach(function (dato) {
+                                var celda = el("div", "seace-sug-dato");
+                                celda.appendChild(el("span", "seace-sug-dato-label", dato[0]));
+                                celda.appendChild(el("strong", null, dato[1]));
+                                datosClave.appendChild(celda);
+                            });
+                        li.appendChild(datosClave);
+                        var ant = el("ul", "seace-sug-ant");
+                        (p.antecedentes || []).forEach(function (x) {
+                            var item = el("li");
+                            item.appendChild(el("span", "seace-sug-ant-label", "Antecedente en el OECE"));
+                            var titulo = x.descripcion || x.nomenclatura || x.ocid || "Ver adjudicación";
+                            var enlace = el("a", null, titulo);
+                            enlace.href = x.url || "#";
+                            enlace.target = "_blank";
+                            enlace.rel = "noopener";
+                            if (!x.url) { enlace.removeAttribute("href"); enlace.removeAttribute("target"); }
+                            item.appendChild(enlace);
+                            var extra = [x.entidad, x.fecha, soles(x.monto, x.moneda)].filter(Boolean).join(" · ");
+                            if (extra) item.appendChild(el("div", "seace-sug-ant-meta", extra));
+                            if (x.terminos && x.terminos.length) {
+                                item.appendChild(el("div", "seace-sug-ant-coincidencias",
+                                    "Coincide en: " + x.terminos.join(", ")));
+                            }
+                            ant.appendChild(item);
+                        });
+                        li.appendChild(ant);
+                        listaEl.appendChild(li);
+                    });
+                    listaEl.hidden = false;
+                    if (proveedores.length > 5) {
+                        verMasBtn.textContent = "Ver todos los " + proveedores.length + " proveedores";
+                        verMasBtn.hidden = false;
+                    }
+                }
+
+                function consultar(iniciar) {
+                    clearTimeout(temporizador);
+                    fetch("/api/expedientes/" + eid + "/sugerencias-seace" + (iniciar ? "?iniciar=1" : ""))
+                        .then(function (resp) { if (!resp.ok) throw new Error(); return resp.json(); })
+                        .then(pintar)
+                        .catch(function () {
+                            estadoEl.textContent = "No se pudo consultar las sugerencias del OECE.";
+                        });
+                }
+
+                rebuscarBtn.addEventListener("click", function () {
+                    rebuscarBtn.disabled = true;
+                    estadoEl.textContent = "Iniciando búsqueda en el OECE…";
+                    fetch("/api/expedientes/" + eid + "/sugerencias-seace/buscar?meses=" + encodeURIComponent(mesesEl.value), { method: "POST" })
+                        .then(function (resp) { if (!resp.ok) throw new Error(); consultar(false); })
+                        .catch(function () { estadoEl.textContent = "No se pudo iniciar la búsqueda. Intente nuevamente."; })
+                        .finally(function () { rebuscarBtn.disabled = false; });
+                });
+
+                consultar(true);
+            })();
+            </script>
+            {% endif %}
+            {% set fpp = fp if fp.formulario == "proveedor" else {} %}
+            {% set fppv = fpp.valores or {} %}
+            {% set provider_register_state = {
+              'open': not candidates or fpp.formulario == 'proveedor',
+              'hasCandidates': candidates | length > 0,
+              'action': '/expedientes/' ~ e.id ~ '/postulantes',
+              'values': {
+                'documento': fppv.documento or '', 'nombre': fppv.nombre or '',
+                'email': fppv.email or '', 'telefono': fppv.telefono or '',
+                'representante_legal': fppv.representante_legal or '',
+                'representante_documento': fppv.representante_documento or '',
+                'domicilio_legal': fppv.domicilio_legal or ''
+              },
+              'errors': {fpp.campo_error: fpp.error} if fpp.campo_error else {},
+              'error': fpp.error if fpp.campo_error else '', 'truncated': fpp.recortado if fpp.campo_error else false,
+              'receptionHint': 'Para invitarlos a cotizar, primero reabra la recepción con un nuevo plazo.' if recepcion.cerrada else 'Puede registrar más proveedores e invitarlos mientras la recepción siga abierta.' if recepcion.fecha_limite else ''
+            } %}
+            <div id="expediente-proveedor-registro-vue" data-state="{{ provider_register_state | tojson | forceescape }}"></div>
+            {% endif %}
+
+            {# ---- Recepción de cotizaciones: invitar a cotizar por el portal,
+               plazo y cierre. Solo cuando todos los invitados cotizaron, venció
+               el plazo o el analista cierra la recepción se evalúa y selecciona. #}
+            {% if candidates and cotizacion_habilitada and recepcion is defined and recepcion %}
+            {% set fpplazo = fp if fp.formulario == 'plazo' else {} %}
+            {% set reception_state = {
+              'closed': recepcion.cerrada, 'closedAt': recepcion.cerrada_en | fecha_hora if recepcion.cerrada_en else '',
+              'expired': recepcion.vencida, 'deadlineText': recepcion.fecha_limite | fecha_hora if recepcion.fecha_limite else '',
+              'dateValue': fpplazo.valores.fecha_limite if fpplazo and fpplazo.valores else recepcion.fecha_limite.strftime('%Y-%m-%dT%H:%M') if recepcion.fecha_limite and not recepcion.cerrada else '',
+              'dateError': fpplazo.error if fpplazo.campo_error == 'fecha_limite' else '',
+              'total': recepcion.total, 'invited': recepcion.invitados, 'quoted': recepcion.cotizaron,
+              'selected': seleccion is not none, 'blocked': recepcion.bloquea,
+              'pendingNames': recepcion.pendientes, 'uninvitedNames': recepcion.sin_invitar,
+              'canManage': can_manage and proveedores_abiertos,
+              'inviteWithDeadline': not recepcion.fecha_limite and not recepcion.cerrada and recepcion.sin_invitar,
+              'resendWithDeadline': not recepcion.fecha_limite and not recepcion.cerrada and recepcion.pendientes,
+              'urls': {'deadline':'/expedientes/' ~ e.id ~ '/cotizaciones/plazo','inviteAll':'/expedientes/' ~ e.id ~ '/postulantes/invitar-todos','resendAll':'/expedientes/' ~ e.id ~ '/postulantes/reenviar-todos','close':'/expedientes/' ~ e.id ~ '/cotizaciones/cerrar'}
+            } %}
+            <div id="expediente-recepcion-vue" data-state="{{ reception_state | tojson | forceescape }}"></div>
+            {% endif %}
+
+            {% if historial_invitaciones %}
+            {% set invitation_items_v = namespace(items=[]) %}
+            {% for envio in historial_invitaciones %}{% set _ = invitation_items_v.items.append({'type': envio.tipo, 'detail': envio.detalle, 'date': envio.fecha | fecha_hora}) %}{% endfor %}
+            <div id="expediente-invitaciones-vue" data-state="{{ {'items': invitation_items_v.items} | tojson | forceescape }}"></div>
+            {% endif %}
+
+            {% set provider_cards_v = namespace(items=[]) %}
+            {% for c in candidates %}
+                    {% set provider_head_state_v = {
+                      'id': c.id, 'name': c.nombre, 'code': c.codigo or '',
+                      'personType': c.tipo_persona or '', 'email': c.email or '', 'phone': c.telefono or '',
+                      'status': c.estado or 'REGISTRADO', 'statusLabel': (c.estado or 'REGISTRADO') | estado_label,
+                      'canManage': can_manage, 'canEdit': can_manage and proveedores_editables,
+                      'canDelete': can_manage and proveedores_abiertos,
+                      'canInvite': can_manage and proveedores_abiertos,
+                      'receptionEnabled': cotizacion_habilitada and recepcion is defined and recepcion is not none,
+                      'receptionClosed': recepcion.cerrada if recepcion is defined and recepcion else false,
+                      'deadlineText': recepcion.fecha_limite | fecha_hora if recepcion is defined and recepcion and recepcion.fecha_limite else '',
+                      'quotedAt': c.fecha_cotizacion_enviada | fecha_hora if c.fecha_cotizacion_enviada else '',
+                      'invitedAt': c.fecha_invitacion | fecha_hora if c.fecha_invitacion else '',
+                      'portalLink': c.enlace_portal or '',
+                      'dateValue': fp.valores.fecha_limite if fp.formulario == 'plazo' and fp.valores else '',
+                      'urls': {'delete':'/expedientes/' ~ e.id ~ '/postulantes/' ~ c.id ~ '/eliminar','edit':'/expedientes/' ~ e.id ~ '/postulantes/' ~ c.id ~ '/editar','invite':'/expedientes/' ~ e.id ~ '/postulantes/' ~ c.id ~ '/invitar'}
+                    } %}
+
+                    {# ---- Cotización: monto y PDF del proveedor ---- #}
+                    {% set cot = c.cotizacion_documento %}
+                    {% set f_cot = "cotizacion-" ~ c.id %}
+                    {% set fpcot = fp if fp.formulario == f_cot else {} %}
+                    {% set monto_guardado = '%.2f' | format(c.monto_cotizado | float) if c.monto_cotizado is not none else '' %}
+                    {% set moneda_cot = ((fpcot.valores.moneda if fpcot and fpcot.valores.moneda else none) or c.moneda_cotizacion or req.moneda) | codigo_moneda %}
+                    {% set provider_quote_state_v = {
+                      'providerId': c.id, 'providerName': c.nombre,
+                      'canEdit': can_manage and proveedores_abiertos,
+                      'moduleEnabled': document_module_enabled, 'maxMb': max_pdf_mb | default(25),
+                      'displayAmount': c.monto_cotizado | moneda(c.moneda_cotizacion or req.moneda, none if c.moneda_cotizacion else simbolo_erp) if c.monto_cotizado is not none else '',
+                      'amountValue': fpcot.valores.monto_cotizado if fpcot and fpcot.valores else monto_guardado,
+                      'currency': moneda_cot,
+                      'amountError': fpcot.error if fpcot.campo_error == 'monto_cotizado' else '',
+                      'fileError': fpcot.error if fpcot.campo_error == 'archivo' else '',
+                      'pdf': {'id':cot.id,'name':cot.nombre_archivo,'url':'/expedientes/' ~ e.id ~ '/documentos/' ~ cot.id ~ '/archivo' if cot.url_archivo else '', 'deleteUrl':'/expedientes/' ~ e.id ~ '/documentos/' ~ cot.id ~ '/eliminar'} if cot else none,
+                      'action':'/expedientes/' ~ e.id ~ '/postulantes/' ~ c.id ~ '/cotizacion'
+                    } %}
+
+                    {% set provider_docs_v = namespace(items=[]) %}
+                    {% for d in c.documentos_postor | default([], true) %}
+                      {% set _ = provider_docs_v.items.append({
+                        'id': d.id, 'name': d.nombre_archivo, 'description': d.descripcion or '',
+                        'format': d.nombre_archivo | formato_archivo,
+                        'sizeKb': ((d.tamano_bytes / 1024) | round(0, 'ceil')) | int if d.tamano_bytes else 0,
+                        'date': d.fecha_carga | fecha if d.fecha_carga else '',
+                        'url': '/expedientes/' ~ e.id ~ '/documentos/' ~ d.id ~ '/archivo' if d.url_archivo else '',
+                        'deleteUrl': '/expedientes/' ~ e.id ~ '/documentos/' ~ d.id ~ '/eliminar'
+                      }) %}
+                    {% endfor %}
+                    {% set f_docs = 'docs-postor-' ~ c.id %}
+                    {% set fpdocs = fp if fp.formulario == f_docs else {} %}
+                    {% set provider_docs_state_v = {
+                      'providerId': c.id, 'providerName': c.nombre, 'isTdr': tipo_documento == 'TDR',
+                      'canEdit': can_manage and proveedores_abiertos,
+                      'moduleEnabled': document_module_enabled, 'maxMb': max_pdf_mb | default(25),
+                      'extensions': extensiones_postor, 'accept': '.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,.zip,application/pdf,image/jpeg,image/png',
+                      'documents': provider_docs_v.items,
+                      'cv': {'id': c.cv_documento.id, 'name': c.cv_documento.nombre_archivo, 'url': '/expedientes/' ~ e.id ~ '/documentos/' ~ c.cv_documento.id ~ '/archivo' if c.cv_documento.url_archivo else '', 'deleteUrl': '/expedientes/' ~ e.id ~ '/postulantes/' ~ c.id ~ '/cv/eliminar'} if c.cv_documento else none,
+                      'uploadUrl': '/expedientes/' ~ e.id ~ '/postulantes/' ~ c.id ~ '/documentos',
+                      'previousDescription': fpdocs.valores.descripcion if fpdocs and fpdocs.valores else '',
+                      'error': fpdocs.error if fpdocs.campo_error == 'archivos' else ''
+                    } %}
+                    {% set _ = provider_cards_v.items.append({'id': c.id, 'name': c.nombre, 'head': provider_head_state_v, 'quote': provider_quote_state_v, 'documents': provider_docs_state_v}) %}
+            {% endfor %}
+            <div id="expediente-proveedores-participantes-vue" data-state="{{ {'providers': provider_cards_v.items, 'showEmpty': cotizacion_habilitada, 'canManage': can_manage} | tojson | forceescape }}"></div>
+            {% if candidates %}
+            <script>
+            document.addEventListener("submit", function (event) {
+                var form = event.target.closest(".provider-eval-form");
+                if (!form) return;
+                    // El bloqueo del botón lo hace base.html; aquí solo el
+                    // texto y el overlay de espera.
+                    var label = form.querySelector(".provider-eval-btn-label");
+                    var hint = form.querySelector(".provider-eval-hint");
+                    var textoOriginal = label ? label.textContent : "";
+                    if (label) label.textContent = "Evaluando con IA...";
+                    if (hint) hint.textContent = "";
+                    if (window.AmsacAIOverlay) {
+                        window.AmsacAIOverlay.setActiveReset(function (mensaje) {
+                            window.AmsacAIOverlay.liberar(form);
+                            if (label) label.textContent = textoOriginal;
+                            if (hint) hint.textContent = mensaje || "";
+                        });
+                        window.AmsacAIOverlay.show();
+                    }
+            });
+
+            </script>
+            {% endif %}
+            {% endif %}
+
+        </section>
+{% endif %}
+</div>{# fin pestaña proveedores #}
+
+<div class="tab-panel" id="tab-seleccion" role="tabpanel" aria-labelledby="tabbtn-seleccion" data-tab="seleccion">
+{% if not proveedores_visibles %}
+{% set etapa_bloqueada = "proveedores" %}
+{% include "_detalle_etapa_bloqueada.html" with context %}
+{% elif not seleccion_habilitada %}
+{# Solo se bloquea cuando aún no hay proveedores registrados. #}
+<section class="card card-detail etapa-bloqueada" id="seccion-seleccion" data-tour="exp-seleccion">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-lock-keyhole"></use></svg>
+    {% if not candidates %}
+    <strong>Primero registre a los proveedores</strong>
+    <p>La selección se habilita cuando haya al menos un proveedor registrado.</p>
+    {% endif %}
+    <a class="btn ghost" href="#tab-proveedores" data-ir-tab="proveedores">Ir a proveedores</a>
+</section>
+{% elif muestra_seleccion %}
+<!-- Selección del proveedor (ancho completo) -->
+<section class="card card-detail{{ ' selection-done' if seleccion and not puede_seleccionar_proveedor else '' }}" id="seccion-seleccion" data-tour="exp-seleccion">
+    <span class="eyebrow">Selección</span>
+    <h3 class="u-mb-16">{{ "Comparar y seleccionar al proveedor" if puede_seleccionar_proveedor else "Proveedor seleccionado" }}</h3>
+    {% set decision_candidates_v = namespace(items=[]) %}
+    {% set decision_recommended_v = ((evaluation.datos.proveedor_recomendado or '') | lower | trim) if evaluation and evaluation.datos else '' %}
+    {% for c in candidates %}
+    {% set decision_result_v = c.evaluacion.datos.resultado_general if c.evaluacion and c.evaluacion.datos else '' %}
+    {% set _ = decision_candidates_v.items.append({'id': c.id, 'name': c.nombre, 'code': c.codigo, 'amount': c.monto_cotizado | moneda(c.moneda_cotizacion or req.moneda, none if c.moneda_cotizacion else simbolo_erp, 'Sin monto cotizado'), 'rawAmount': '%.2f' | format(c.monto_cotizado | float) if c.monto_cotizado is not none else '', 'symbol': (c.moneda_cotizacion | simbolo_moneda) if c.moneda_cotizacion else moneda_simbolo, 'result': decision_result_v, 'resultLabel': (decision_result_v | estado_label) if decision_result_v else 'Sin evaluación', 'recommended': decision_recommended_v and (c.nombre | lower | trim) == decision_recommended_v}) %}
+    {% endfor %}
+    {% set decision_others_v = namespace(items=[]) %}
+    {% for other in otros_proveedores_resultado | default([]) %}{% set _ = decision_others_v.items.append({'name': other.nombre, 'result': other.resultado, 'amount': other.monto}) %}{% endfor %}
+    {% set decision_form_v = (fp.valores or {}) if fp.formulario == 'seleccion' else {} %}
+    {% set decision_suggestion_v = evaluation.datos.resumen if evaluation and evaluation.datos and evaluation.datos.resumen else '' %}
+    {% set decision_state_v = {'canSelect': puede_seleccionar_proveedor, 'candidates': decision_candidates_v.items, 'symbol': moneda_simbolo, 'requestAmount': (req.monto | float) if req.monto is not none else 0, 'requestAmountText': monto_texto, 'suggestion': decision_suggestion_v, 'action': '/expedientes/' ~ e.id ~ '/seleccion-proveedor', 'form': {'candidate': decision_form_v.participante_expediente_id or '', 'amount': decision_form_v.monto_seleccionado or '', 'rationale': decision_form_v.sustento_seleccion or ''}, 'selected': {'name': seleccion.participante.proveedor.razon_social, 'amount': seleccion.monto_seleccionado | moneda(seleccion.moneda, none, 'Monto no disponible'), 'date': seleccion.fecha_seleccion | fecha_hora, 'analyst': seleccion.analista_responsable.nombre_completo or seleccion.analista_responsable.correo, 'approver': (seleccion.aprobador_expediente.nombre_completo or seleccion.aprobador_expediente.correo) if seleccion.aprobador_expediente else '—', 'rationale': seleccion.sustento_seleccion, 'others': decision_others_v.items, 'othersText': seleccion.resultado_otros_participantes or ''} if seleccion else none} %}
+    {% if not puede_seleccionar_proveedor %}<div id="expediente-seleccion-decision-vue" data-state="{{ decision_state_v | tojson | forceescape }}"></div>{% endif %}
+
+    {# Las revisiones de la recomendación (flujo anterior) se muestran en el
+       Historial, bajo "Decisiones del flujo anterior". #}
+
+    {% if puede_seleccionar_proveedor %}
+    {% if tipo_documento == "TDR" and can_manage and proveedores_abiertos %}
+    {% set pendientes_ia = candidates | rejectattr("evaluacion") | list %}
+    {% set listos_ia = pendientes_ia | selectattr("cv_documento") | list + (pendientes_ia | rejectattr("cv_documento") | selectattr("documentos_postor_evaluables") | list) %}
+    {% set selection_ai_state = {'expedienteId': e.id, 'readyCount': listos_ia | length, 'disabled': not listos_ia or not tdr_cargado or evaluation_module_pending or (recepcion is defined and recepcion and recepcion.bloquea), 'disabledReason': 'La evaluación con IA no está disponible en este momento.' if evaluation_module_pending else 'Cargue primero el TDR para evaluar a los proveedores.' if not tdr_cargado else 'Termine la recepción de cotizaciones para evaluar.' if recepcion is defined and recepcion and recepcion.bloquea else 'Adjunte documentos de sustento del proveedor para habilitar la evaluación con IA.' if pendientes_ia and not listos_ia else 'Todos los proveedores ya fueron evaluados.' if not pendientes_ia else '', 'status': (evaluados | length | string) ~ ' de ' ~ (candidates | length | string) ~ ' proveedores evaluados.'} %}
+    {% set eval_providers_v = namespace(items=[]) %}
+    {% for c in candidates %}
+      {% set ev_v = c.evaluacion %}
+      {% set evidence_v = c.cv_documento or c.documentos_postor_evaluables %}
+      {% set can_eval_v = evidence_v and tdr_cargado and not evaluation_module_pending %}
+      {% set criteria_v = namespace(items=[]) %}
+      {% set persisted_v = c.criterios or [] %}
+      {% set source_v = persisted_v if persisted_v else (ev_v.datos.criterios or [] if ev_v and ev_v.datos else []) %}
+      {% for cr in source_v %}
+        {% set correction_v = cr.subsanacion if persisted_v else none %}
+        {% set crid_v = cr.id if persisted_v else 'ia-' ~ c.id ~ '-' ~ loop.index %}
+        {% set form_v = fp.valores or {} if fp.formulario == 'criterios-proveedor-' ~ c.id else {} %}
+        {% set _ = criteria_v.items.append({
+          'id': crid_v, 'persisted': persisted_v | length > 0,
+          'requirement': cr.requisito or cr.especificacion_requerida or '',
+          'justification': cr.justificacion_ia if persisted_v else cr.justificacion or '',
+          'result': cr.resultado or ('CUMPLE' if cr.cumple else 'NO_CUMPLE'),
+          'statusClass': (cr.resultado or 'NO_CUMPLE') | estado_clase,
+          'formResult': form_v.get('resultado_' ~ crid_v) or cr.resultado or '',
+          'formObservation': form_v.get('observacion_' ~ crid_v, correction_v.observacion if correction_v else '') if form_v else correction_v.observacion if correction_v else '',
+          'formDeadline': form_v.get('plazo_subsanacion_' ~ crid_v, correction_v.plazo_subsanacion.isoformat() if correction_v and correction_v.plazo_subsanacion else '') if form_v else correction_v.plazo_subsanacion.isoformat() if correction_v and correction_v.plazo_subsanacion else '',
+          'correction': {
+            'id': correction_v.id, 'requested': correction_v.fecha_solicitud | fecha,
+            'due': correction_v.plazo_subsanacion | fecha if correction_v.plazo_subsanacion else '',
+            'observation': correction_v.observacion or '',
+            'observedDocument': correction_v.documento_observado.nombre_archivo if correction_v.documento_observado else '',
+            'reviewResult': correction_v.resultado_revision or '',
+            'replacementDocument': correction_v.documento_subsanado.nombre_archivo if correction_v.documento_subsanado else '',
+            'reviewObservation': correction_v.observacion_revision or '',
+            'formResult': (fp.valores or {}).get('resultado_revision', '') if fp.formulario == 'subsanacion-' ~ correction_v.id else '',
+            'formObservation': (fp.valores or {}).get('observacion_revision', '') if fp.formulario == 'subsanacion-' ~ correction_v.id else '',
+            'formError': fp.error if fp.formulario == 'subsanacion-' ~ correction_v.id else '',
+            'action': '/expedientes/' ~ e.id ~ '/subsanaciones/' ~ correction_v.id ~ '/resolver'
+          } if correction_v else none
+        }) %}
+      {% endfor %}
+      {% set result_v = ev_v.datos.resultado_general if ev_v and ev_v.datos else '' %}
+      {% set missing_v = 'La evaluación con IA no está disponible en este momento.' if evaluation_module_pending else 'Faltan documentos de sustento y el TDR.' if not evidence_v and not tdr_cargado else 'Faltan documentos de sustento de este proveedor.' if not evidence_v else 'Falta cargar el TDR.' %}
+      {% set _ = eval_providers_v.items.append({
+        'id': c.id, 'name': c.nombre, 'pending': not ev_v and not not evidence_v,
+        'evaluated': ev_v is not none, 'hasEvidence': not not evidence_v,
+        'canEvaluate': not not can_eval_v, 'missingReason': missing_v,
+        'evaluateUrl': '/expedientes/' ~ e.id ~ '/postulantes/' ~ c.id ~ '/analizar',
+        'result': result_v or '', 'summary': ev_v.datos.resumen if ev_v and ev_v.datos else '',
+        'editable': proveedores_abiertos and can_manage, 'criteria': criteria_v.items,
+        'formError': fp.error if fp.formulario == 'criterios-proveedor-' ~ c.id else ''
+      }) %}
+    {% endfor %}
+    {% set eval_providers_state_v = {'providers': eval_providers_v.items, 'saveUrl': '/expedientes/' ~ e.id ~ '/criterios/resultados', 'canManage': can_manage, 'maxPdfMb': max_pdf_mb | default(25), 'today': hoy.isoformat() if hoy else ''} %}
+
+    {% endif %}
+    {# Cotizaciones de los candidatos, para comparar antes de elegir. Si hay
+       soles y dólares, se avisa: los montos no se comparan directamente. #}
+    {% set monedas_cot = candidates | selectattr("monto_cotizado", "ne", none) | map(attribute="moneda_cotizacion") | map("codigo_moneda", (req.moneda | codigo_moneda)) | unique | list %}
+    {# ---------------- Cuadro comparativo ----------------
+       Columnas: proveedores. Filas: monto, resultado, requisitos del TDR
+       (con lo que guardó el analista, que puede corregir a la IA) y, si ya
+       se pidió, la opinión de la IA sobre cada uno. #}
+    {% set es_recomendacion = evaluation and evaluation.datos and (evaluation.datos.proveedor_recomendado or evaluation.datos.comparativo) %}
+    {% set rec_nombre = (evaluation.datos.proveedor_recomendado or "") | lower | trim if es_recomendacion else "" %}
+    {% set ns_cc = namespace(requisitos=[], min_monto=none, rec_vieja=false) %}
+    {% for c in candidates %}
+        {% for cr in (c.criterios or (c.evaluacion.datos.criterios if c.evaluacion and c.evaluacion.datos and c.evaluacion.datos.criterios else [])) %}
+            {% set txt = cr.requisito or cr.especificacion_requerida %}
+            {% if txt and txt not in ns_cc.requisitos %}{% set ns_cc.requisitos = ns_cc.requisitos + [txt] %}{% endif %}
+        {% endfor %}
+        {% if c.monto_cotizado is not none and monedas_cot | length <= 1 and (ns_cc.min_monto is none or c.monto_cotizado < ns_cc.min_monto) %}{% set ns_cc.min_monto = c.monto_cotizado %}{% endif %}
+        {% if es_recomendacion and c.evaluacion and c.evaluacion.fecha and evaluation.fecha and c.evaluacion.fecha > evaluation.fecha %}{% set ns_cc.rec_vieja = true %}{% endif %}
+    {% endfor %}
+
+    {# Por proveedor: resultado de cada requisito y cuántos cumple. #}
+    {% set cc_stats = {} %}
+    {% for c in candidates %}
+        {% set crits = c.criterios or (c.evaluacion.datos.criterios if c.evaluacion and c.evaluacion.datos and c.evaluacion.datos.criterios else []) %}
+        {% set mapa = {} %}
+        {% set ns_s = namespace(si=0) %}
+        {% for cr in crits %}
+            {% set txt = cr.requisito or cr.especificacion_requerida %}
+            {% set r = cr.resultado or ("CUMPLE" if cr.cumple else "NO_CUMPLE") %}
+            {% if txt and txt not in mapa %}{% set _ = mapa.update({txt: r}) %}{% endif %}
+            {% if r == "CUMPLE" %}{% set ns_s.si = ns_s.si + 1 %}{% endif %}
+        {% endfor %}
+        {% set _ = cc_stats.update({c.id: {"mapa": mapa, "si": ns_s.si, "evaluado": crits | length > 0}}) %}
+    {% endfor %}
+    {% set comparison_providers_v = namespace(items=[]) %}
+    {% for c in candidates %}
+      {% set result_v = c.evaluacion.datos.resultado_general if c.evaluacion and c.evaluacion.datos else '' %}
+      {% set ai_item_v = namespace(item=none) %}
+      {% if es_recomendacion and evaluation.datos.comparativo %}
+        {% for item in evaluation.datos.comparativo %}{% if ai_item_v.item is none and ((item.proveedor or '') | lower | trim) == (c.nombre | lower | trim) %}{% set ai_item_v.item = item %}{% endif %}{% endfor %}
+      {% endif %}
+      {% set strengths_v = ai_item_v.item.fortalezas or [] if ai_item_v.item else [] %}
+      {% set weaknesses_v = ai_item_v.item.debilidades or [] if ai_item_v.item else [] %}
+      {% set _ = comparison_providers_v.items.append({
+        'id': c.id, 'name': c.nombre, 'code': c.codigo,
+        'recommended': rec_nombre and (c.nombre | lower | trim) == rec_nombre,
+        'amount': c.monto_cotizado | moneda(c.moneda_cotizacion or req.moneda, none if c.moneda_cotizacion else simbolo_erp) if c.monto_cotizado is not none else '',
+        'lowest': ns_cc.min_monto is not none and c.monto_cotizado == ns_cc.min_monto,
+        'pdf': '/expedientes/' ~ e.id ~ '/documentos/' ~ c.cotizacion_documento.id ~ '/archivo' if c.cotizacion_documento else '',
+        'result': result_v, 'resultLabel': result_v | estado_label if result_v else '',
+        'criteria': cc_stats[c.id].mapa, 'compliant': cc_stats[c.id].si, 'evaluated': cc_stats[c.id].evaluado,
+        'ai': {'strengths': [strengths_v] if strengths_v is string else strengths_v, 'weaknesses': [weaknesses_v] if weaknesses_v is string else weaknesses_v, 'justification': ai_item_v.item.justificacion or ''} if ai_item_v.item else none
+      }) %}
+    {% endfor %}
+    {% set comparison_state_v = {'providers': comparison_providers_v.items, 'requirements': ns_cc.requisitos, 'mixedCurrencies': monedas_cot | length > 1, 'hasAiComparison': es_recomendacion and evaluation.datos.comparativo} %}
+    <div id="expediente-comparacion-vue" data-state="{{ comparison_state_v | tojson | forceescape }}"></div>
+
+    {% if tipo_documento == "TDR" and can_manage and proveedores_abiertos %}
+    <div id="expediente-seleccion-ia-vue" data-state="{{ selection_ai_state | tojson | forceescape }}"></div>
+    <div id="expediente-evaluacion-proveedores-vue" data-state="{{ eval_providers_state_v | tojson | forceescape }}"></div>
+    {% endif %}
+
+    {# ---------------- Recomendación con IA (al final) ----------------
+       Compara las evaluaciones hechas: sin ninguna no hay qué comparar. #}
+    {% if tipo_documento == "TDR" and evaluados %}
+    {% set recommendation_state_v = {
+      'stale': ns_cc.rec_vieja,
+      'canRequest': can_manage and not evaluation_module_pending and proveedores_abiertos,
+      'action': '/expedientes/' ~ e.id ~ '/analizar',
+      'auditUrl': '/auditoria?expediente_id=' ~ e.id ~ '&evento=EVALUACION_IA_EJECUTADA' if is_admin else '',
+      'evaluation': {
+        'label': evaluation.etiqueta,
+        'result': evaluation.datos.resultado_general or '',
+        'resultLabel': evaluation.datos.resultado_general | estado_label if evaluation.datos.resultado_general else '',
+        'summary': evaluation.datos.resumen or '',
+        'provider': evaluation.datos.proveedor_recomendado or '',
+        'date': evaluation.fecha | fecha_hora if evaluation.fecha else ''
+      } if es_recomendacion else none
+    } %}
+    <div id="expediente-recomendacion-vue" data-state="{{ recommendation_state_v | tojson | forceescape }}"></div>
+    {% endif %}
+
+    <div id="expediente-seleccion-decision-vue" data-state="{{ decision_state_v | tojson | forceescape }}"></div>
+
+    {% endif %}{# puede_seleccionar_proveedor #}
+</section>
+{% elif estado not in ["PENDIENTE_ENVIO_APROBACION", "PENDIENTE_APROBACION", "PENDIENTE_ORDEN", "ORDEN_EMITIDA", "ORDEN_NOTIFICADA", "CULMINADO", "CANCELADO"] and candidates %}
+{# Sin proveedores no se muestra: la sección de proveedores ya lo indica. #}
+{# Explica por qué todavía no se puede registrar la selección. Antes de la
+   aprobación no se muestra: esa etapa aún no empieza (lo indica el stepper). #}
+<section class="card card-detail" id="seccion-seleccion" data-tour="exp-seleccion">
+    <span class="eyebrow">Selección</span>
+    <h3 class="u-mb-8">Selección del proveedor</h3>
+    <p class="hint-text">
+        {% if estado in ["PENDIENTE_ENVIO_APROBACION", "PENDIENTE_APROBACION"] %}
+        Disponible cuando el expediente esté aprobado y haya proveedores registrados.
+        {% elif provider_module_pending or aprobacion_module_pending %}
+        El registro de la selección no está disponible por el momento. Comuníquese con el administrador.
+        {% elif not candidates %}
+        {{ "Aún no hay proveedores registrados. Registre al menos uno para poder seleccionar." if can_manage else "Se habilita cuando el analista a cargo registre al menos un proveedor." }}
+        {% elif not can_manage %}
+        Solo el analista a cargo puede registrar la selección. {{ lectura_texto if not es_analista else "" }}
+        {% else %}
+        La selección no está disponible en el estado actual ({{ estado | estado_label }}).
+        {% endif %}
+    </p>
+</section>
+{% else %}
+<section class="card card-detail" id="seccion-seleccion" data-tour="exp-seleccion">
+    <span class="eyebrow">Selección</span>
+    <h3 class="u-mb-8">Selección del proveedor</h3>
+    <p class="hint-text">{{ "El expediente se cerró sin registrar la selección de un proveedor." if estado in estados_cerrados else "Aún no se registra la selección del proveedor." }}</p>
+</section>
+{% endif %}
+</div>{# fin pestaña selección #}
+
+<div class="tab-panel" id="tab-ficha" role="tabpanel" aria-labelledby="tabbtn-ficha" data-tab="ficha">
+{% if ficha_pendiente_spring %}
+<div id="expediente-ficha-vue" data-state="{{ {'waitingSpring': true} | tojson | forceescape }}"></div>
+{% else %}
+{% set ficha_docs_v = namespace(items=[]) %}
+{% if ficha %}
+{% set ficha_pdf_v = '/firmas/fichas/' ~ ficha.id ~ '/pdf?v=' ~ (ficha.documento.hash_sha256[:10] if ficha.documento and ficha.documento.hash_sha256 else ficha.documento_id or 0) %}
+{% set _ = ficha_docs_v.items.append({'key': 'ficha', 'title': 'Ficha presupuestal', 'url': ficha_pdf_v}) %}
+{% if (orden_documentos | default({})).get('tdr') %}{% set _ = ficha_docs_v.items.append({'key': 'tdr', 'title': 'TDR/EETT', 'url': '/firmas/expedientes/' ~ e.id ~ '/documentos/tdr'}) %}{% endif %}
+{% endif %}
+{% set ficha_signatures_v = namespace(items=[]) %}
+{% for paso in ficha_pasos | default([]) %}
+{% set firmado_v = paso.estado == 'FIRMADA' %}
+{% set actual_v = ficha_firma_actual and paso.id == ficha_firma_actual.id and ficha.estado == 'PENDIENTE' %}
+{% set descripcion_v = ((paso.usuario.nombre_completo or paso.usuario.correo) if paso.usuario else '') ~ ' · ' ~ (paso.fecha_firma | fecha_hora) if firmado_v else ('En espera de firma' if actual_v else 'Paso posterior') %}
+{% set _ = ficha_signatures_v.items.append({'number': paso.paso, 'role': firma_etiquetas_ficha.get(paso.paso), 'signed': firmado_v, 'current': actual_v, 'description': descripcion_v}) %}
+{% endfor %}
+{% set ficha_methods_v = namespace(items=[]) %}
+{% for method in firma_metodos | default([]) %}{% set _ = ficha_methods_v.items.append({'id': method, 'name': 'Firma Perú (PCM)' if method == 'firmaperu' else 'ReFirma (RENIEC)'}) %}{% endfor %}
+{% set ficha_spring_calendar_v = namespace(items=[]) %}
+{% if ficha_spring %}{% for year, months in ficha_spring.calendario | dictsort %}{% set _ = ficha_spring_calendar_v.items.append({'year': year, 'months': months, 'total': months | sum}) %}{% endfor %}{% endif %}
+{% set ficha_form_values_v = (fp.valores or {}) if fp.formulario == 'ficha' else {} %}
+{% set ficha_amount_v = ficha_importe_calendario if ficha_importe_calendario is not none else (seleccion.monto_seleccionado | float if seleccion else 0) %}
+{% set ficha_state_v = {
+  'visible': ficha is not none or estado in ['PENDIENTE_FICHA_PRESUPUESTAL', 'PENDIENTE_ORDEN', 'ORDEN_EMITIDA', 'ORDEN_NOTIFICADA', 'CULMINADO'],
+  'canManage': can_manage,
+  'canSend': puede_enviar_ficha | default(false),
+  'canSign': puede_firmar_ficha | default(false),
+  'springBlock': ficha_bloqueo_spring | default(none),
+  'waitingSigner': firma_etiquetas_ficha.get(ficha_firma_actual.paso) if ficha_firma_actual and ficha and ficha.estado == 'PENDIENTE' and not ficha_bloqueo_spring else '',
+  'currentSigner': firma_etiquetas_ficha.get(ficha_firma_actual.paso) if ficha_firma_actual else '',
+  'methods': ficha_methods_v.items,
+  'signatures': ficha_signatures_v.items,
+  'documents': ficha_docs_v.items,
+  'sheet': {'state': ficha.estado, 'statusClass': 'warning' if ficha_bloqueo_spring else ('info' if ficha.estado in ['REVISION', 'PENDIENTE'] else ('ok' if ficha.estado == 'APROBADA' else 'warning')), 'statusTitle': 'Pendiente de validación con SPRING' if ficha_bloqueo_spring else (('En revisión de ' ~ revisor_ficha_nombre) if ficha.estado == 'REVISION' else ('En firma' if ficha.estado == 'PENDIENTE' else ('Lista para la orden' if ficha.estado == 'APROBADA' else ('Observada por ' ~ revisor_ficha_nombre)))), 'statusDescription': ficha_bloqueo_spring if ficha_bloqueo_spring else ('Enviada el ' ~ (ficha.fecha_envio | fecha_hora) ~ '. ' ~ revisor_ficha_nombre ~ ' debe dar su conformidad antes de las firmas.' if ficha.estado == 'REVISION' else ((revisor_ficha_nombre ~ ' dio su conformidad. Ahora le toca firmar a ' ~ (firma_etiquetas_ficha.get(ficha_firma_actual.paso) or '') ~ '.') if ficha_firma_actual else 'Esperando la finalización de las firmas.') if ficha.estado == 'PENDIENTE' else ((ficha.fecha_revision | fecha_hora) if ficha.estado == 'APROBADA' else (ficha.observacion_revision or 'Corrija lo indicado y vuelva a enviarla.'))), 'pdf': '/presupuesto/fichas/' ~ ficha.id ~ '/pdf'} if ficha else none,
+  'spring': {'quote': ficha_spring.cotizacion_numero or '-', 'process': ficha_spring.numero_proceso or '—', 'date': ficha_spring.fecha.strftime('%d/%m/%Y') if ficha_spring.fecha else '—', 'days': (ficha_spring.plazo_dias ~ ' días') if ficha_spring.plazo_dias else '—', 'amount': ficha_spring.monto | moneda(ficha_spring.moneda, none), 'provider': (ficha_spring.proveedor_nombre or '—') ~ (' (RUC ' ~ ficha_spring.proveedor_ruc ~ ')' if ficha_spring.proveedor_ruc else ''), 'note': ficha_spring.observaciones or '—', 'calendar': ficha_spring_calendar_v.items, 'warning': ''} if ficha_spring else none,
+  'springError': ficha_spring_error | default(false),
+  'form': {'date': ficha_form_values_v.fecha or (ficha.fecha.isoformat() if ficha else hoy.isoformat()), 'days': ficha_form_values_v.plazo_dias or ficha_plazo_dias or '', 'note': ficha_form_values_v.observaciones or (ficha.observaciones if ficha else '') or '', 'calendar': ficha_calendario | default({}), 'amount': ficha_amount_v, 'amountText': (seleccion.monto_seleccionado | moneda(seleccion.moneda, none)) if seleccion else '—', 'provider': (seleccion.participante.proveedor.razon_social ~ ' (RUC ' ~ seleccion.participante.proveedor.numero_documento ~ ')') if seleccion else '—'},
+  'urls': {'submit': '/expedientes/' ~ e.id ~ '/ficha', 'preview': '/expedientes/' ~ e.id ~ '/ficha/vista-previa', 'sign': '/firmas/fichas/' ~ ficha.id ~ '/iniciar' if ficha else ''}
+} %}
+<div id="expediente-ficha-vue" data-state="{{ ficha_state_v | tojson | forceescape }}"></div>
+{% endif %}
+</div>{# fin pestaña ficha #}
+
+<div class="tab-panel" id="tab-orden" role="tabpanel" aria-labelledby="tabbtn-orden" data-tab="orden">
+{% set orden_signatures_v = namespace(items=[]) %}
+{% for paso in firma_pasos | default([]) %}
+{% set firmado_v = paso.estado == 'FIRMADA' %}
+{% set actual_v = firma_actual and paso.id == firma_actual.id %}
+{% set descripcion_v = ((paso.usuario.nombre_completo or paso.usuario.correo) if paso.usuario else '') ~ ' · ' ~ (paso.fecha_firma | fecha_hora) if firmado_v else ('En espera de firma' if actual_v else 'Paso posterior') %}
+{% set _ = orden_signatures_v.items.append({'number': paso.paso, 'role': firma_etiquetas.get(paso.paso), 'signed': firmado_v, 'current': actual_v, 'description': descripcion_v}) %}
+{% endfor %}
+{% set orden_docs_v = namespace(items=[]) %}
+{% if orden %}
+{% set _ = orden_docs_v.items.append({'key': 'orden', 'title': tipos_orden_label.get(orden.tipo_orden, orden.tipo_orden | replace('_', ' ') | capitalize), 'url': '/firmas/ordenes/' ~ orden.id ~ '/pdf'}) %}
+{% if (orden_documentos | default({})).get('ficha') %}{% set _ = orden_docs_v.items.append({'key': 'ficha', 'title': 'Ficha presupuestal', 'url': '/firmas/ordenes/' ~ orden.id ~ '/documentos/ficha'}) %}{% endif %}
+{% if (orden_documentos | default({})).get('tdr') %}{% set _ = orden_docs_v.items.append({'key': 'tdr', 'title': 'TDR/EETT', 'url': '/firmas/ordenes/' ~ orden.id ~ '/documentos/tdr'}) %}{% endif %}
+{% endif %}
+{% set orden_methods_v = namespace(items=[]) %}
+{% for method in firma_metodos | default([]) %}{% set _ = orden_methods_v.items.append({'id': method, 'name': 'Firma Perú (PCM)' if method == 'firmaperu' else 'ReFirma (RENIEC)'}) %}{% endfor %}
+{% set orden_form_values_v = (fp.valores or {}) if fp.formulario == 'orden' else {} %}
+{% set oe_v = orden_erp | default(none) %}
+{% set tipo_orden_v = orden_form_values_v.tipo_orden or (oe_v.tipo if oe_v and oe_v.tipo else ('ORDEN_DE_SERVICIO' if clasificacion == 'SER' else 'ORDEN_DE_COMPRA')) %}
+{% set sugeridos_v = numeros_sugeridos | default({}) %}
+{% set dolares_v = seleccion and (seleccion.moneda | simbolo_moneda) == 'US$' %}
+{% set orden_form_v = {'type': tipo_orden_v, 'number': orden_form_values_v.numero_orden if fp.formulario == 'orden' else (oe_v.numero if oe_v else (sugeridos_v.get(tipo_orden_v) or '')), 'date': orden_form_values_v.fecha_emision if fp.formulario == 'orden' else (oe_v.fecha.isoformat() if oe_v and oe_v.fecha else hoy.isoformat()), 'currency': orden_form_values_v.moneda or (oe_v.moneda if oe_v and oe_v.moneda in ['PEN', 'USD'] else ('USD' if dolares_v else 'PEN')), 'amount': orden_form_values_v.monto if fp.formulario == 'orden' else ('%.2f' | format(oe_v.monto | float) if oe_v and oe_v.monto is not none else ('%.2f' | format(seleccion.monto_seleccionado | float) if seleccion and seleccion.monto_seleccionado is not none else '')), 'term': orden_form_values_v.plazo if fp.formulario == 'orden' else (oe_v.plazo if oe_v and oe_v.plazo else (plazo_sugerido or '')), 'manualNumber': fp.formulario == 'orden' or oe_v is not none} %}
+{% set orden_state_v = {
+  'visible': puede_generar_orden or puede_cerrar_expediente or orden is not none or estado in ['PENDIENTE_ORDEN', 'ORDEN_EMITIDA', 'ORDEN_NOTIFICADA', 'CULMINADO'],
+  'waitingBudget': estado == 'PENDIENTE_FICHA_PRESUPUESTAL', 'waitingSpring': ficha_pendiente_spring, 'canCreate': puede_generar_orden,
+  'serviceOrder': clasificacion == 'SER', 'springApproved': oe_v is not none and oe_v.tipo == 'ORDEN_DE_SERVICIO' and oe_v.estado == 'AP' and oe_v.coincide_proveedor,
+  'springOrderStatus': oe_v.estado if oe_v else '',
+  'canSign': puede_firmar_orden, 'canClose': puede_cerrar_expediente,
+  'closed': estado in ['ORDEN_NOTIFICADA', 'CULMINADO'],
+  'awaitingSupplier': estado == 'ORDEN_NOTIFICADA',
+  'closedText': ('El proveedor devolvió la orden firmada. El analista debe revisar el PDF y confirmar la culminación.' if orden_devuelta else 'La orden fue enviada a ' ~ (orden.correo_envio_proveedor or 'el proveedor') ~ '. Falta recibir la copia firmada para culminar el expediente.') if estado == 'ORDEN_NOTIFICADA' else 'Culminación confirmada por el analista' ~ (' el ' ~ (e.fecha_cierre | fecha_hora) if e.fecha_cierre else '') ~ '.',
+  'copySsoma': e.copia_ssoma | default(false),
+  'noProviderEmail': orden and orden.proveedor and not orden.proveedor.correo,
+  'providerEmail': (orden.correo_envio_proveedor or orden.proveedor.correo or '') if orden and orden.proveedor else '',
+  'returnDeadline': orden.fecha_limite_devolucion.isoformat() if orden and orden.fecha_limite_devolucion else '',
+  'canResendOrder': estado == 'ORDEN_NOTIFICADA' and orden_devuelta is none and can_manage,
+  'supplierSignedUrl': '/expedientes/' ~ e.id ~ '/documentos/' ~ orden_devuelta.id ~ '/archivo' if orden_devuelta else none,
+  'canConfirmCompletion': estado == 'ORDEN_NOTIFICADA' and orden_devuelta is not none and can_manage,
+  'provider': seleccion.participante.proveedor.razon_social if seleccion else '',
+  'selectedAmount': (seleccion.monto_seleccionado | moneda(seleccion.moneda, none, 'No disponible')) if seleccion else '',
+  'spring': {'warning': 'En Spring la orden está a nombre de ' ~ oe_v.proveedor_nombre ~ ', no del proveedor seleccionado.' if not oe_v.coincide_proveedor and oe_v.proveedor_nombre else ''} if oe_v else none,
+  'form': orden_form_v, 'suggestedNumbers': sugeridos_v,
+  'maxPdfMb': max_pdf_mb | default(25),
+  'order': {'id': orden.id, 'type': tipos_orden_label.get(orden.tipo_orden, orden.tipo_orden | replace('_', ' ') | capitalize), 'number': orden.numero_orden, 'provider': orden.proveedor.razon_social, 'amount': orden.monto | moneda(orden.moneda, none, 'Monto no disponible'), 'status': ('Firmada (' ~ (firma_pasos | length) ~ ' de ' ~ (firma_pasos | length) ~ ')') if firmas_completas else ('En firma: ' ~ (firma_pasos | selectattr('estado', 'equalto', 'FIRMADA') | list | length) ~ ' de ' ~ (firma_pasos | length)) if firma_pasos else orden.estado_orden | estado_label, 'signed': firmas_completas or not firma_pasos, 'date': orden.fecha_emision | fecha, 'term': orden.plazo or '—', 'author': orden.registrado_por.nombre_completo or orden.registrado_por.correo, 'registered': orden.fecha_registro | fecha_hora, 'service': orden.tipo_orden == 'ORDEN_DE_SERVICIO'} if orden else none,
+  'documents': orden_docs_v.items, 'signatures': orden_signatures_v.items,
+  'methods': orden_methods_v.items,
+  'currentSigner': firma_etiquetas.get(firma_actual.paso) if firma_actual else '',
+  'waitingSigner': firma_etiquetas.get(firma_actual.paso) if firma_actual else '',
+  'closeConfirm': 'Se enviará un correo al área usuaria (' ~ (req.area or 'área solicitante') ~ ') y al proveedor ' ~ (orden.proveedor.razon_social if orden and orden.proveedor else 'seleccionado') ~ ', y el expediente ' ~ e.codigo ~ ' se cerrará como culminado. Esta acción no se puede deshacer. ¿Desea continuar?',
+  'urls': {'submit': '/expedientes/' ~ e.id ~ '/orden', 'preview': '/expedientes/' ~ e.id ~ '/orden/vista-previa', 'close': '/expedientes/' ~ e.id ~ '/cerrar', 'resend': '/expedientes/' ~ e.id ~ '/orden/reenviar', 'confirmCompletion': '/expedientes/' ~ e.id ~ '/confirmar-culminacion'}
+} %}
+<div id="expediente-orden-vue" data-state="{{ orden_state_v | tojson | forceescape }}"></div>
+</div>{# fin pestaña orden #}
+
+<div class="tab-panel" id="tab-historial" role="tabpanel" aria-labelledby="tabbtn-historial" data-tab="historial">
+{% set historial_vue_etapas = [] %}
+{% if tiempos is defined and tiempos and tiempos.etapas %}
+{% for et in tiempos.etapas %}
+{% set _ = historial_vue_etapas.append({"name": et.nombre, "start": et.inicio | fecha_hora, "from": et.desde, "end": et.fin | fecha_hora if not et.en_curso else none, "milestone": et.hito, "duration": et.duracion, "businessDays": et.habiles, "actor": et.actor or ("Pendiente" if et.en_curso else "—"), "active": et.en_curso, "slowest": et.mas_lenta}) %}
+{% endfor %}{% endif %}
+{% set historial_vue_eventos = [] %}
+{% for h in historial %}
+{% set com = (h.comentario or "") | trim %}
+{% set es_ajuste = com.startswith("Corrección de datos:") or com.startswith("Corrección:") or com.startswith("Cambio de flujo:") %}
+{% if com.startswith("Aprobador: DEVUELTO_CON_OBSERVACIONES") %}
+{% set com = "El aprobador devolvió la recomendación con observaciones" ~ ((": " ~ (com.split("Observación:", 1)[1] | trim)) if "Observación:" in com else ".") %}
+{% elif com.startswith("Aprobador: RECHAZADO") %}
+{% set com = "El aprobador rechazó la recomendación" ~ ((": " ~ (com.split("Observación:", 1)[1] | trim)) if "Observación:" in com else ".") %}
+{% elif com.startswith("Aprobador: APROBADO") %}
+{% set com = "El aprobador aprobó la recomendación." %}
+{% else %}
+{% set com = (com | estados_legibles) | replace("verificado CONFORME", "verificado conforme") | replace("Expediente creado desde", "Expediente generado desde") %}
+{% endif %}
+{% set titulo = "Ajuste del sistema" if es_ajuste else (("De " ~ (h.estado_anterior | estado_label) ~ " a " ~ (h.estado_nuevo | estado_label)) if h.estado_anterior and h.estado_anterior != h.estado_nuevo else (h.estado_nuevo | estado_label)) %}
+{% set descripcion = ("El sistema actualizó el estado del expediente para adecuarlo al flujo actual" ~ ((" (de " ~ (h.estado_anterior | estado_label) ~ " a " ~ (h.estado_nuevo | estado_label) ~ ").") if h.estado_anterior and h.estado_anterior != h.estado_nuevo else ".")) if es_ajuste else com %}
+{% set _ = historial_vue_eventos.append({"title": titulo, "date": h.fecha_cambio | fecha_hora, "description": descripcion, "note": com if es_ajuste else none, "actor": ((h.usuario.nombre_completo or h.usuario.correo) if h.usuario else "Sistema") if not es_ajuste else "Sistema", "adjustment": es_ajuste}) %}
+{% endfor %}
+{% set historial_vue_anterior = [] %}
+{% for revision in revisiones_recomendacion | default([]) %}
+{% set _ = historial_vue_anterior.append({"decision": revision.decision | estado_label, "approver": (revision.aprobador.nombre_completo or revision.aprobador.correo) if revision.aprobador else "—", "date": revision.fecha_revision | fecha_hora, "notes": revision.observaciones}) %}
+{% endfor %}
+{% set historial_vue_state = {"timing": {"active": tiempos.en_curso, "total": tiempos.total, "businessDays": tiempos.total_habiles, "stages": historial_vue_etapas} if tiempos is defined and tiempos and tiempos.etapas else none, "events": historial_vue_eventos, "legacy": historial_vue_anterior} %}
+<div id="expediente-historial-vue" data-state="{{ historial_vue_state | tojson | forceescape }}"></div>
+</div>{# fin pestaña historial #}
+
+{# Fuera de las pestañas: si estuviera dentro de una oculta no se vería al
+   evaluar desde otra. #}
+{{ ai_overlay() }}
+
+<script>
+// Vista previa de PDF: "Ver" despliega el visor debajo del documento y solo
+// entonces carga el archivo.
+document.addEventListener("click", function (event) {
+    var boton = event.target.closest("[data-preview]");
+    if (!boton) return;
+    var vista = boton.closest(".doc-item").nextElementSibling;
+    if (!vista || !vista.classList.contains("doc-preview")) return;
+    var abrir = vista.hidden;
+    if (abrir && !vista.querySelector("iframe")) {
+        var marco = document.createElement("iframe");
+        marco.src = boton.getAttribute("data-preview");
+        marco.title = "Vista previa del documento";
+        vista.appendChild(marco);
+    }
+    vista.hidden = !abrir;
+    boton.setAttribute("aria-expanded", abrir ? "true" : "false");
+    boton.textContent = abrir ? "Ocultar" : "Ver";
+});
+
+// Fechas: plazo de subsanación desde hoy; fecha de emisión de la orden hasta hoy.
+(function () {
+    var d = new Date();
+    var hoy = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+    document.querySelectorAll("input[data-min-hoy]").forEach(function (input) {
+        // Un plazo ya guardado anterior a hoy no debe impedir volver a guardar
+        // (el servidor acepta una fecha pasada solo si es la ya guardada).
+        var guardado = input.getAttribute("data-valor-guardado") || "";
+        input.min = guardado && guardado < hoy ? guardado : hoy;
+    });
+    document.querySelectorAll("input[data-max-hoy]").forEach(function (input) {
+        input.max = hoy;
+    });
+})();
+
+// Evaluación de requisitos: un solo "Guardar evaluación" por proveedor (o
+// por la evaluación general). Los campos de cada requisito apuntan a su
+// formulario con el atributo form.
+(function () {
+    // Formularios con cambios sin guardar (para el aviso al salir).
+    var sucios = new Set();
+
+    function formularioDe(campo) {
+        var id = campo.getAttribute("form");
+        return id ? document.getElementById(id) : campo.form;
+    }
+
+    function revisar(form) {
+        if (!form) return;
+        var cambios = 0;
+        var noCumple = 0;
+        document.querySelectorAll("[form='" + form.id + "'].criterio-resultado-select").forEach(function (select) {
+            var bloque = select.closest(".criterio-resultado");
+            var actual = bloque ? bloque.getAttribute("data-resultado-actual") : "";
+            if (select.value !== actual) {
+                cambios += 1;
+                if (select.value === "NO_CUMPLE") noCumple += 1;
+            }
+        });
+        document.querySelectorAll("[form='" + form.id + "']:not([type=hidden]):not(select)").forEach(function (campo) {
+            if (campo.value !== campo.defaultValue) cambios += 1;
+        });
+        var aviso = form.querySelector(".criterios-cambios");
+        if (aviso) aviso.textContent = cambios ? "Hay cambios sin guardar." : "";
+        if (cambios) { sucios.add(form); } else { sucios.delete(form); }
+        if (noCumple) {
+            form.setAttribute("data-confirm", "¿Marcar " + (noCumple === 1 ? "1 requisito" : noCumple + " requisitos")
+                + " como «No cumple»? Esto afecta el resultado de la evaluación del proveedor.");
+        } else {
+            form.removeAttribute("data-confirm");
+        }
+    }
+
+    document.addEventListener("change", function (event) {
+        var campo = event.target;
+        if (campo.classList && campo.classList.contains("criterio-resultado-select")) {
+            var bloque = campo.closest(".criterio-resultado");
+            var campos = bloque && bloque.querySelector(".criterio-subsanacion-campos");
+            if (campos) {
+                var mostrar = campo.value === "REQUIERE_SUBSANACION";
+                campos.hidden = !mostrar;
+                campos.querySelectorAll("textarea, input").forEach(function (c) { c.required = mostrar; });
+            }
+        }
+        var form = campo.getAttribute && campo.getAttribute("form") ? formularioDe(campo) : null;
+        if (form && form.classList.contains("criterios-guardar-form")) revisar(form);
+    });
+    document.addEventListener("input", function (event) {
+        var campo = event.target;
+        var form = campo.getAttribute && campo.getAttribute("form") ? formularioDe(campo) : null;
+        if (form && form.classList.contains("criterios-guardar-form")) revisar(form);
+    });
+
+    // Al guardar ese formulario ya no hay cambios pendientes en él.
+    document.addEventListener("submit", function (event) {
+        if (!event.defaultPrevented) sucios.delete(event.target);
+    });
+
+    // Lo precargado tras un rechazo del servidor cuenta como cambio sin guardar.
+    document.querySelectorAll(".criterios-guardar-form").forEach(revisar);
+
+    window.addEventListener("beforeunload", function (event) {
+        if (!sucios.size) return;
+        event.preventDefault();
+        event.returnValue = "";
+    });
+})();
+
+// Visores de documentos con pestañas (ficha y orden): cada botón cambia el
+// PDF del iframe de su visor y el enlace «Abrir en pestaña nueva».
+document.querySelectorAll("[data-visor-docs]").forEach(function (cont) {
+    var visor = cont.querySelector("iframe"), abrir = cont.querySelector(".or-abrir");
+    cont.querySelectorAll(".or-tab").forEach(function (tab) {
+        tab.addEventListener("click", function () {
+            cont.querySelectorAll(".or-tab").forEach(function (t) { t.setAttribute("aria-selected", t === tab ? "true" : "false"); });
+            visor.src = tab.getAttribute("data-url") + "#view=FitH";
+            visor.setAttribute("aria-labelledby", tab.id);
+            if (abrir) abrir.href = tab.getAttribute("data-url");
+        });
+    });
+});
+
+// Pestañas por etapa. Sin JavaScript todas las secciones quedan visibles y
+// las pestañas funcionan como enlaces. Con JavaScript se muestra una sola:
+// - Al abrir, la de la etapa en curso (o la del ancla de la URL: tras cada
+//   acción el servidor vuelve a #proveedor-12, #criterio-5, #seccion-orden...).
+// - La pestaña elegida se refleja en la URL (#tab-proveedores) para que
+//   recargar o volver atrás mantenga el lugar.
+(function () {
+    var nav = document.querySelector(".exp-tabs");
+    if (!nav) return;
+    var paneles = document.querySelectorAll(".tab-panel[data-tab]");
+    var botones = nav.querySelectorAll(".exp-tab[data-tab]");
+    document.body.classList.add("pestanas-listas");
+
+    function activar(clave, enfocar) {
+        var hay = false;
+        paneles.forEach(function (p) {
+            var si = p.getAttribute("data-tab") === clave;
+            p.classList.toggle("activo", si);
+            hay = hay || si;
+        });
+        if (!hay) return false;
+        botones.forEach(function (b) {
+            var si = b.getAttribute("data-tab") === clave;
+            b.setAttribute("aria-selected", si ? "true" : "false");
+            b.tabIndex = si ? 0 : -1;
+            if (si) {
+                b.scrollIntoView({ block: "nearest", inline: "nearest" });
+                if (enfocar) b.focus();
+            }
+        });
+        return true;
+    }
+
+    // Abre la pestaña que contiene el elemento, sus <details> y se desplaza a él.
+    function irAElemento(destino) {
+        var panel = destino.closest(".tab-panel[data-tab]");
+        if (panel) activar(panel.getAttribute("data-tab"));
+        for (var nodo = destino; nodo; nodo = nodo.parentElement) {
+            if (nodo.tagName === "DETAILS") nodo.open = true;
+        }
+        if (!destino.classList.contains("tab-panel")) {
+            destino.scrollIntoView({ block: "start" });
+        }
+    }
+
+    function desdeHash() {
+        var id = decodeURIComponent((location.hash || "").slice(1));
+        if (id.indexOf("tab-") === 0 && activar(id.slice(4))) return true;
+        var destino = id && document.getElementById(id);
+        if (destino) { irAElemento(destino); return true; }
+        return false;
+    }
+
+    if (!desdeHash()) activar(nav.getAttribute("data-tab-inicial") || "resumen");
+    window.addEventListener("hashchange", desdeHash);
+
+    function elegir(clave) {
+        if (activar(clave, false)) {
+            history.replaceState(null, "", "#tab-" + clave);
+            var tope = nav.getBoundingClientRect().top + window.scrollY - 8;
+            if (window.scrollY > tope) window.scrollTo({ top: tope });
+        }
+    }
+
+    // Clic en pestañas, en los pasos del avance y en enlaces data-ir-tab.
+    document.addEventListener("click", function (event) {
+        var objetivo = event.target.closest(".exp-tab[data-tab], .stepper .step[data-tab], [data-ir-tab]");
+        if (!objetivo) return;
+        event.preventDefault();
+        elegir(objetivo.getAttribute("data-ir-tab") || objetivo.getAttribute("data-tab"));
+    });
+
+    // Teclado en la barra: flechas izquierda/derecha, Inicio y Fin.
+    nav.addEventListener("keydown", function (event) {
+        var lista = Array.prototype.slice.call(botones);
+        var i = lista.indexOf(document.activeElement);
+        if (i < 0) return;
+        var j = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: lista.length - 1 }[event.key];
+        if (j === undefined) return;
+        event.preventDefault();
+        j = (j + lista.length) % lista.length;
+        activar(lista[j].getAttribute("data-tab"), true);
+        history.replaceState(null, "", "#tab-" + lista[j].getAttribute("data-tab"));
+    });
+})();
+</script>
+
+{% if (puede_firmar_ficha | default(false)) or (puede_firmar_orden | default(false)) %}
+{% include "_firmaperu.html" %}
+{% endif %}
+<script>
+document.querySelectorAll('[data-referido-documento]').forEach(function (boton) {
+    boton.addEventListener('click', function () {
+        var datos = boton.dataset;
+        var campos = {'provider-ruc':'referidoDocumento','provider-nombre':'referidoNombre','provider-email':'referidoCorreo','provider-telefono':'referidoTelefono','provider-representante':'referidoRepresentante','provider-representante-documento':'referidoRepdoc','provider-domicilio':'referidoDomicilio'};
+        Object.keys(campos).forEach(function (id) { var nodo = document.getElementById(id); if (nodo) { nodo.value = datos[campos[id]] || ''; nodo.dispatchEvent(new Event('input', {bubbles:true})); } });
+        var detalles = document.querySelector('details.agregar-proveedor'); if (detalles) detalles.open = true;
+        var ruc = document.getElementById('provider-ruc');
+        if (ruc) { ruc.dispatchEvent(new Event('input')); ruc.dispatchEvent(new Event('blur')); ruc.focus(); ruc.scrollIntoView({block:'center'}); }
+    });
+});
+document.querySelectorAll('[data-abrir-registro-proveedor]').forEach(function (boton) {
+    boton.addEventListener('click', function () {
+        var detalles = document.querySelector('details.agregar-proveedor');
+        if (!detalles) return;
+        detalles.open = true;
+        var ruc = document.getElementById('provider-ruc');
+        if (ruc) { ruc.scrollIntoView({behavior:'smooth', block:'center'}); ruc.focus({preventScroll:true}); }
+    });
+});
+</script>
+{% endblock %}
+

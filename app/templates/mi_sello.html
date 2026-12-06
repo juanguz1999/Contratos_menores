@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Mi firma digital | Contratos Menores AMSAC{% endblock %}
+{% block heading %}Mi firma digital{% endblock %}
+{% block subheading %}Personalice la imagen que acompaña sus firmas digitales.{% endblock %}
+{% block crumb %}<a class="volver" href="/" title="Volver a Mi trabajo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-arrow-left"></use></svg>Mi trabajo</a>{% endblock %}
+{% block page_styles %}<link rel="stylesheet" href="/static/mi_sello_vue.css?v={{ static_version('mi_sello_vue.css') }}">{% endblock %}
+{% block content %}
+<div id="ms-vue-root" data-state='{{ vue_state | tojson }}'></div>
+<script type="module" src="/static/vue/mi_sello.js?v={{ static_version('vue/mi_sello.js') }}"></script>
+{% endblock %}
