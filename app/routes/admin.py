@@ -911,14 +911,20 @@ def update_role(
         request, administrator, "ROL_USUARIO_MODIFICADO", "USUARIO", str(user.id),
         f"Roles de {user.correo}: {sorted(previous_roles)} a {sorted(new_roles)}.",
     ))
-    # Sin un rol del flujo TDR deja de contar en él: puede que ya no quede
-    # nadie pendiente en algún TDR.
-    roles_tdr = set(flujos.FLUJOS["TDR"]["roles"])
-    sigue_en_tdr = bool(new_roles & roles_tdr)
-    cerrados = (
-        _cerrar_tdr_completos(request, db, administrator, f"se quitó el rol de validación a {user.correo}")
-        if (previous_roles - new_roles) & roles_tdr and not sigue_en_tdr else 0
-    )
+    # Retirar a una persona no equivale a completar los pasos pendientes.
+    # El administrador debe cubrir explícitamente cualquier rol que quede vacío.
+    db.flush()
+    roles_configurados = set(db.scalars(select(ConfiguracionAprobacionPaso.rol)))
+    roles_configurados.update(db.scalars(select(ConfiguracionFirmaPaso.rol)))
+    roles_configurados.update(flujos.FLUJOS["TDR"]["roles"])
+    roles_pendientes = (previous_roles - new_roles) & roles_configurados
+    sin_responsables = [
+        rol for rol in sorted(roles_pendientes)
+        if not db.scalar(
+            select(UsuarioRol.usuario_id).join(Usuario, Usuario.id == UsuarioRol.usuario_id)
+            .where(UsuarioRol.rol == rol, Usuario.activo == True)
+        )
+    ]
     db.commit()
     flash(
         request,
@@ -926,7 +932,8 @@ def update_role(
         + ", ".join(permissions.role_label(r) for r in permissions.sorted_roles(user))
         + ".",
     )
-    _flash_tdr_cerrados(request, db, cerrados)
+    if sin_responsables:
+        flash(request, "Estos pasos quedaron sin responsables: " + ", ".join(sin_responsables) + ".", "warning")
     return RedirectResponse("/admin/usuarios", status_code=303)
 
 

@@ -242,10 +242,14 @@ class AlertasPlazos(BaseQA):
         self.assertNotIn(("TDR", self.tdr_pend.codigo), a2)  # no está en el flujo TDR
         self.assertNotIn(("APROBACION", self.en_aprob.codigo), a2)  # es el analista, no aprueba
         self.assertEqual(self.tipos(self.alertas(self.s1, dias)), [("APROBACION", self.en_aprob.codigo)])
-        self.assertEqual(self.alertas(self.s2, dias), [])
+        self.assertEqual(self.tipos(self.alertas(self.s2, dias)), [("APROBACION", self.en_aprob.codigo)])
         self.assertEqual(self.tipos(self.alertas(self.autor, dias)), [("TDR", self.tdr_pend.codigo)])
-        # Un Gerente General fuera de la ruta no recibe aprobaciones.
-        self.assertEqual(self.alertas(self.usuario("GERENTE_GENERAL"), dias), [])
+        # Todas las personas activas del rol configurado reciben la alerta.
+        self.assertEqual(self.tipos(self.alertas(self.usuario("GERENTE_GENERAL"), dias)),
+                         [("APROBACION", self.en_aprob.codigo)])
+        self.assertNotIn(("APROBACION", self.en_aprob.codigo),
+                         self.tipos(self.alertas(self.usuario("USUARIO"), dias)))
+        self.assertEqual(self.alertas(self.usuario("GERENTE_GENERAL", activo=False), dias), [])
         # Inactivo: nada
         inactivo = self.usuario("ADMINISTRADOR", activo=False)
         self.assertEqual(alertas.calcular_alertas(self.db, inactivo), [])
@@ -301,7 +305,7 @@ class AlertasPlazos(BaseQA):
         destinatarios = {p[0] for p, _a, _c in enviados}
         for u in (self.admin_u, self.a1, self.a2, self.s1, self.autor):
             self.assertIn(u.correo, destinatarios)
-        self.assertNotIn(self.s2.correo, destinatarios)
+        self.assertIn(self.s2.correo, destinatarios)
         self.assertEqual(res["enviados"], len(enviados))
         self.assertEqual(self.correos, [])  # nunca por Graph
         semana = alertas.semana_iso(lunes)
