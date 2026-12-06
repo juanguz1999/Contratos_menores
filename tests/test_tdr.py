@@ -10,7 +10,7 @@ import zipfile
 from urllib.parse import unquote
 from pathlib import Path
 
-from _base import PruebaIntegracion, CARPETA_SUBIDAS, PDF_MINIMO
+from _base import PruebaIntegracion, PDF_MINIMO
 
 from app.services.tdr import config_bienes, config_servicios, ia
 
@@ -245,6 +245,7 @@ class ValidacionPrevia(BaseQA):
 class CargaTdr(BaseQA):
     def setUp(self):
         super().setUp()
+        self.parchar(firma_digital, "validar_pdf", firma_falsa("SIN_FIRMA"))
         self.area = self.usuario("USUARIO", "Área Usuaria QA")
         self.jefe = self.usuario("USUARIO", "Jefe Área QA")
         self.analista = self.usuario("ANALISTA_COMPRAS", "Analista QA")
@@ -264,6 +265,26 @@ class CargaTdr(BaseQA):
             a.pop("informe")
         a.update(cambios)
         return {k: v for k, v in a.items() if v is not None}
+
+    def test_carga_sin_jefe_en_ruta_de_firma(self):
+        from app.models import ConfiguracionFirmaPaso
+
+        self.db.query(ConfiguracionFirmaPaso).filter(ConfiguracionFirmaPaso.tipo == "TDR").delete()
+        self.db.add(ConfiguracionFirmaPaso(tipo="TDR", orden=1, rol="AREA_USUARIA"))
+        self.db.flush()
+
+        respuesta = self.cl.post(
+            "/tdr-eett/subir", data=self.datos(jefe_area_id=""),
+            files={"file": self.pdf("tdr.pdf")},
+        )
+
+        self.assertEqual(respuesta.status_code, 303)
+        self.assertRegex(respuesta.headers["location"], r"^/tdr-eett/\d+$")
+        tid = int(respuesta.headers["location"].rsplit("/", 1)[1])
+        self.assertIsNone(self.sql(
+            "SELECT JefeAreaId FROM cm.TdrFirmado WHERE TdrFirmadoId=:i", i=tid,
+        ).scalar())
+        self.assertFalse(any(self.jefe.correo in correo["para"] for correo in self.correos))
 
     def test_listado_tdr_carga_con_confirmacion_de_anexos(self):
         self.assertEqual(self.cl.get("/tdr-eett").status_code, 200)
@@ -425,6 +446,14 @@ class CargaTdr(BaseQA):
         self.assertNotIn("tdr_firmado_form_previo", self.sesion_de(self.cl))
 
     def test_rechazos_conservan_datos(self):
+        from app.models import ConfiguracionFirmaPaso
+
+        self.db.query(ConfiguracionFirmaPaso).filter(ConfiguracionFirmaPaso.tipo == "TDR").delete()
+        self.db.add_all([
+            ConfiguracionFirmaPaso(tipo="TDR", orden=1, rol="AREA_USUARIA"),
+            ConfiguracionFirmaPaso(tipo="TDR", orden=2, rol="JEFE_AREA"),
+        ])
+        self.db.flush()
         casos = [
             (self.datos(tipo_documento="OTRO"), self.archivos(), "tipo_documento", "TDR o unas EETT"),
             (self.datos(denominacion="  "), self.archivos(), "denominacion", "denominación"),
@@ -483,7 +512,7 @@ class VerificacionSecuencial(BaseQA):
 
     def test_flujo_completo(self):
         import fitz
-        ruta_original = Path(CARPETA_SUBIDAS) / "tdr-sin-hoja.pdf"
+        ruta_original = self.carpeta_subidas / "tdr-sin-hoja.pdf"
         with fitz.open() as pdf:
             pdf.new_page()
             pdf.save(ruta_original)
@@ -710,7 +739,7 @@ class AnexosTdr(BaseQA):
 
     def test_firma_del_anexo_al_verlo(self):
         # Al ver un anexo en el visor, el panel de firma muestra la de ese anexo.
-        ruta = Path(CARPETA_SUBIDAS) / "anexo-firma-qa.pdf"
+        ruta = self.carpeta_subidas / "anexo-firma-qa.pdf"
         ruta.write_bytes(PDF_MINIMO)
         t = self.tdr(self.autor, informe_url_archivo=str(ruta), informe_nombre_archivo=ruta.name)
         r = self.cliente(self.a1.correo).get(f"/tdr-eett/{t.id}/anexo/informe/firma")
