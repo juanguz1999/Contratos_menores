@@ -1,0 +1,417 @@
+﻿390px /
+390px /requerimientos
+390px /expedientes
+390px /mis-expedientes
+390px /aprobaciones
+390px /tdr
+390px /tdr-eett
+390px /firmas
+390px /cmn
+390px /admin/usuarios
+390px /admin/asignaciones
+390px /admin/flujos
+390px /auditoria
+390px /configuracion
+390px /ayuda
+390px /notificaciones
+390px /documentos-tecnicos/nuevo
+390px /directorio-proveedores
+390px /directorio-proveedores/nuevo
+390px /mi-sello
+390px /presupuesto
+390px /tdr-eett/384
+390px /expedientes/455
+390px /expedientes/455/revision
+390px /documentos-tecnicos/384
+390px /qa-tdr-documentos-posteriores
+390px /login
+390px /qa-postor-correo
+390px /qa-postor-codigo
+390px /qa-postor-error
+390px /qa-error
+390px /qa-analista-tdr
+{
+  "vistas": 32,
+  "plantillas_sin_renderizar": [],
+  "anchos": 1,
+  "temas": 2,
+  "consistencia": {
+    "/": {
+      "heading": [
+        "23.1px",
+        "27.72px",
+        "700"
+      ],
+      "cardRadius": "16px",
+      "buttonRadius": null,
+      "feature": null
+    },
+    "/requerimientos": {
+      "heading": [
+        "23.1px",
+        "27.72px",
+        "700"
+      ],
+      "cardRadius": null,
+      "buttonRadius": "10px",
+      "feature": [
+        "16px",
+        "20px",
+        "20px"
+      ]
+    },
+    "/expedientes": {
+      "heading": [
+        "23.1px",
+        "27.72px",
+        "700"
+      ],
+      "cardRadius": "16px",
+      "buttonRadius": "10px",
+      "feature": [
+        "16px",
+        "20px",
+        "20px"
+      ]
+    },
+    "/mis-expedientes": {
+      "heading": [
+        "23.1px",
+        "27.72px",
+        "700"
+      ],
+      "cardRadius": null,
+      "buttonRadius": null,
+      "feature": [
+        "16px",
+        "20px",
+        "20px"
+      ]
+    },
+    "/aprobaciones": {
+      "heading": [
+        "23.1px",
+        "27.72px",
+        "700"
+      ],
+      "cardRadius": "16px",
+      "buttonRadius": null,
+      "feature": null
+    },
+    "/tdr": {
+      "heading": [
+        "23.1px",
+        "27.72px",
+        "700"
+      ],
+      "cardRadius": "16px",
+      "buttonRadius": "10px",
+      "feature": null
+    },
+    "/tdr-eett": {
+      "heading": [
+        "23.1px",
+        "27.72px",
+        "700"
+      ],
+      "cardRadius": null,
+      "buttonRadius": "10px",
+      "feature": [
+        "15px",
+        "22px",
+        "20px"
+      ]
+    },
+    "/firmas": {
+      "heading": [
+        "23.1px",
+        "27.72px",
+        "700"
+      ],
+      "cardRadius": "16px",
+      "buttonRadius": "10px",
+      "feature": [
+        "16px",
+        "20px",
+        "20px"
+      ]
+    },
+    "/cmn": {
+      "heading": [
+        "23.1px",
+        "27.72px",
+        "700"
+      ],
+      "cardRadius": "16px",
+      "buttonRadius": "10px",
+      "feature": null
+    },
+    "/admin/usuarios": {
+      "heading": [
+        "23.1px",
+        "27.72px",
+        "700"
+      ],
+      "cardRadius": "16px",
+      "buttonRadius": "10px",
+      "feature": [
+        "16px",
+        "20px",
+        "20px"
+      ]
+    },
+    "/admin/asignaciones": {
+      "heading": [
+        "23.1px",
+        "27.72px",
+        "700"
+      ],
+      "cardRadius": "16px",
+      "buttonRadius": "10px",
+      "feature": [
+        "16px",
+        "20px",
+        "20px"
+      ]
+    },
+    "/admin/flujos": {
+      "heading": [
+        "23.1px",
+        "27.72px",
+        "700"
+      ],
+      "cardRadius": "16px",
+      "buttonRadius": "10px",
+      "feature": [
+        "16px",
+        "20px",
+        "20px"
+      ]
+    },
+    "/auditoria": {
+      "heading": [
+        "23.1px",
+        "27.72px",
+        "700"
+      ],
+      "cardRadius": "16px",
+      "buttonRadius": "10px",
+      "feature": null
+    },
+    "/configuracion": {
+      "heading": [
+        "23.1px",
+        "27.72px",
+        "700"
+      ],
+      "cardRadius": null,
+      "buttonRadius": null,
+      "feature": [
+        "16px",
+        "20px",
+        "20px"
+      ]
+    },
+    "/ayuda": {
+      "heading": [
+        "23.1px",
+        "27.72px",
+        "700"
+      ],
+      "cardRadius": "16px",
+      "buttonRadius": "10px",
+      "feature": null
+    },
+    "/notificaciones": {
+      "heading": [
+        "23.1px",
+        "27.72px",
+        "700"
+      ],
+      "cardRadius": "16px",
+      "buttonRadius": null,
+      "feature": null
+    },
+    "/documentos-tecnicos/nuevo": {
+      "heading": [
+        "23.1px",
+        "27.72px",
+        "700"
+      ],
+      "cardRadius": "16px",
+      "buttonRadius": "10px",
+      "feature": null
+    },
+    "/directorio-proveedores": {
+      "heading": [
+        "23.1px",
+        "27.72px",
+        "700"
+      ],
+      "cardRadius": null,
+      "buttonRadius": "10px",
+      "feature": [
+        "16px",
+        "20px",
+        "20px"
+      ]
+    },
+    "/directorio-proveedores/nuevo": {
+      "heading": [
+        "23.1px",
+        "27.72px",
+        "700"
+      ],
+      "cardRadius": "16px",
+      "buttonRadius": "10px",
+      "feature": null
+    },
+    "/mi-sello": {
+      "heading": [
+        "23.1px",
+        "27.72px",
+        "700"
+      ],
+      "cardRadius": "16px",
+      "buttonRadius": "10px",
+      "feature": null
+    },
+    "/presupuesto": {
+      "heading": [
+        "23.1px",
+        "27.72px",
+        "700"
+      ],
+      "cardRadius": "16px",
+      "buttonRadius": "10px",
+      "feature": null
+    },
+    "/tdr-eett/384": {
+      "heading": [
+        "23.1px",
+        "27.72px",
+        "700"
+      ],
+      "cardRadius": "16px",
+      "buttonRadius": "10px",
+      "feature": null
+    },
+    "/expedientes/455": {
+      "heading": [
+        "23.1px",
+        "27.72px",
+        "700"
+      ],
+      "cardRadius": "16px",
+      "buttonRadius": "10px",
+      "feature": null
+    },
+    "/expedientes/455/revision": {
+      "heading": [
+        "23.1px",
+        "27.72px",
+        "700"
+      ],
+      "cardRadius": "16px",
+      "buttonRadius": null,
+      "feature": null
+    },
+    "/documentos-tecnicos/384": {
+      "heading": [
+        "23.1px",
+        "27.72px",
+        "700"
+      ],
+      "cardRadius": "16px",
+      "buttonRadius": "10px",
+      "feature": null
+    },
+    "/qa-tdr-documentos-posteriores": {
+      "heading": [
+        "23.1px",
+        "27.72px",
+        "700"
+      ],
+      "cardRadius": "16px",
+      "buttonRadius": "10px",
+      "feature": null
+    },
+    "/qa-analista-tdr": {
+      "heading": [
+        "23.1px",
+        "27.72px",
+        "700"
+      ],
+      "cardRadius": null,
+      "buttonRadius": "10px",
+      "feature": [
+        "15px",
+        "22px",
+        "20px"
+      ]
+    }
+  },
+  "incidencias": [
+    [
+      "consistencia",
+      "feature",
+      {
+        "/requerimientos": [
+          "16px",
+          "20px",
+          "20px"
+        ],
+        "/expedientes": [
+          "16px",
+          "20px",
+          "20px"
+        ],
+        "/mis-expedientes": [
+          "16px",
+          "20px",
+          "20px"
+        ],
+        "/tdr-eett": [
+          "15px",
+          "22px",
+          "20px"
+        ],
+        "/firmas": [
+          "16px",
+          "20px",
+          "20px"
+        ],
+        "/admin/usuarios": [
+          "16px",
+          "20px",
+          "20px"
+        ],
+        "/admin/asignaciones": [
+          "16px",
+          "20px",
+          "20px"
+        ],
+        "/admin/flujos": [
+          "16px",
+          "20px",
+          "20px"
+        ],
+        "/configuracion": [
+          "16px",
+          "20px",
+          "20px"
+        ],
+        "/directorio-proveedores": [
+          "16px",
+          "20px",
+          "20px"
+        ],
+        "/qa-analista-tdr": [
+          "15px",
+          "22px",
+          "20px"
+        ]
+      }
+    ]
+  ]
+}

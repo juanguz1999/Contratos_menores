@@ -1,0 +1,4 @@
+IF EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = 'CK_TdrFirmado_Estado')
+    ALTER TABLE cm.TdrFirmado DROP CONSTRAINT CK_TdrFirmado_Estado;
+ALTER TABLE cm.TdrFirmado ADD CONSTRAINT CK_TdrFirmado_Estado
+    CHECK (Estado IN ('BORRADOR','PENDIENTE_VERIFICACION','OBSERVADO','PENDIENTE_FIRMA','CONFORME','SUSTITUIDO'));

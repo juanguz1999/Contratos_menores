@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block title %}Por aprobar | Contratos Menores AMSAC{% endblock %}
+{% block heading %}Por aprobar{% endblock %}
+{% block subheading %}Revise los expedientes pendientes en su nivel y registre su decisión.{% endblock %}
+{% block content %}
+<div id="ap-vue-root" hidden data-state='{{ vue_state | tojson }}'></div>
+<script type="module" src="/static/vue/aprobaciones.js?v={{ static_version('vue/aprobaciones.js') }}"></script>
+<div id="ap-jinja-fallback">
+
+<div class="ap-intro card ds-view-hero">
+    <div>
+        <span class="ap-eyebrow">Bandeja de aprobación</span>
+        <p>Revise los expedientes que esperan su decisión. Los más antiguos aparecen primero.</p>
+    </div>
+    <div class="ap-intro-total" aria-label="{{ items | length }} expedientes pendientes">
+        <strong>{{ items | length }}</strong>
+        <span>pendiente{{ "" if items | length == 1 else "s" }}</span>
+    </div>
+</div>
+<details class="lt-ayuda">
+    <summary>¿Cómo funciona la aprobación escalonada?</summary>
+    <p>Primero aprueba el nivel 1, luego el 2, y así sucesivamente. Aquí solo aparecen los expedientes que están en su nivel y que usted aún no decidió. Cuando aprueba el último nivel, el analista ya puede cotizar con los proveedores.</p>
+    {% set ma = modo_aprobacion | default(none) %}
+    {% if ma %}
+    <p>
+        {% if ma.total %}
+        El administrador definió {{ ma.total }} {{ "paso" if ma.total == 1 else "pasos" }} en <b>Flujos de aprobación</b>. Cada persona decide en el orden configurado.
+        {% else %}
+        Aún no hay personas en el flujo de aprobación. Administración debe configurar la ruta antes de enviar expedientes.
+        {% endif %}
+    </p>
+    {% endif %}
+</details>
+
+{% if not erp_disponible %}
+<div class="notice warning" role="status">No se pudo consultar el ERP Spring; el objeto, área y monto pueden aparecer incompletos.</div>
+{% endif %}
+
+{% if propios %}
+<div class="notice warning" role="status">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-triangle-alert"></use></svg>
+    <div>
+        <strong>Expedientes suyos en su nivel de aprobación.</strong>
+        Usted es el analista responsable de {{ propios | length }} expediente{{ "" if propios | length == 1 else "s" }} que está{{ "" if propios | length == 1 else "n" }} en su nivel. No puede aprobarlos: los deciden los demás aprobadores del nivel.
+        <ul class="lt-lista-propios">
+            {% for p in propios %}
+            <li><a href="/expedientes/{{ p.id }}">{{ p.codigo }}</a> (nivel {{ p.nivel_actual }}){% if p.aviso_bloqueo %}: {{ p.aviso_bloqueo }}{% endif %}</li>
+            {% endfor %}
+        </ul>
+    </div>
+</div>
+{% endif %}
+
+<section class="ap-bandeja" aria-label="Expedientes por aprobar">
+{% if items %}
+{# Umbral de alerta configurable (ALERTA_DIAS_APROBACION); rojo al duplicarlo. #}
+{% set umbral = dias_alerta_aprobacion | default(3) %}
+{% set n_atrasados = items | selectattr("dias_esperando") | selectattr("dias_esperando", "ge", umbral) | list | length %}
+<div class="ap-bandeja-head">
+    <div><span class="ap-eyebrow">Decisiones pendientes</span><h2>Expedientes en su nivel</h2></div>
+    {% if n_atrasados %}<span class="status warning">{{ n_atrasados }} con {{ umbral }} día{{ "" if umbral == 1 else "s" }} o más</span>{% endif %}
+</div>
+<div class="ap-lista">
+    {% for e in items %}
+    {% set req = e.requirement or {} %}
+    {% set gravedad = e.alerta.gravedad if e.alerta else ('danger' if e.dias_esperando is not none and e.dias_esperando >= 2 * umbral else ('warning' if e.dias_esperando is not none and e.dias_esperando >= umbral else '')) %}
+    <article class="card ap-item{% if gravedad %} ap-item-{{ gravedad }}{% endif %}">
+        <div class="ap-item-body">
+            <div class="ap-item-top">
+                <a class="ap-code" href="/expedientes/{{ e.id }}/revision">{{ e.codigo }}</a>
+                <span class="status {{ gravedad or 'info' }}">{% if e.dias_esperando == 0 %}Llegó hoy{% elif e.dias_esperando is not none %}Hace {{ e.dias_esperando }} día{{ "" if e.dias_esperando == 1 else "s" }}{% else %}Pendiente{% endif %}</span>
+            </div>
+            <h3>{% if e.erp_disponible %}{{ req.objeto or "Sin descripción" }}{% else %}Objeto no disponible{% endif %}</h3>
+            {% if req.area %}<p class="ap-area">{{ req.area }}</p>{% endif %}
+            <dl class="ap-meta">
+                <div><dt>Requerimiento</dt><dd><span class="ap-requerimiento">{{ e.requisicion_numero }}</span></dd></div>
+                <div><dt>Analista</dt><dd>{{ (e.analista_responsable.nombre or e.analista_responsable.correo) if e.analista_responsable else "Sin asignar" }}</dd></div>
+                <div><dt>Monto</dt><dd>{{ req.monto | moneda(req.moneda, req.moneda_simbolo) }}</dd></div>
+                <div><dt>En su nivel</dt><dd>Nivel {{ e.nivel_actual }} de {{ e.total_niveles }}<small>{% if e.llegada_nivel %}Desde {{ e.llegada_nivel | fecha_hora }}{% else %}Actualizado {{ e.fecha_actualizacion | fecha_hora }}{% endif %}</small></dd></div>
+            </dl>
+        </div>
+        <a class="btn ap-item-action" href="/expedientes/{{ e.id }}/revision">Revisar y decidir <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-arrow-right"></use></svg></a>
+    </article>
+    {% endfor %}
+</div>
+{% else %}
+<div class="empty-state card">
+    <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-circle-check"></use></svg>
+    <strong>No hay expedientes esperando su aprobación</strong>
+    <p>Cuando un expediente llegue a su nivel de aprobación, aparecerá aquí y recibirá un correo.</p>
+</div>
+{% endif %}
+</section>
+</div>
+{% endblock %}

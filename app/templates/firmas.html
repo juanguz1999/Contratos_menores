@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Por firmar | Contratos Menores AMSAC{% endblock %}
+{% block heading %}Por firmar{% endblock %}
+{% block subheading %}Revise los documentos asignados y firme cuando sea su turno.{% endblock %}
+{% block page_styles %}<link rel="stylesheet" href="/static/firmas.css?v={{ static_version('firmas.css') }}">{% endblock %}
+{% block content %}
+<div id="firmas-vue-root" data-state='{{ vue_state | tojson }}' aria-busy="true"></div>
+<script type="module" src="/static/vue/firmas_intro.js?v={{ static_version('vue/firmas_intro.js') }}"></script>
+{% include "_firmaperu.html" %}
+{% endblock %}

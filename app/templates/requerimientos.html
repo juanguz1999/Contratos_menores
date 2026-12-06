@@ -1,0 +1,323 @@
+{% extends "base.html" %}
+{% from "_paginacion.html" import paginacion %}
+
+{# Mismo nombre que el menú; el subtítulo explica de dónde salen. #}
+{% block heading %}Requerimientos{% endblock %}
+{% block subheading %}Consulte los requerimientos aprobados en el ERP Spring y genere sus expedientes.{% endblock %}
+
+{% block page_styles %}<link rel="stylesheet" href="/static/requerimientos.css?v={{ static_version('requerimientos.css') }}"><link rel="stylesheet" href="/static/vue/requerimientos.css?v={{ static_version('vue/requerimientos.css') }}">{% endblock %}
+{% block content %}
+
+{# Solo el administrador y el analista de compras generan expedientes: a los
+   demás roles se les avisa una vez (cabecera), no en cada fila. #}
+{% set puede_generar = is_admin | default(false) or 'ANALISTA_COMPRAS' in (user_roles | default([])) %}
+{% set hay_tdr_conformes = (tdrs_disponibles | default([])) | length > 0 %}
+{% set n_por_verificar = tdr_por_verificar | default(0) %}
+
+{% if source == "error" %}
+<div class="notice warning">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-triangle-alert"></use></svg>
+    <div>
+        <strong>No fue posible consultar el ERP.</strong>
+        {{ error_message or "Revise la conexión con el ERP Spring." }}
+    </div>
+</div>
+{% elif source != "erp" %}
+<div class="notice">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-info"></use></svg>
+    <div>
+        <strong>Integración ERP deshabilitada.</strong>
+        La consulta al ERP está deshabilitada; contacte a TI.
+    </div>
+</div>
+{% endif %}
+
+{# Filtros actuales para los enlaces de paginación (mismo formato que antes:
+   year=…|todos, sort, clasificacion, q, incluir_completados=true). #}
+{% set f_req = filters | default({}) or {} %}
+{% set params_pag = {"year": f_req.year or "todos", "sort": f_req.sort} %}
+{% if f_req.clasificacion %}{% set _ = params_pag.update({"clasificacion": f_req.clasificacion}) %}{% endif %}
+{% if f_req.q %}{% set _ = params_pag.update({"q": f_req.q}) %}{% endif %}
+{% if f_req.incluir_completados %}{% set _ = params_pag.update({"incluir_completados": "true"}) %}{% endif %}
+
+<div class="rq-section-heading ds-list-intro ds-page-feature">
+    <div><span class="rq-eyebrow">CONSULTA DEL ERP SPRING</span><h2>Encuentre un requerimiento</h2><p>Busque por número, descripción, área o solicitante. Después revise el siguiente paso en el resultado.</p></div>
+    {% if not puede_generar %}<span class="rq-readonly">Vista de consulta</span>{% endif %}
+</div>
+
+<div id="rq-vue-root" data-options='{{ {"q": filters.q or "", "clasificacion": filters.clasificacion or "", "year": (filters.year | string) if filters.year else "todos", "sort": filters.sort or "numero", "incluir_completados": filters.incluir_completados, "modificados": filters.modificados, "years": filters.years or []} | tojson }}'></div>
+<script type="module" src="/static/vue/requerimientos.js?v={{ static_version('vue/requerimientos.js') }}"></script>
+
+
+
+<nav class="rq-process" aria-label="Proceso de contratación">
+    <a href="/tdr-eett" class="rq-process-step">TDR/EETT</a>
+    <span aria-hidden="true">/</span>
+    <span class="rq-process-step current" aria-current="step">Requerimientos ERP</span>
+    <span aria-hidden="true">/</span>
+    <a href="/expedientes" class="rq-process-step">Expedientes</a>
+</nav>
+
+{% if source == "erp" and puede_generar and not hay_tdr_conformes %}
+<div class="notice warning rq-sin-tdr" role="status">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-triangle-alert"></use></svg>
+    <div>
+        <strong>Para generar un expediente, primero necesita un TDR/EETT conforme.</strong>
+        {% if n_por_verificar %}Hay {{ n_por_verificar }} {{ "documento pendiente" if n_por_verificar == 1 else "documentos pendientes" }} de verificación.{% endif %} El área usuaria también debe confirmar sus documentos opcionales.
+    </div>
+    <a class="btn sm rq-sin-tdr-btn" href="/tdr-eett{% if n_por_verificar %}?estado=PENDIENTE_VERIFICACION{% endif %}#bandeja">{{ 'Revisar pendientes' if n_por_verificar else 'Ir a TDR/EETT' }}</a>
+</div>
+{% endif %}
+
+<div id="rq-cargando" class="rq-cargando" role="status" aria-live="polite"></div>
+
+{% if items %}
+<div class="rq-resultados-header">
+    <div><span class="rq-eyebrow">RESULTADOS DE LA CONSULTA</span><h2>{{ pagination.total_items }} {{ 'requerimiento' if pagination.total_items == 1 else 'requerimientos' }} <small>encontrados</small></h2></div>
+    {% if source == "erp" and url_exportar is defined and pagination.total_items %}
+    <a class="btn ghost rpt-exportar" href="{{ url_exportar }}" download title="Descarga los {{ pagination.total_items }} requerimientos con los filtros actuales (todas las páginas)">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-download"></use></svg>
+        Exportar a Excel
+    </a>
+    {% endif %}
+</div>
+<div class="lt-toolbar rq-toolbar">
+    {{ paginacion(pagination, params_pag, unidad="requerimientos", posicion="top", siempre_info=true) }}
+</div>
+
+<section id="requirements-grid" class="lt-reqs rq-lista" aria-label="Requerimientos">
+    {% for r in items %}
+        {% set numero = r.numero or r.number or "Sin número" %}
+        {% set estado_codigo = r.estado or r.estado_erp or "SIN ESTADO" %}
+        {% set objeto = r.observacion or r.objeto or "Requerimiento sin descripción" %}
+        {% set clasificacion = r.clasificacion or r.tipo or "SIN CLASIFICACIÓN" %}
+        {% set tipo_documento = r.tipo_documento_tecnico or "DOCUMENTO_TECNICO" %}
+        {% set nombre_documento = r.nombre_documento_tecnico or "Documento técnico" %}
+        {% set area = r.area or r.departamento or r.area_usuaria or "Área no identificada" %}
+        {% set responsable = r.preparada_por_nombre or "Responsable no identificado" %}
+        {% set responsable_email = r.preparada_por_email or "" %}
+        {% set responsable_usuario = r.preparada_por_usuario or "" %}
+        {% set aprobador = r.aprobada_por_nombre or "" %}
+        {% set aprobador_email = r.aprobada_por_email or "" %}
+        {% set fecha = r.fecha_aprobacion or r.fecha or r.approved_at %}
+        {% set moneda_codigo = r.moneda_codigo or r.moneda or "LO" %}
+        {% set monto = r.monto if (r.monto is defined and r.monto is not none) else (r.precio_total if r.precio_total is defined else none) %}
+        {% set estado_texto = {"AP": "Aprobado", "CO": "Completado"}.get(estado_codigo) or r.estado_descripcion or estado_codigo %}
+        {% set meta = area ~ " · Elaborado por " ~ responsable ~ ((" · Aprobado por " ~ aprobador) if aprobador else "") %}
+
+        {# Mismo color en la leyenda y en el borde: verde = Aprobado,
+           azul = Completado (ya tiene orden en el ERP). #}
+        <article
+            class="lt-req {% if estado_codigo == 'AP' %}is-ap{% elif estado_codigo == 'CO' %}is-co{% endif %}"
+            id="req-{{ numero }}"
+            data-search="{{ numero }} {{ objeto }} {{ area }} {{ responsable }} {{ responsable_email }} {{ responsable_usuario }} {{ aprobador }} {{ aprobador_email }} {{ tipo_documento }} {{ nombre_documento }}"
+            data-classification="{{ clasificacion }}"
+        >
+            <div class="lt-req-id">
+                <span class="t-code">{{ numero }}</span>
+                <span class="lt-req-tags">
+                    <span class="lt-doc {% if tipo_documento == 'TDR' %}tdr{% elif tipo_documento == 'EETT' %}eett{% endif %}" title="{{ nombre_documento }}">{{ tipo_documento if tipo_documento != "DOCUMENTO_TECNICO" else "Doc. técnico" }}</span>
+                    {% if estado_codigo != 'AP' %}
+                    <span class="status {% if estado_codigo == 'CO' %}info{% else %}neutral{% endif %}" title="{{ estado_texto }}">{{ estado_texto }}</span>
+                    {% else %}
+                    <span class="status success" title="{{ estado_texto }}">{{ estado_texto }}</span>
+                    {% endif %}
+                </span>
+            </div>
+
+            <div class="lt-req-main">
+                <h3 class="lt-req-obj clamp-2" title="{{ objeto }}">{{ objeto }}</h3>
+                <p class="lt-req-meta" title="{{ meta }}{% if responsable_email %} ({{ responsable_email }}){% endif %}">
+                    <span>{{ area }}</span><span>Solicitado por {{ responsable }}</span>
+                </p>
+            </div>
+
+            <dl class="lt-req-cifras">
+                <div><dt>Aprobado</dt><dd class="lt-req-fecha">{{ fecha | fecha("Pendiente") }}</dd></div>
+                <div><dt>Monto</dt><dd class="lt-req-monto">{{ monto | moneda(moneda_codigo) }}{% if r.monto_soles is defined and r.monto_soles is not none and filters.tipo_cambio %}<small class="rpt-equivalente" title="Equivalente referencial con el tipo de cambio venta {{ '%.3f' | format(filters.tipo_cambio.valor) }}{% if filters.tipo_cambio.fecha %} del {{ filters.tipo_cambio.fecha | fecha }}{% endif %} ({{ filters.tipo_cambio.fuente }})">≈ {{ r.monto_soles | moneda("PEN") }}</small>{% endif %}</dd></div>
+            </dl>
+
+            <div class="lt-req-acc">
+                {% if r.expediente_id and (r.expediente_accesible is not defined or r.expediente_accesible) %}
+                    <div class="rq-next"><span>EXPEDIENTE CREADO</span><a class="btn secondary sm" href="/expedientes/{{ r.expediente_id }}">Ver expediente{% if r.expediente_codigo %} <span class="lt-acc-code">{{ r.expediente_codigo }}</span>{% endif %} <span aria-hidden="true">→</span></a></div>
+                {% elif r.expediente_id %}
+                    {# Lo lleva otro analista: el detalle le daría acceso denegado. #}
+                    <span class="lt-bloqueo rq-row-state" title="Ya tiene expediente{% if r.expediente_codigo %} ({{ r.expediente_codigo }}){% endif %}, a cargo de otro analista.">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-file-text"></use></svg>
+                        <span>Con expediente{% if r.expediente_codigo %} {{ r.expediente_codigo }}{% endif %}, a cargo de otro analista</span>
+                    </span>
+                {% elif estado_codigo == 'CO' %}
+                    <span class="lt-bloqueo rq-row-state" title="Ya completado en el ERP: este requerimiento ya tiene una orden de servicio o compra.">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-circle-check"></use></svg>
+                        <span>Ya tiene orden de servicio o compra en el ERP</span>
+                    </span>
+                {% elif puede_generar %}
+                    {% if tdrs_disponibles | default([]) %}
+                    {# El tipo esperado (SER → TDR; BIE/SUM/ACT → EETT) ordena las
+                       opciones y arma el mensaje de confirmación (ver script). #}
+                    <form action="/requerimientos/{{ numero }}/crear-expediente" method="post" class="req-tdr-form"
+                          data-busy-text="Generando expediente…"
+                          data-numero="{{ numero }}" data-area="{{ area }}"
+                          data-tipo-esperado="{{ tipo_documento if tipo_documento in ['TDR', 'EETT'] else '' }}">
+                        <input type="hidden" name="compania" value="{{ r.compania or '' }}">
+                        {# Si algo falla, se vuelve a esta misma página (filtros y
+                           paginación) y a esta fila. #}
+                        <input type="hidden" name="volver" value="{{ request.url.path }}{% if request.url.query %}?{{ request.url.query }}{% endif %}">
+                        <label class="rq-select-label" for="tdr-{{ loop.index }}">TDR/EETT que respalda el pedido</label>
+                        <div class="lt-gen">
+                            <select id="tdr-{{ loop.index }}" name="tdr_firmado_id" required aria-describedby="tdr-{{ loop.index }}-aviso">
+                                <option value="">{{ tipo_documento if tipo_documento in ['TDR', 'EETT'] else 'TDR / EETT' }} conforme…</option>
+                                {# Primero los del área usuaria del requerimiento. Cada opción
+                                   muestra tipo (en el código), área, denominación y fecha. #}
+                                {% set tdrs_area = r.tdrs_area if r.tdrs_area is defined else [] %}
+                                {% set tdrs_otras = r.tdrs_otras if r.tdrs_otras is defined else tdrs_disponibles %}
+                                {% for grupo, filas, otra_area in [("De esta área", tdrs_area, false), ("Otras áreas", tdrs_otras, true)] if filas %}
+                                <optgroup label="{{ grupo }}">
+                                    {% for t in filas %}
+                                    {% set es_sugerido = r.tdr_sugerido_id is defined and r.tdr_sugerido_id == t.id %}
+                                    <option value="{{ t.id }}" data-tipo="{{ t.tipo_documento }}" data-codigo="{{ t.codigo }}" data-area="{{ t.area_usuaria or 'Sin área' }}"{% if otra_area %} data-otra-area="1"{% endif %}{% if es_sugerido %} selected data-sugerido="1"{% endif %}>{% if es_sugerido %}★ Sugerido · {% endif %}{{ t.codigo }} · {{ t.area_usuaria or "Sin área" }} · {{ t.denominacion | truncate(50) }} · {{ (t.fecha_verificacion or t.fecha_carga) | fecha("") }}</option>
+                                    {% endfor %}
+                                </optgroup>
+                                {% endfor %}
+                            </select>
+                            <button class="btn sm" type="submit" data-busy-text="Generando…">Generar expediente</button>
+                        </div>
+                        {% if r.tdr_sugerido_id is defined and r.tdr_sugerido_id %}
+                        <p class="req-tdr-sugerido">
+                            <span class="req-tdr-sugerido-tag">★ Sugerido</span>
+                            Su nombre u objeto coincide con este requerimiento. Revíselo y pulse <b>Generar</b>.
+                        </p>
+                        {% endif %}
+                        <label class="hint-text">Motivo de vinculación manual, si no hay coincidencia clara
+                            <input name="motivo_vinculacion" maxlength="2000" placeholder="Explique por qué corresponde este TDR/EETT">
+                        </label>
+                        <p class="req-tdr-aviso" id="tdr-{{ loop.index }}-aviso" aria-live="polite"></p>
+                    </form>
+                    {% else %}
+                    <span class="rq-pending-status"><span class="rq-pending-dot" aria-hidden="true"></span>Esperando TDR/EETT conforme</span>
+                    {% endif %}
+                {% else %}
+                    {# Sin permiso para generar: la nota va una sola vez en la cabecera. #}
+                    <span class="lt-bloqueo">Sin expediente generado</span>
+                {% endif %}
+            </div>
+        </article>
+    {% endfor %}
+</section>
+
+{{ paginacion(pagination, params_pag, unidad="requerimientos", posicion="bottom") }}
+{% else %}
+<section class="card">
+<div class="empty-state">
+    <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-package-check"></use></svg>
+    {% if source == "erp" %}
+    {% set periodo = ("en " ~ filters.year) if filters.year else "en el ERP" %}
+    {% set nombre_clasificacion = {"SER": "servicios", "BIE": "bienes", "ACT": "activos", "SUM": "suministros"}.get(filters.clasificacion, "") %}
+    {% if filters.q %}
+    <strong>Ningún requerimiento coincide con «{{ filters.q }}»</strong>
+    <p>Revise el texto buscado{% if filters.year %}, <a href="?year=todos&q={{ filters.q | urlencode }}">busque en todos los años</a>{% endif %} o <a href="/requerimientos">limpie los filtros</a>.</p>
+    {% elif nombre_clasificacion %}
+    <strong>No hay requerimientos de {{ nombre_clasificacion }} aprobados {{ periodo }}</strong>
+    <p>Pruebe con otra clasificación u otro año, o <a href="/requerimientos">limpie los filtros</a>.</p>
+    {% else %}
+    <strong>No hay requerimientos {{ "aprobados ni completados" if filters.incluir_completados else "aprobados" }} {{ periodo }}</strong>
+    <p>{% if filters.year %}Elija otro año en el filtro «Año» para ver los de años anteriores.{% else %}El ERP Spring no devolvió requerimientos aprobados.{% endif %}</p>
+    {% endif %}
+    {% else %}
+    <strong>No hay requerimientos disponibles</strong>
+    <p>Verifique la conexión con el ERP o contacte al administrador del sistema.</p>
+    {% endif %}
+</div>
+</section>
+{% endif %}
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    // Los filtros se resuelven en el servidor sobre todos los requerimientos
+    // del ERP. El usuario los aplica explícitamente después de elegirlos.
+    const cargando = document.getElementById("rq-cargando");
+
+    function avisarConsulta() {
+        if (!cargando) return;
+        cargando.textContent = "Consultando ERP…";
+        cargando.classList.add("visible");
+        document.body.classList.add("rq-consultando");
+    }
+    // Al volver con "Atrás" la página puede restaurarse con el aviso puesto.
+    window.addEventListener("pageshow", function () {
+        if (cargando) { cargando.classList.remove("visible"); cargando.textContent = ""; }
+        document.body.classList.remove("rq-consultando");
+    });
+
+    document.querySelectorAll(".lt-pag a.lt-pag-btn").forEach(function (enlace) {
+        enlace.addEventListener("click", function (event) {
+            if (event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) return;
+            avisarConsulta();
+        });
+    });
+
+    // ---- Selector de TDR / EETT al generar el expediente ----
+    // Primero las opciones del tipo que corresponde a la clasificación del
+    // requerimiento (SER → TDR; bienes/suministros → EETT); las demás
+    // quedan al final marcadas "(tipo no coincide)". La confirmación
+    // resume requerimiento, documento y área antes de crear el expediente.
+    document.querySelectorAll("form.req-tdr-form").forEach(function (tdrForm) {
+        const select = tdrForm.querySelector("select[name=tdr_firmado_id]");
+        const aviso = tdrForm.querySelector(".req-tdr-aviso");
+        const esperado = tdrForm.dataset.tipoEsperado || "";
+        if (!select) return;
+
+        if (esperado) {
+            // Se reordena dentro de cada grupo ("De esta área" / "Otras
+            // áreas") para no mezclar las opciones de un grupo con el otro.
+            const grupos = select.querySelectorAll("optgroup");
+            const contenedores = grupos.length ? Array.prototype.slice.call(grupos) : [select];
+            let hayCoincidencia = false;
+            contenedores.forEach(function (contenedor) {
+                const opciones = Array.prototype.slice.call(contenedor.children).filter(function (o) { return o.tagName === "OPTION" && o.value; });
+                const coinciden = opciones.filter(function (o) { return o.dataset.tipo === esperado; });
+                const noCoinciden = opciones.filter(function (o) { return o.dataset.tipo !== esperado; });
+                if (coinciden.length) hayCoincidencia = true;
+                coinciden.concat(noCoinciden).forEach(function (o) { contenedor.appendChild(o); });
+                noCoinciden.forEach(function (o) {
+                    o.textContent = o.textContent + " (tipo no coincide)";
+                });
+            });
+            if (!hayCoincidencia && aviso) {
+                aviso.textContent = "No hay " + esperado + " conformes disponibles; este requerimiento normalmente se respalda con " + esperado + ".";
+            }
+        }
+
+        // El aviso "Sugerido" solo mientras siga elegido el documento sugerido.
+        const sugeridoAviso = tdrForm.querySelector(".req-tdr-sugerido");
+        function actualizar() {
+            const elegida = select.options[select.selectedIndex];
+            if (sugeridoAviso) sugeridoAviso.hidden = !(elegida && elegida.dataset.sugerido === "1");
+            if (!elegida || !elegida.value) {
+                tdrForm.removeAttribute("data-confirm");
+                if (aviso && esperado && aviso.dataset.fijo !== "1") aviso.textContent = "";
+                return;
+            }
+            const codigo = elegida.dataset.codigo || elegida.textContent;
+            let mensaje = "¿Generar el expediente del requerimiento " + tdrForm.dataset.numero +
+                " (" + tdrForm.dataset.area + ") con " + codigo + "?";
+            if (esperado && elegida.dataset.tipo !== esperado) {
+                mensaje += "\n\nAtención: eligió un documento " + elegida.dataset.tipo + " y este requerimiento normalmente se respalda con " + esperado + ".";
+                if (aviso) aviso.textContent = "El documento elegido es " + elegida.dataset.tipo + "; para este requerimiento se espera " + esperado + ".";
+            } else if (aviso && esperado) {
+                aviso.textContent = "";
+            }
+            if (elegida.dataset.otraArea === "1") {
+                mensaje += "\n\nAtención: el documento es de otra área (" + (elegida.dataset.area || "sin área") + ").";
+            }
+            mensaje += "\n\nEl documento quedará vinculado a este expediente y no podrá usarse en otro. Este vínculo no se puede deshacer.";
+            tdrForm.setAttribute("data-confirm", mensaje);
+        }
+        if (aviso && aviso.textContent) aviso.dataset.fijo = "1";
+        select.addEventListener("change", actualizar);
+        actualizar();
+    });
+});
+</script>
+
+{% endblock %}

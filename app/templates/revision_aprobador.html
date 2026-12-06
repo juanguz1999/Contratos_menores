@@ -1,0 +1,54 @@
+﻿{% extends "base.html" %}
+{% block heading %}Revisar y decidir{% endblock %}
+{% block subheading %}Consulte los documentos del expediente antes de registrar su decisión.{% endblock %}
+{% block crumb %}{% if nav_aprobaciones | default(false) %}<a class="volver" href="/aprobaciones">← Por aprobar</a>{% else %}<a class="volver" href="/expedientes/{{ e.id }}">← Expediente {{ e.codigo }}</a>{% endif %}{% endblock %}
+{% block page_styles %}<link rel="stylesheet" href="/static/revision_aprobador_vue.css?v={{ static_version('revision_aprobador_vue.css') }}">{% endblock %}
+{% block content %}
+{% set req = e.requirement or {} %}
+{% set erp = e.erp or {} %}
+{% set niveles = (aprobacion.niveles if aprobacion else []) or [] %}
+{% set es_ultimo_nivel = (niveles | length > 0) and aprobacion.nivel_actual == niveles[-1].nivel %}
+{% set fue_rechazado = e.estado == 'CANCELADO' and (revisiones_expediente | selectattr('decision', 'equalto', 'RECHAZADO') | list | length > 0) %}
+{% set aun_no_enviado = e.estado == 'PENDIENTE_ENVIO_APROBACION' %}
+{% set documentos = [] %}
+{% for clave in ['tecnico', 'proveedores', 'informe', 'formato'] %}{% for d in documentos_revision if d.clave == clave %}{% set _ = documentos.append({'key': d.clave, 'title': d.titulo, 'url': d.url, 'required': d.obligatorio, 'help': d.ayuda}) %}{% endfor %}{% endfor %}
+{% set niveles_vue = [] %}
+{% for nivel in niveles %}{% set personas = [] %}{% for fila in nivel.detalle %}{% set _ = personas.append({'name': (fila.aprobador.nombre_completo or fila.aprobador.correo) if fila.aprobador else 'Sin asignar', 'approved': fila.aprobado}) %}{% endfor %}{% set _ = niveles_vue.append({'number': nivel.nivel, 'status': nivel.situacion, 'people': personas}) %}{% endfor %}
+{% set historial_vue = [] %}
+{% for revision in revisiones_expediente %}{% set _ = historial_vue.append({'decision': revision.decision, 'label': revision.decision|estado_label, 'name': (revision.aprobador.nombre_completo or revision.aprobador.correo) if revision.aprobador else '—', 'level': revision.nivel, 'date': revision.fecha_revision|fecha_hora, 'observation': revision.observaciones}) %}{% endfor %}
+<div id="revision-aprobador-vue" data-state='{{ {
+  'id': e.id,
+  'code': e.codigo,
+  'status': e.estado,
+  'statusLabel': e.estado_texto or (e.estado|estado_label),
+  'statusTone': e.estado_color if e.estado_texto is defined else (e.estado|estado_clase),
+  'object': req.objeto or 'Requerimiento sin descripción',
+  'amount': req.get('monto')|moneda(req.get('moneda'), erp.get('moneda_simbolo')),
+  'area': req.area or 'Área pendiente de identificar',
+  'requester': req.preparada_por_nombre or 'No identificado en Spring',
+  'requirement': req.number or e.requisicion_numero,
+  'items': items_requerimiento,
+  'analyst': (e.analista_responsable.nombre or e.analista_responsable.correo or 'Sin nombre registrado') if e.analista_responsable else 'Sin asignar',
+  'technicalId': tdr_firmado.id if tdr_firmado else none,
+  'technicalType': tdr_firmado.tipo_documento if tdr_firmado else none,
+  'erpAvailable': erp_disponible,
+  'reply': respuesta_subsanacion,
+  'documents': documentos,
+  'history': historial_vue,
+  'levels': niveles_vue,
+  'currentLevel': aprobacion.nivel_actual if aprobacion else 0,
+  'totalLevels': aprobacion.total_niveles if aprobacion else 0,
+  'lastLevel': es_ultimo_nivel,
+  'canDecide': puede_decidir,
+  'inApproval': en_aprobacion,
+  'notSent': aun_no_enviado,
+  'rejected': fue_rechazado,
+  'alreadyApproved': ya_aprobo,
+  'isApprover': es_aprobador,
+  'blocked': autoaprobacion_bloqueada,
+  'blockReason': motivo_bloqueo,
+  'missingRequired': faltan_obligatorios,
+  'draft': borrador
+} | tojson }}'></div>
+<script type="module" src="/static/vue/revision_aprobador.js?v={{ static_version('vue/revision_aprobador.js') }}"></script>
+{% endblock %}

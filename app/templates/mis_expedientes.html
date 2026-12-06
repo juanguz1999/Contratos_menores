@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Mis expedientes | Contratos Menores AMSAC{% endblock %}
+{% block heading %}Mis expedientes{% endblock %}
+{% block subheading %}Consulte sus expedientes y atienda las tareas que le corresponden.{% endblock %}
+{% block content %}
+<div id="mx-vue-root" hidden data-state='{{ vue_state | tojson }}'></div>
+<script type="module" src="/static/vue/mis_expedientes.js?v={{ static_version('vue/mis_expedientes.js') }}"></script>
+<div id="mx-jinja-fallback">
+{% set vista_sel = vista | default('') %}{% set etapa_act = etapa_sel | default('') %}{% set n_cerrados = total_cerrados | default(0) %}
+<div class="mx-page">
+{% if not erp_disponible %}<div class="notice warning" role="status">No se pudo consultar el ERP Spring; el objeto, área y monto pueden aparecer incompletos.</div>{% endif %}
+<header class="mx-hero ds-page-feature">
+  <div class="mx-hero-copy"><span class="mx-kicker">SU BANDEJA DE TRABAJO</span><h2>{% if summary.me_toca %}Tiene {{ summary.me_toca }} expediente{{ '' if summary.me_toca == 1 else 's' }} por atender{% else %}Sus expedientes están al día{% endif %}</h2><p>{% if summary.me_toca %}Empiece por la acción indicada en cada expediente. También puede consultar los que esperan aprobación o ya terminaron.{% else %}Consulte los expedientes a su cargo y revise cómo avanzan.{% endif %}</p></div>
+  <div class="mx-hero-count" aria-label="{{ summary.me_toca }} expedientes requieren su acción"><strong>{{ summary.me_toca }}</strong><span>requieren<br>su acción</span></div>
+</header>
+<nav class="mx-filtros" aria-label="Filtrar expedientes">
+  <a href="/mis-expedientes?vista=me_toca" class="mx-filtro{{ ' is-active' if vista_sel == 'me_toca' }}"{% if vista_sel == 'me_toca' %} aria-current="page"{% endif %}>Por hacer <b>{{ summary.me_toca }}</b></a>
+  <a href="/mis-expedientes" class="mx-filtro{{ ' is-active' if not vista_sel and not etapa_act and not (ver_cerrados | default(false)) }}"{% if not vista_sel and not etapa_act and not (ver_cerrados | default(false)) %} aria-current="page"{% endif %}>En curso <b>{{ barra.total - n_cerrados }}</b></a>
+  <a href="/mis-expedientes?vista=en_aprobacion" class="mx-filtro{{ ' is-active' if vista_sel == 'en_aprobacion' }}"{% if vista_sel == 'en_aprobacion' %} aria-current="page"{% endif %}>En aprobación <b>{{ summary.en_aprobacion }}</b></a>
+  {% if summary.devueltos %}<a href="/mis-expedientes?vista=devueltos" class="mx-filtro mx-filtro-warning{{ ' is-active' if vista_sel == 'devueltos' }}"{% if vista_sel == 'devueltos' %} aria-current="page"{% endif %}>Devueltos <b>{{ summary.devueltos }}</b></a>{% endif %}
+  <a href="/mis-expedientes?cerrados=true" class="mx-filtro{{ ' is-active' if ver_cerrados | default(false) }}"{% if ver_cerrados | default(false) %} aria-current="page"{% endif %}>Ver todos <b>{{ barra.total }}</b></a>
+</nav>
+<section class="mx-resultados" aria-labelledby="mx-resultados-title">
+  <div class="mx-resultados-head"><div><span class="mx-kicker">EXPEDIENTES A SU CARGO</span><h2 id="mx-resultados-title">{% if etapa_act %}{{ etapa_nombre }}{% elif vista_sel == 'me_toca' %}Por hacer{% elif vista_sel == 'en_aprobacion' %}En aprobación{% elif vista_sel == 'devueltos' %}Devueltos con observaciones{% elif vista_sel == 'completados' %}Culminados{% elif vista_sel == 'cancelados' %}Cancelados o rechazados{% elif ver_cerrados | default(false) %}Todos los expedientes{% else %}En curso{% endif %}</h2></div><div class="mx-resultados-tools"><span class="mx-resultados-count">{{ items | length }} expediente{{ '' if items | length == 1 else 's' }}</span>{% if barra.total %}<form class="mx-etapa-form" action="/mis-expedientes" method="get"><label class="mx-etapa-filter">Etapa <select name="etapa" aria-label="Filtrar por etapa"><option value=""{{ ' selected' if not etapa_act }}>Todas las etapas</option>{% for e in barra.etapas %}<option value="{{ e.clave }}"{{ ' selected' if etapa_act == e.clave }}{{ ' disabled' if not e.cantidad }}>{{ e.nombre }} ({{ e.cantidad }})</option>{% endfor %}</select></label><button class="btn ghost sm" type="submit">Ver etapa</button></form>{% if barra.cancelados.cantidad %}<a class="mx-cancelados" href="/mis-expedientes?vista=cancelados">Cancelados o rechazados ({{ barra.cancelados.cantidad }})</a>{% endif %}{% endif %}</div></div>
+  {% if items %}<div class="mx-list">
+    {% for e in items %}{% set req = e.requirement or {} %}
+    <article class="mx-item{{ ' mx-item-warning' if e.devuelto }}">
+      <div class="mx-item-main"><div class="mx-item-top"><a href="/expedientes/{{ e.id }}" class="mx-code">{{ e.codigo }}</a><span class="mx-req">Requerimiento {{ e.requisicion_numero }}</span></div><h3>{{ req.objeto if e.erp_disponible and req.objeto else 'Objeto no disponible' }}</h3><div class="mx-item-bottom">{% if req.area %}<span class="mx-area">{{ req.area }}</span>{% endif %}<span class="status {{ e.estado_color }}">{{ e.estado_texto }}</span>{% if e.nivel_actual %}<span class="mx-level">Nivel {{ e.nivel_actual }} de {{ e.total_niveles }}</span>{% endif %}{% if e.alerta %}<a class="rpt-marca {{ e.alerta.gravedad }}" href="{{ e.alerta.url }}" title="{{ e.alerta.detalle }}">{{ e.alerta.marca or e.alerta.detalle }}</a>{% endif %}</div></div>
+      <div class="mx-item-next"><span>PRÓXIMO PASO</span>{% if e.estado in ['CULMINADO', 'CANCELADO', 'PENDIENTE_APROBACION'] %}<strong>{{ e.siguiente_paso }}</strong><a class="mx-open" href="/expedientes/{{ e.id }}">Ver expediente ↗</a>{% else %}<a class="mx-action" href="{{ e.siguiente_paso_url }}">{{ e.siguiente_paso }} <span aria-hidden="true">→</span></a>{% endif %}</div>
+    </article>{% endfor %}
+  </div>{% else %}<div class="mx-empty"><div class="mx-empty-icon" aria-hidden="true">✓</div><h3>{% if etapa_act %}No hay expedientes en {{ etapa_nombre }}{% elif vista_sel == 'me_toca' %}No tiene acciones pendientes{% elif vista_sel %}No hay expedientes en esta categoría{% elif n_cerrados %}No tiene expedientes en curso{% else %}Aún no tiene expedientes a su cargo{% endif %}</h3><p>{% if n_cerrados and not vista_sel and not etapa_act %}Puede consultar los expedientes terminados en «Ver todos».{% elif not barra.total and not barra.cancelados.cantidad %}Los expedientes que cree o le asignen aparecerán aquí.{% else %}Seleccione otro filtro para consultar sus expedientes.{% endif %}</p>{% if vista_sel or etapa_act %}<a href="/mis-expedientes" class="btn secondary sm">Ver expedientes en curso</a>{% elif not barra.total and not barra.cancelados.cantidad %}<a href="/requerimientos" class="btn secondary sm">Ir a Requerimientos</a>{% endif %}</div>{% endif %}
+</section>
+</div>
+</div>
+{% endblock %}

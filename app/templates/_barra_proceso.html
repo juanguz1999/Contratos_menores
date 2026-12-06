@@ -1,0 +1,63 @@
+{# Barra del proceso en 7 pasos (definición única en app/proceso.py).
+   Recibe `barra` (proceso.barra + url de cada bloque, url_todas y ámbito).
+   Cada bloque es un enlace que filtra la lista por su etapa; la elegida
+   lleva aria-current. Los cancelados o rechazados van aparte, al final.
+   Estilos: "v3 :: BARRA DE PROCESO" en app.css. #}
+{% if barra and (barra.total or barra.cancelados.cantidad) %}
+{% set sel = barra.etapa_sel %}
+<nav class="pb-barra" aria-labelledby="pb-titulo" data-tour="barra-proceso">
+    <div class="pb-cab">
+        <h2 class="pb-titulo" id="pb-titulo">Expedientes por etapa <span class="pb-ambito">{{ barra.ambito }}</span></h2>
+        <div class="pb-cab-acc">
+            {% if sel %}<a class="pb-enlace" href="{{ barra.url_todas }}">Todas las etapas ({{ barra.total }})</a>
+            {% else %}<span class="pb-todas" aria-current="true">Todas las etapas: <b>{{ barra.total }}</b></span>{% endif %}
+            {% set c = barra.cancelados %}
+            <a class="pb-cancelados{{ ' activa' if c.activa }}{{ ' vacia' if not c.cantidad }}" href="{{ c.url }}"{% if c.activa %} aria-current="true"{% endif %}
+               aria-label="{{ c.nombre }}: {{ c.cantidad }} expediente{{ '' if c.cantidad == 1 else 's' }}{{ ' (filtro aplicado)' if c.activa }}">
+                {{ c.nombre }} <b>{{ c.cantidad }}</b>
+            </a>
+        </div>
+    </div>
+    {% if barra.total %}<div class="pb-desliza">
+        <ol class="pb-lista">
+            {% for e in barra.etapas %}
+            <li>
+                <a class="pb-paso {{ 'activa' if e.activa else ('con' if e.cantidad else 'vacia') }}" href="{{ e.url }}"{% if e.activa %} aria-current="true"{% endif %}
+                   aria-label="Paso {{ e.n }}, {{ e.nombre }}: {{ e.cantidad }} expediente{{ '' if e.cantidad == 1 else 's' }}{{ ' (filtro aplicado)' if e.activa }}">
+                    {% set iconos = ['file-text', 'clipboard-check', 'users-round', 'circle-check', 'package-check', 'send', 'award'] %}
+                    <span class="pb-paso-superior" aria-hidden="true">
+                        <span class="pb-icono"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="/static/vendor/lucide/icons.svg#lucide-{{ iconos[e.n - 1] }}"></use></svg></span>
+                        <strong class="pb-cant">{{ e.cantidad }}</strong>
+                    </span>
+                    <span class="pb-n" aria-hidden="true">Paso {{ e.n }}</span>
+                    <span class="pb-nombre" aria-hidden="true">{{ e.nombre }}</span>
+                </a>
+            </li>
+            {% endfor %}
+        </ol>
+    </div>{% endif %}
+</nav>
+<script>
+// En pantallas angostas la barra se desplaza en horizontal: se marca con un
+// degradado el lado por el que quedan etapas ocultas y se lleva a la vista
+// la etapa elegida.
+(function () {
+    var caja = document.querySelector(".pb-barra .pb-desliza");
+    var lista = caja && caja.querySelector(".pb-lista");
+    if (!lista) return;
+    function marcar() {
+        var max = lista.scrollWidth - lista.clientWidth;
+        caja.classList.toggle("hay-izq", lista.scrollLeft > 2);
+        caja.classList.toggle("hay-der", max - lista.scrollLeft > 2);
+    }
+    lista.addEventListener("scroll", marcar, { passive: true });
+    window.addEventListener("resize", marcar);
+    var activa = lista.querySelector('[aria-current="true"]');
+    if (activa && lista.scrollWidth > lista.clientWidth) {
+        var li = activa.parentElement;
+        lista.scrollLeft = Math.max(0, li.offsetLeft - (lista.clientWidth - li.offsetWidth) / 2);
+    }
+    marcar();
+})();
+</script>
+{% endif %}

@@ -1,0 +1,247 @@
+{% extends "base.html" %}
+
+{% block heading %}Cuadro de necesidades{% endblock %}
+{% block subheading %}Cuadro Multianual de Necesidades (CMN): el Excel con lo que cada área planifica contratar en el período.{% endblock %}
+
+{% block content %}
+{% set puede_gestionar = puede_gestionar_cmn | default(true) %}
+{% set max_mb = max_excel_mb | default(20) %}
+
+<div class="notice">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-info"></use></svg>
+    <div>
+        <strong>Un solo cuadro vigente.</strong>
+        El CMN es el Anexo N.° 02 de la directiva de contrataciones. Si hay cambios, se vuelve a subir el Excel completo y reemplaza al anterior.
+    </div>
+</div>
+
+{% if puede_gestionar and analisis %}
+{# Paso 2: vista previa de lo analizado; el cuadro vigente aún no cambió. #}
+{% set a = analisis %}
+<div class="card cmn-preview" id="vista-previa">
+    <span class="status info">Vista previa: todavía no se guardó nada</span>
+    <h2 class="lt-h2">{{ a.nombre_archivo }}</h2>
+    <p class="hint-text">Analizado el {{ a.fecha }}{% if a.hoja %} &middot; datos tomados de la hoja «{{ a.hoja }}»{% endif %}. Revise los datos y confirme para {{ "reemplazar el cuadro vigente" if cuadro else "registrar el cuadro" }}.</p>
+
+    <div class="kpi-grid lt-kpis">
+        <div class="kpi"><strong class="kpi-value">{{ a.periodo or "No detectado" }}</strong><span class="kpi-label">Período</span></div>
+        <div class="kpi"><strong class="kpi-value lt-kpi-texto">{{ a.entidad or "No detectada (se usará ACTIVOS MINEROS SAC)" }}</strong><span class="kpi-label">Entidad</span></div>
+        <div class="kpi"><strong class="kpi-value">{{ a.cantidad_items }}</strong><span class="kpi-label">Ítems</span></div>
+        <div class="kpi"><strong class="kpi-value">{{ a.monto_total | moneda('PEN', vacio='S/ 0.00') }}</strong><span class="kpi-label">Monto total</span></div>
+    </div>
+
+    {% if a.hojas_ignoradas %}
+    <p class="cmn-preview-sub">Hojas ignoradas ({{ a.hojas_ignoradas | length }})</p>
+    <ul class="cmn-preview-lista">
+        {% for h in a.hojas_ignoradas %}
+        <li><b>{{ h.hoja }}</b>: {{ h.motivo }}</li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+
+    {% if a.total_advertencias %}
+    <p class="cmn-preview-sub cmn-preview-warn">Advertencias por fila ({{ a.total_advertencias }})</p>
+    <p class="hint-text" style="margin: 0 0 8px;">No impiden registrar el cuadro, pero revise que sea lo esperado. Si algo está mal, corrija el Excel y vuelva a analizarlo.</p>
+    <div class="table-responsive cmn-preview-tabla">
+        <table class="data-table">
+            <thead><tr><th scope="col" style="width: 110px;">Fila del Excel</th><th scope="col">Advertencia</th></tr></thead>
+            <tbody>
+                {% for adv in a.advertencias %}
+                <tr><td data-label="Fila">{{ adv.fila }}</td><td data-label="Advertencia">{{ adv.mensaje }}</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if a.total_advertencias > a.advertencias | length %}
+    <p class="hint-text u-mt-6">Se muestran las primeras {{ a.advertencias | length }} de {{ a.total_advertencias }} advertencias.</p>
+    {% endif %}
+    {% else %}
+    <p class="cmn-preview-ok">Sin advertencias: todas las filas se leyeron correctamente.</p>
+    {% endif %}
+
+    <div class="cmn-preview-acciones">
+        <form action="/cmn/confirmar" method="post" class="cmn-confirmar" data-busy-text="Guardando cuadro…"
+              data-confirm="{% if cuadro %}¿Reemplazar el cuadro {{ cuadro.periodo }} vigente ({{ cuadro.cantidad_items }} ítems) por el analizado ({{ a.cantidad_items }} ítems)? Los ítems actuales dejarán de mostrarse; su Excel original se conserva en el servidor como respaldo.{% else %}¿Registrar el cuadro analizado ({{ a.cantidad_items }} ítems)?{% endif %}">
+            <input type="hidden" name="token" value="{{ a.token }}">
+            {% if not a.periodo %}
+            <div class="field-group">
+                <label for="cmn-periodo">Período del cuadro (año) <span class="cmn-obligatorio">Obligatorio</span></label>
+                <input id="cmn-periodo" type="number" name="periodo" min="2000" max="2100" step="1" required
+                       placeholder="{{ anio_actual }}" aria-describedby="cmn-periodo-ayuda" style="max-width: 160px;">
+                <small id="cmn-periodo-ayuda" class="hint-text">No se encontró «PERIODO» en el Excel ni un año en el encabezado del importe.</small>
+            </div>
+            {% endif %}
+            <button class="btn" type="submit">{{ "Confirmar reemplazo" if cuadro else "Confirmar registro" }}</button>
+        </form>
+        <form action="/cmn/cancelar" method="post" data-busy-text="Cancelando…">
+            <button class="btn ghost" type="submit">Cancelar</button>
+        </form>
+    </div>
+</div>
+{% elif puede_gestionar %}
+<div class="card">
+    <h2>{{ "Reemplazar cuadro" if cuadro else "Registrar cuadro" }}</h2>
+    {% if cuadro %}
+    <p class="hint-text u-mb-12">
+        Primero se analiza el Excel y verá una vista previa; el cuadro {{ cuadro.periodo }} vigente ({{ cuadro.cantidad_items }} ítems) solo se reemplaza cuando la confirme. Su Excel original se conserva en el servidor como respaldo.
+    </p>
+    {% endif %}
+    <form class="upload-zone full cmn-subida" action="/cmn/analizar" method="post" enctype="multipart/form-data"
+          data-busy-text="Analizando el Excel…">
+        <b>Adjunte el Excel del Cuadro Multianual de Necesidades</b>
+        <p>Se detecta automáticamente el período, la entidad y todas las partidas de gasto. ¿No tiene el formato? <a href="/cmn/plantilla">Descargar plantilla</a>.</p>
+        <label class="cmn-file-label" for="cmn-file">Archivo Excel (.xlsx o .xlsm, máx. {{ max_mb }} MB)</label>
+        <input type="file" id="cmn-file" name="file" accept=".xlsx,.xlsm" data-max-mb="{{ max_mb }}" required>
+        <button class="btn" type="submit">Analizar Excel</button>
+    </form>
+</div>
+{% endif %}
+
+{% if cuadro %}
+<div class="lt-seccion-head">
+    <div>
+        <h2 class="lt-h2">{{ cuadro.entidad or "Entidad no identificada" }} · Período {{ cuadro.periodo }} <span class="status ok">Vigente</span></h2>
+        <p class="lt-muted">
+            {{ cuadro.cantidad_items }} ítems registrados el {{ cuadro.fecha_registro | fecha_hora }}
+            por {{ (cuadro.registrado_por.nombre_completo or cuadro.registrado_por.correo) if cuadro.registrado_por else "—" }}.
+            Archivo original: <strong>{{ cuadro.nombre_archivo }}</strong>.
+        </p>
+    </div>
+    <div class="lt-seccion-acc">
+        <a class="btn secondary" href="/cmn/descargar">Descargar Excel original</a>
+        {% if puede_gestionar %}
+        <form action="/cmn/eliminar" method="post"
+              data-confirm="¿Eliminar el cuadro {{ cuadro.periodo }} vigente ({{ cuadro.cantidad_items }} ítems)? Se borrarán sus ítems y su archivo Excel del servidor (no queda respaldo). Esta acción no se puede deshacer."
+              data-busy-text="Eliminando…">
+            <button class="btn danger ghost" type="submit">Eliminar cuadro</button>
+        </form>
+        {% endif %}
+    </div>
+</div>
+
+<div class="kpi-grid lt-kpis">
+    <div class="kpi"><strong class="kpi-value">{{ cuadro.monto_total | moneda('PEN', vacio='S/ 0.00') }}</strong><span class="kpi-label">Monto total</span></div>
+    <div class="kpi"><strong class="kpi-value">{{ cuadro.cantidad_items }}</strong><span class="kpi-label">Ítems</span></div>
+    <div class="kpi"><strong class="kpi-value">{{ grupos | length }}</strong><span class="kpi-label">Áreas usuarias</span></div>
+</div>
+
+{% if grupos %}
+<div class="cmn-search-bar lt-filtros" role="search">
+    <div id="cmn-search-wrapper" class="lt-buscar">
+        <svg class="lt-buscar-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-search"></use></svg>
+        <input type="search" id="cmn-search" placeholder="Buscar por descripción, área, proyecto..." aria-label="Buscar en el cuadro por descripción, área, proyecto, centro gestor o clasificador" aria-controls="cmn-table">
+    </div>
+    <span id="cmn-search-count" class="cmn-search-count" role="status" aria-live="polite"></span>
+</div>
+{% endif %}
+
+<div class="card lt-tabla-card">
+    {% if grupos %}
+    <div class="table-responsive table-cards">
+        <table class="data-table" id="cmn-table">
+            <thead>
+                <tr>
+                    <th scope="col">FF</th>
+                    <th scope="col">Proyecto</th>
+                    <th scope="col">Centro gestor</th>
+                    <th scope="col">Clasificador y descripción del gasto</th>
+                    <th scope="col">Plan estratégico</th>
+                    <th scope="col" class="col-main">Descripción de la necesidad</th>
+                    <th scope="col" class="num">Importe</th>
+                </tr>
+            </thead>
+            {% for grupo in grupos %}
+            <tbody class="cmn-group">
+                <tr class="cmn-group-header">
+                    <td colspan="7" data-label="">{{ grupo.area_usuaria }}</td>
+                </tr>
+                {# grupo es un dict: grupo.items sería el método dict.items. #}
+                {% for item in grupo['items'] %}
+                <tr class="cmn-row" data-search="{{ ((item.descripcion or '') ~ ' ' ~ (item.area_usuaria or '') ~ ' ' ~ (item.proyecto or '') ~ ' ' ~ (item.centro_gestor or '') ~ ' ' ~ (item.clasificador_gasto or '')) | lower }}">
+                    <td data-label="FF">{{ item.fuente_financiamiento or item.codigo_ff or "—" }}</td>
+                    <td data-label="Proyecto">{{ item.proyecto or "—" }}{% if item.codigo_proyecto %}<br><small>{{ item.codigo_proyecto }}</small>{% endif %}</td>
+                    <td data-label="Centro gestor">{{ item.centro_gestor or "—" }}</td>
+                    <td data-label="Clasificador">{{ item.clasificador_gasto or "—" }}</td>
+                    <td data-label="Plan estratégico">{{ item.plan_estrategico or "—" }}</td>
+                    <td class="t-obj col-main" data-label="Descripción"><span class="clamp-2" title="{{ item.descripcion }}">{{ item.descripcion }}</span></td>
+                    <td class="num" data-label="Importe">{{ item.importe | moneda('PEN', vacio='S/ 0.00') }}</td>
+                </tr>
+                {% endfor %}
+                <tr class="cmn-subtotal-row">
+                    <td colspan="6" data-label="">Subtotal &mdash; {{ grupo.area_usuaria }}</td>
+                    <td class="num" data-label="Subtotal">{{ grupo.subtotal | moneda('PEN', vacio='S/ 0.00') }}</td>
+                </tr>
+            </tbody>
+            {% endfor %}
+            <tfoot id="cmn-total">
+                <tr class="cmn-total-row">
+                    <td colspan="6" data-label="">Total general</td>
+                    <td class="num" data-label="Total">{{ cuadro.monto_total | moneda('PEN', vacio='S/ 0.00') }}</td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+    <div id="cmn-sin-coincidencias" class="empty-state" hidden>
+        <strong id="cmn-sin-coincidencias-texto">Sin coincidencias</strong>
+        <p>Pruebe con otra palabra o borre la búsqueda para ver todo el cuadro.</p>
+    </div>
+    {% else %}
+    <div class="empty-state">
+        <strong>Este cuadro no tiene ítems.</strong>
+    </div>
+    {% endif %}
+</div>
+
+<script>
+(function () {
+    var search = document.getElementById('cmn-search');
+    if (!search) return;
+    var contador = document.getElementById('cmn-search-count');
+    var vacio = document.getElementById('cmn-sin-coincidencias');
+    var vacioTexto = document.getElementById('cmn-sin-coincidencias-texto');
+    var tabla = document.getElementById('cmn-table');
+
+    search.addEventListener('input', function () {
+        var needle = search.value.trim().toLowerCase();
+        var coincidencias = 0;
+        // Cada área es un <tbody>: si ninguna fila coincide se ocultan
+        // también su cabecera y su subtotal.
+        tabla.querySelectorAll('tbody.cmn-group').forEach(function (grupo) {
+            var visibles = 0;
+            grupo.querySelectorAll('.cmn-row').forEach(function (row) {
+                var texto = row.getAttribute('data-search') || '';
+                var ver = needle.length === 0 || texto.indexOf(needle) !== -1;
+                row.hidden = !ver;
+                if (ver) visibles++;
+            });
+            grupo.hidden = visibles === 0;
+            coincidencias += visibles;
+        });
+
+        if (!needle) {
+            contador.textContent = '';
+            vacio.hidden = true;
+            tabla.hidden = false;
+            return;
+        }
+        contador.textContent = coincidencias === 1 ? '1 resultado' : coincidencias + ' resultados';
+        vacio.hidden = coincidencias > 0;
+        tabla.hidden = coincidencias === 0;
+        vacioTexto.textContent = 'Sin coincidencias para "' + search.value.trim() + '"';
+    });
+})();
+</script>
+{% else %}
+<div class="card">
+    <div class="empty-state">
+        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-table-2"></use></svg>
+        <strong>Todavía no hay ningún cuadro registrado.</strong>
+        {% if puede_gestionar %}
+        <p>Suba el Excel del Cuadro Multianual de Necesidades con el formulario de arriba.</p>
+        {% else %}
+        <p>Cuando el área responsable registre el cuadro, podrá consultarlo aquí.</p>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,48 @@
+// Read-only visual probe using the installed Firma Peru drawing library.
+var File = Java.type('java.io.File');
+var Color = Java.type('java.awt.Color');
+var ImageIO = Java.type('javax.imageio.ImageIO');
+var PDDocument = Java.type('org.apache.pdfbox.pdmodel.PDDocument');
+var PDPage = Java.type('org.apache.pdfbox.pdmodel.PDPage');
+var Params = Java.type('eu.europa.esig.dss.pades.SignatureImageParameters');
+var Text = Java.type('eu.europa.esig.dss.pades.SignatureImageTextParameters');
+var Field = Java.type('eu.europa.esig.dss.pades.SignatureFieldParameters');
+var Font = Java.type('eu.europa.esig.dss.pades.DSSFileFont');
+var FileDocument = Java.type('eu.europa.esig.dss.model.FileDocument');
+var Position = Java.type('eu.europa.esig.dss.enumerations.SignerTextPosition');
+var Options = Java.type('org.apache.pdfbox.pdmodel.interactive.digitalsignature.SignatureOptions');
+var Drawer = Java.type('d');
+var G = Java.type('g');
+var Class = Java.type('java.lang.Class');
+function preview(size, wrap) {
+    var text = new Text();
+    var font = new Font(Class.forName('v').getResourceAsStream('/fonts/OpenSansRegular.ttf'));
+    font.setSize(size);
+    text.setFont(font);
+    text.setPadding(0);
+    text.setBackgroundColor(new Color(255,255,255,0));
+    text.setTextColor(Color.BLACK);
+    var cn = G['a(java.lang.String,int)']('GUZMAN MAYANGA JUAN JESUS FIR 70876358 hard', wrap-4);
+    var content = 'Firmado digitalmente por:\n'+cn+'\nMotivo: Doy V\u00b0 B\u00b0\nFecha: 23/11/2026 10:16:37-0500\nCargo: Especialista de Aplicaciones y Bases de Datos';
+    text.setText(G['a(java.lang.String,int)'](content, wrap));
+    text.setSignerTextPosition(Position.RIGHT);
+    var params = new Params();
+    var field = new Field(); field.setPage(1); field.setOriginX(10); field.setOriginY(10);
+    params.setFieldParameters(field); params.setZoom(31);
+    params.setBackgroundColor(Color.WHITE);
+    params.setTextParameters(text);
+    params.setImage(new FileDocument('uploads/_sellos/logo-amsac-firma.png'));
+    var pdf = new PDDocument(); pdf.addPage(new PDPage());
+    var drawer = new Drawer(); drawer.init(params,pdf,new Options());
+    var bounds=drawer.buildSignatureFieldBox();
+    drawer.draw();
+    var image=Class.forName('d').getField('a').get(drawer);
+    ImageIO.write(image,'png',new File('tmp/firmaperu_inspect/preview-'+size+'-'+wrap+'.png'));
+    print('size='+size+' wrap='+wrap+' image='+image.getWidth()+'x'+image.getHeight()+' box='+bounds.getBoxWidth()+'x'+bounds.getBoxHeight()+' text='+bounds.getTextSize());
+    pdf.close();
+}
+preview(24,37);
+preview(32,30);
+preview(32,37);
+preview(30,28);
+preview(32,26);

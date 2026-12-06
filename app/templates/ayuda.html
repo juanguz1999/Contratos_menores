@@ -1,0 +1,403 @@
+{% extends "base.html" %}
+
+{% block heading %}Ayuda y tutorial{% endblock %}
+{% block subheading %}Cómo funciona el proceso, qué hacer según su rol y respuestas a las dudas frecuentes.{% endblock %}
+
+{% block content %}
+{# Estilos y motor del recorrido. base.html también los carga; tutorial.js se
+   protege contra la doble carga y el CSS repetido no tiene efecto. #}
+<link rel="stylesheet" href="/static/tutorial.css?v={{ static_version('tutorial.css') }}">
+<script src="/static/tutorial.js?v={{ static_version('tutorial.js') }}" defer></script>
+
+{% set mis_roles = user_roles | default([]) %}
+{% set uit = uit_valor | default(5350) %}
+{% set guias = [
+    ("area", "Área usuaria", ["USUARIO"]),
+    ("analista", "Analista de compras", ["ANALISTA_COMPRAS"]),
+    ("admin", "Administrador", ["ADMINISTRADOR"]),
+    ("aprobador", "Gerente General", ["GERENTE_GENERAL"]),
+] %}
+{# El rol USUARIO lo tienen todos: solo cuenta como "suyo" si no hay otro. #}
+{% set roles_propios = mis_roles | reject('equalto', 'USUARIO') | list %}
+{% if not roles_propios %}{% set roles_propios = ['USUARIO'] %}{% endif %}
+{% set es_compras = 'ANALISTA_COMPRAS' in mis_roles or 'ADMINISTRADOR' in mis_roles %}
+{% set ve_expedientes = es_compras or 'GERENTE_GENERAL' in mis_roles %}
+
+<div class="ay">
+    <div class="ay-barra card">
+        <div class="ay-buscar">
+            <label for="ay-buscar-input">Buscar en la ayuda</label>
+            <div class="ay-buscar-campo">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-search"></use></svg>
+                <input id="ay-buscar-input" type="search" placeholder="Por ejemplo: aprobar, firma, invitar, portal, IGV…" autocomplete="off" aria-describedby="ay-buscar-estado">
+            </div>
+            <small id="ay-buscar-estado" class="ay-buscar-estado" aria-live="polite"></small>
+        </div>
+        <div class="ay-barra-acc">
+            <button type="button" class="btn" data-tutorial-iniciar="primeros">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-play"></use></svg>
+                Recorrido de primeros pasos
+            </button>
+        </div>
+        <nav class="ay-indice" aria-label="Secciones de la ayuda">
+            <a href="#ay-proceso">El proceso</a>
+            <a href="#ay-roles">Guías por rol</a>
+            <a href="#ay-recorridos">Recorridos guiados</a>
+            <a href="#ay-glosario">Glosario</a>
+            <a href="#ay-faq">Preguntas frecuentes</a>
+        </nav>
+    </div>
+
+    <div class="ay-sin-resultados notice info" id="ay-sin-resultados" hidden>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-info"></use></svg>
+        <div>No encontramos nada con esas palabras. Pruebe con otra palabra (por ejemplo, «expediente» o «TDR») o <button type="button" class="btn link" data-ay-limpiar>vea toda la ayuda</button>.</div>
+    </div>
+
+    {# ======================= PROCESO ======================= #}
+    <section class="card ay-seccion" id="ay-proceso" data-ay-seccion aria-labelledby="ay-proceso-titulo">
+        <div class="card-header">
+            <h2 id="ay-proceso-titulo">Cómo funciona un contrato menor</h2>
+        </div>
+        <p class="ay-lead">Contrataciones de bienes y servicios por montos iguales o menores a 8 UIT ({{ (uit * 8) | moneda('PEN') }}). Cada paso indica quién actúa; el sistema avisa por correo cuando le toca a otra persona.</p>
+
+        <ol class="ay-linea">
+            <li class="ay-paso" data-ay-buscable>
+                <span class="ay-paso-num" aria-hidden="true">1</span>
+                <div class="ay-paso-cuerpo">
+                    <h3>Cuadro de necesidades (CMN)</h3>
+                    <p class="ay-quien"><span class="status neutral">Analista de compras o Administrador</span></p>
+                    <p>Se sube el Excel del Cuadro Multianual de Necesidades (CMN): lo que cada área planifica contratar en el período. Sirve de referencia de lo planificado; no bloquea ningún paso.</p>
+                    {% if es_compras %}<a href="/cmn">Ir a Cuadro de necesidades</a>{% endif %}
+                </div>
+            </li>
+            <li class="ay-paso" data-ay-buscable>
+                <span class="ay-paso-num" aria-hidden="true">2</span>
+                <div class="ay-paso-cuerpo">
+                    <h3>Preparar el TDR/EETT y los referidos</h3>
+                    <p class="ay-quien"><span class="status info">Área usuaria</span></p>
+                    <p>En <b>Documentos TDR/EETT</b>, elija <b>Elaborar TDR o EETT</b> para completar la plantilla institucional o <b>Subir TDR o EETT</b> para adjuntar un PDF <b>sin firmar</b>. Los documentos de proveedores propuestos y los adicionales son opcionales y se registran después de aprobar el TDR/EETT. Puede guardar borradores. En la elaboración, <b>Revisar y enviar</b> muestra el TDR/EETT antes de confirmar. El jefe se propone desde su manager de Microsoft 365 y puede cambiarlo; si no está disponible, lo selecciona manualmente.</p>
+                    <a href="/tdr-eett">Ir a Documentos TDR/EETT</a>
+                </div>
+            </li>
+            <li class="ay-paso" data-ay-buscable>
+                <span class="ay-paso-num" aria-hidden="true">3</span>
+                <div class="ay-paso-cuerpo">
+                    <h3>Revisión y firma del documento</h3>
+                    <p class="ay-quien"><span class="status info">Especialidades revisoras, elaborador, jefe y gerente</span></p>
+                    <p>Compras, Contabilidad, Presupuesto y SSOMA revisan los TDR por turnos. Los plazos y las reglas se administran en <b>Flujos de aprobación</b>. Cada especialidad da conformidad u observa; si hay observaciones, el área corrige y vuelve a enviar. Cuando termina la revisión, firman digitalmente el elaborador, su jefe y la persona con el rol Gerente de la aplicación. Con las tres firmas el documento queda conforme y puede respaldar un expediente.</p>
+                </div>
+            </li>
+            <li class="ay-paso" data-ay-buscable>
+                <span class="ay-paso-num" aria-hidden="true">4</span>
+                <div class="ay-paso-cuerpo">
+                    <h3>Requerimiento aprobado en el ERP Spring</h3>
+                    <p class="ay-quien"><span class="status neutral">Área usuaria, en el ERP Spring (sistema contable)</span></p>
+                    <p>El requerimiento se registra y aprueba en el ERP Spring, el sistema contable. Una vez aprobado, aparece en <b>Requerimientos</b>; este sistema solo lo lee.</p>
+                </div>
+            </li>
+            <li class="ay-paso" data-ay-buscable>
+                <span class="ay-paso-num" aria-hidden="true">5</span>
+                <div class="ay-paso-cuerpo">
+                    <h3>Generar el expediente</h3>
+                    <p class="ay-quien"><span class="status warning">Analista de compras o Administrador</span></p>
+                    <p>En <b>Requerimientos</b>, elija el TDR/EETT verificado conforme que respalda el requerimiento y pulse <b>Generar</b>. El expediente nace <i>En preparación</i> con el TDR/EETT ya adjunto. El administrador asigna al analista responsable en <b>Asignar analistas</b> si aún no lo tiene.</p>
+                    {% if es_compras %}<a href="/requerimientos">Ir a Requerimientos</a>{% endif %}
+                </div>
+            </li>
+            <li class="ay-paso" data-ay-buscable>
+                <span class="ay-paso-num" aria-hidden="true">6</span>
+                <div class="ay-paso-cuerpo">
+                    <h3>Envío a aprobación</h3>
+                    <p class="ay-quien"><span class="status warning">Analista responsable</span></p>
+                    <p>El expediente dice <i>En preparación</i> mientras falte el documento de proveedores propuestos o referidos (se adjunta en la pestaña <b>TDR/EETT</b>; el formato de requerimiento viene del ERP) y <i>Listo para enviar a aprobación</i> cuando está todo. En la pestaña <b>Aprobación</b>, pulse <b>Enviar a aprobación</b>: se avisa por correo al nivel 1.</p>
+                </div>
+            </li>
+            <li class="ay-paso" data-ay-buscable>
+                <span class="ay-paso-num" aria-hidden="true">7</span>
+                <div class="ay-paso-cuerpo">
+                    <h3>Aprobación escalonada</h3>
+                    <p class="ay-quien"><span class="status info">Gerente General</span></p>
+                    <p>Cada aprobador decide cuando llega su turno, desde <b>Por aprobar</b>, en <b>Revisar y decidir</b>: <b>Aprobar</b> (pasa al siguiente paso), <b>Devolver con observaciones</b> (vuelve al analista y, al reenviarse, comienza otra vez) o <b>Rechazar</b> (el expediente se cierra). La ruta la define el administrador en <b>Flujos de aprobación</b>, con una persona por paso. El analista responsable no aprueba sus propios expedientes y nadie puede aprobar si falta un documento obligatorio.</p>
+                    {% if 'GERENTE_GENERAL' in mis_roles %}<a href="/aprobaciones">Ir a Por aprobar</a>{% endif %}
+                </div>
+            </li>
+            <li class="ay-paso" data-ay-buscable>
+                <span class="ay-paso-num" aria-hidden="true">8</span>
+                <div class="ay-paso-cuerpo">
+                    <h3>Proveedores y recepción de cotizaciones</h3>
+                    <p class="ay-quien"><span class="status warning">Analista responsable y proveedores invitados</span></p>
+                    <p>En la pestaña <b>Proveedores</b>, registre a cada proveedor por su RUC (la razón social y el RNP se consultan solos) con su correo. Fije el plazo para cotizar (<b>Fijar plazo</b>) y pulse <b>Invitar a cotizar</b> (o <b>Invitar a cotizar a todos</b>): cada proveedor recibe un correo con el enlace al <b>Portal del postor</b>, entra con un código de 6 dígitos que llega a su correo y sube su monto total (con IGV) y el PDF de su cotización. Usted verá «Cotizó por el portal el…». Cuando todos coticen, venza el plazo o usted pulse <b>Cerrar recepción</b>, se habilitan la evaluación y la selección: pulse <b>Evaluar con IA</b>, revise cada criterio (Cumple, No cumple o Requiere subsanación con plazo) y pulse <b>Guardar evaluación</b>.</p>
+                </div>
+            </li>
+            <li class="ay-paso" data-ay-buscable>
+                <span class="ay-paso-num" aria-hidden="true">9</span>
+                <div class="ay-paso-cuerpo">
+                    <h3>Selección del proveedor</h3>
+                    <p class="ay-quien"><span class="status warning">Analista responsable</span></p>
+                    <p>Registre el proveedor elegido, el monto y el sustento de la elección (<b>Registrar selección</b>). Los demás proveedores pasan a <i>No seleccionado</i> y reciben un correo de agradecimiento.</p>
+                </div>
+            </li>
+            <li class="ay-paso" data-ay-buscable>
+                <span class="ay-paso-num" aria-hidden="true">10</span>
+                <div class="ay-paso-cuerpo">
+                    <h3>Orden de compra o de servicio</h3>
+                    <p class="ay-quien"><span class="status warning">Analista responsable</span></p>
+                    <p>En la pestaña <b>Orden</b>, registre la OC u OS (<b>Registrar orden</b>): tipo, número, fecha de emisión, monto, plazo y el PDF de la orden.</p>
+                </div>
+            </li>
+            <li class="ay-paso" data-ay-buscable>
+                <span class="ay-paso-num ok" aria-hidden="true">11</span>
+                <div class="ay-paso-cuerpo">
+                    <h3>Notificación y cierre</h3>
+                    <p class="ay-quien"><span class="status ok">Analista responsable</span></p>
+                    <p>En el expediente, antes de <b>Notificar y cerrar expediente</b>, puede marcar la copia de la notificación de la OS a SSOMA. Al confirmar, se notifica al área usuaria, al proveedor y a SSOMA si seleccionó la copia; el expediente queda culminado.</p>
+                </div>
+            </li>
+        </ol>
+    </section>
+
+    {# ======================= GUÍAS POR ROL ======================= #}
+    <section class="card ay-seccion" id="ay-roles" data-ay-seccion aria-labelledby="ay-roles-titulo">
+        <div class="card-header">
+            <h2 id="ay-roles-titulo">Guías por rol</h2>
+        </div>
+        <p class="ay-lead">Pasos concretos para cada perfil, con los nombres exactos de las pantallas y los botones. {% if mis_roles %}Se abre primero la guía de su rol.{% endif %}</p>
+
+        {% for clave, titulo, codigos in guias %}
+        {% set es_mio = (codigos | select('in', roles_propios) | list) | length > 0 %}
+        <details class="ay-rol" id="ay-rol-{{ clave }}" data-ay-buscable {% if es_mio %}open{% endif %}>
+            <summary>
+                <span>{{ titulo }}</span>
+                {% if es_mio %}<span class="status ok">Su rol</span>{% endif %}
+            </summary>
+            <div class="ay-rol-cuerpo">
+            {% if clave == "area" %}
+                <ol class="ay-pasos">
+                    <li>En <a href="/tdr-eett">Documentos TDR/EETT</a>, elija <b>Elaborar TDR o EETT</b> para completar la plantilla institucional o <b>Subir TDR o EETT</b> para adjuntar un PDF sin firmar.</li>
+                    <li>Prepare los <b>proveedores referidos</b> como documento independiente. El documento adicional es opcional.</li>
+                    <li>Compruebe el jefe propuesto desde su manager de Microsoft 365: puede cambiarlo o seleccionarlo manualmente si no está disponible. Los plazos se configuran en Flujos de aprobación. Puede guardar un borrador para continuar después.</li>
+                    <li>Al elaborar la plantilla, pulse <b>Revisar y enviar</b>, recorra el contenido de ambos documentos hasta el final y confirme el envío.</li>
+                    <li>Siga el avance en <b>Mis documentos</b>. Si recibe observaciones, corrija lo indicado y vuelva a enviar a revisión.</li>
+                    <li>Después de la validación de las especialidades, firman digitalmente el elaborador, el jefe y el gerente. Todos los TDR incluyen revisión de SSOMA.</li>
+                    <li>Con el documento conforme y las firmas completas, continúe con el requerimiento en el ERP Spring y la generación del expediente por Compras.</li>
+                </ol>
+            {% elif clave == "analista" %}
+                <ol class="ay-pasos">
+                    <li>Verifique documentos: en <a href="/tdr-eett">Documentos TDR/EETT</a>, pestaña <b>Bandeja de verificación</b>, abra los que dicen <i>Le toca verificar a usted</i> con el botón <b>Verificar</b>. Revise el PDF, la firma y los anexos, y pulse <b>Marcar conforme</b> u <b>Observar</b> (con la observación para el área).</li>
+                    <li>Genere el expediente: en <a href="/requerimientos">Requerimientos</a> (o desde Mi trabajo, <b>Generar expediente desde un requerimiento</b>), busque el N.° de requerimiento, elija el TDR/EETT verificado y pulse <b>Generar</b>. Si ve <i>Primero verifique su TDR/EETT</i>, todavía no hay ninguno conforme.</li>
+                    <li>Trabaje desde <a href="/mis-expedientes">Mis expedientes</a> (<b>Me toca</b> reúne lo que espera su acción, incluidos los devueltos) o desde Mi trabajo.</li>
+                    <li>En el detalle del expediente, siga el recuadro <b>Próximo paso</b>. El TDR/EETT aprobado se incorpora al expediente. El documento de proveedores propuestos y el documento adicional son opcionales; puede adjuntarlos si corresponde antes de enviar a aprobación.</li>
+                    <li>En la pestaña <b>Aprobación</b>, pulse <b>Enviar a aprobación</b>. Si se lo devuelven, atienda las observaciones y pulse <b>Volver a enviar a aprobación</b>.</li>
+                    <li>Aprobado el expediente, en la pestaña <b>Proveedores</b>: <b>Registrar proveedor</b> por su RUC con su correo, <b>Fijar plazo</b> e <b>Invitar a cotizar</b> (o <b>Invitar a cotizar a todos</b>). El proveedor cotiza en el Portal del postor: verá «Cotizó por el portal el…». Si no recibió el correo, <b>Reenviar invitación</b> o <b>Copiar enlace</b>.</li>
+                    <li>Cuando todos coticen, venza el plazo o pulse <b>Cerrar recepción</b>: en cada proveedor pulse <b>Evaluar a este proveedor con IA</b> (necesita su CV o documentos), revise cada criterio y pulse <b>Guardar evaluación</b>; si algo falta, pida una subsanación con plazo. Con todos evaluados se habilita la pestaña <b>Selección</b>: cuadro comparativo, <b>Recomendación con IA</b> y registro del proveedor elegido.</li>
+                    <li>Tras la selección, en la pestaña <b>Orden</b> revise la <b>ficha presupuestal</b> (periodo y calendario de compromisos) y pulse <b>Enviar a Presupuesto</b>. Cuando Presupuesto la aprueba se habilita el registro de la orden; si la observa, corríjala y reenvíela.</li>
+                    <li>Pulse <b>Registrar selección</b> (proveedor, monto y sustento) y luego, en la pestaña <b>Orden</b>, <b>Registrar orden</b> con su PDF.</li>
+                    <li>Termine con <b>Notificar y cerrar expediente</b>.</li>
+                </ol>
+            {% elif clave == "aprobador" %}
+                <ol class="ay-pasos">
+                    <li>Vaya a <a href="/aprobaciones">Por aprobar</a>. El número junto a esa opción del menú indica cuántos expedientes esperan su decisión; Mi trabajo lo muestra en <b>Esperan su decisión</b> y recibe un correo cuando uno llega a su turno.</li>
+                    <li>Abra el expediente con <b>Revisar y decidir</b>.</li>
+                    <li>En <b>Documentos para revisar</b>, pulse <b>Ver</b> en cada documento para leerlo abajo (en el teléfono, <b>Abrir</b>): formato de requerimiento, TDR/EETT, proveedores propuestos y documento adicional (si existe).</li>
+                    <li>Elija <b>Aprobar</b>, <b>Devolver con observaciones</b> o <b>Rechazar</b>. Las observaciones son obligatorias para devolver o rechazar. El botón de abajo dice exactamente qué va a pasar; confírmelo.</li>
+                    <li>Solo ve los expedientes que están en su turno. Si la pantalla dice <i>Todavía no es su turno</i> o <i>Aún no enviado a aprobación</i>, no tiene nada que hacer por ahora: recibirá un correo cuando le toque.</li>
+                    <li>No puede aprobar un expediente del que es analista responsable, ni uno al que le falte un documento obligatorio (en ese caso, devuélvalo).</li>
+                </ol>
+            {% elif clave == "admin" %}
+                <ol class="ay-pasos">
+                    <li>En <a href="/admin/usuarios">Usuarios y roles</a>, marque los roles de quienes ya ingresaron con Microsoft 365 y pulse <b>Actualizar roles</b>. Defina las personas y su orden en <b>Flujos de aprobación</b>.</li>
+                    <li>En <a href="/admin/flujos">Flujos de aprobación</a>, defina quién verifica los TDR/EETT y qué personas aprobarán los expedientes, en el orden correspondiente.</li>
+                    <li>En <a href="/admin/asignaciones">Asignar analistas</a>, los expedientes sin analista aparecen primero (o pulse <b>Sin asignar · Ver</b>). Elija al analista y pulse <b>Asignar</b>, <b>Reasignar</b> o <b>Retirar</b>; el motivo es obligatorio al reasignar o retirar.</li>
+                    <li>Consulte en <a href="/auditoria">Auditoría</a> quién hizo cada acción y cuándo; las acciones repetidas van agrupadas y el texto interno queda en <b>Detalle técnico</b>.</li>
+                    <li>En <a href="/configuracion">Integraciones</a>, revise el estado de las conexiones (ERP Spring, Evaluación con IA, Microsoft 365 y SharePoint) y lo que implica cada una para el trabajo diario; las conexiones las cambia TI.</li>
+                </ol>
+            {% endif %}
+            </div>
+        </details>
+        {% endfor %}
+    </section>
+
+    {# ======================= RECORRIDOS ======================= #}
+    <section class="card ay-seccion" id="ay-recorridos" data-ay-seccion aria-labelledby="ay-recorridos-titulo">
+        <div class="card-header">
+            <h2 id="ay-recorridos-titulo">Recorridos guiados</h2>
+        </div>
+        <p class="ay-lead">Un recorrido resalta cada parte de la pantalla y explica para qué sirve, según su rol y lo que hay en pantalla en ese momento. También puede abrirlo desde cualquier pantalla con el botón <b>Ayuda</b> de la cabecera (en el teléfono, el icono <b>?</b>).</p>
+        <p class="notice info ay-practica">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-hand"></use></svg>
+            <span><b>Aprenda haciendo.</b> Algunos pasos, marcados con <b>Pruébelo</b>, le piden hacer usted la acción: abrir una pestaña, escribir en el buscador o abrir el menú de ayuda. El recorrido avanza solo cuando lo hace; si prefiere, pulse <b>Hacerlo por mí</b> o <b>Siguiente</b>. En la práctica nunca se guarda, envía ni borra nada.</span>
+        </p>
+        <ul class="ay-recorridos">
+            <li data-ay-buscable>
+                <button type="button" class="ay-recorrido" data-tutorial-iniciar="primeros">
+                    <b>Primeros pasos</b>
+                    <span>Menú, Mi trabajo, avisos, ayuda y su siguiente paso según su rol. Siete pasos, un minuto.</span>
+                </button>
+            </li>
+            {% for r in recorridos | default([]) %}
+            <li data-ay-buscable>
+                <a class="ay-recorrido" href="{{ r.ruta }}?tour=1">
+                    <b>{{ r.titulo }}</b>
+                    <span>{{ r.descripcion }}</span>
+                </a>
+            </li>
+            {% endfor %}
+        </ul>
+        <p class="ay-nota">El detalle de un expediente, la revisión del aprobador y el detalle de un documento TDR/EETT también tienen recorrido: abra uno y pulse <b>Ayuda</b> &rsaquo; <b>Recorrido de esta pantalla</b>.</p>
+    </section>
+
+    {# ======================= GLOSARIO ======================= #}
+    <section class="card ay-seccion" id="ay-glosario" data-ay-seccion aria-labelledby="ay-glosario-titulo">
+        <div class="card-header">
+            <h2 id="ay-glosario-titulo">Glosario</h2>
+        </div>
+        <dl class="ay-glosario">
+            <div data-ay-buscable><dt>TDR</dt><dd>Términos de Referencia. Describen el servicio que se contrata: objeto, alcance, plazo y condiciones. Lo elabora el área usuaria con su propio formato y lo firma digitalmente.</dd></div>
+            <div data-ay-buscable><dt>EETT</dt><dd>Especificaciones Técnicas. Describen el bien que se compra: características, cantidades y condiciones de entrega. Las elabora el área usuaria con su propio formato y las firma digitalmente.</dd></div>
+            <div data-ay-buscable><dt>Verificación</dt><dd>Revisión que hace compras del TDR/EETT y sus anexos antes de generar el expediente, en <b>Documentos TDR/EETT</b>. Termina en <i>Conforme</i> u <i>Observado</i>. Si hay flujo configurado, verifica una persona tras otra (verificación secuencial).</dd></div>
+            <div data-ay-buscable><dt>Conforme</dt><dd>Resultado de la verificación: el TDR/EETT está correcto (<b>Marcar conforme</b>). Solo un documento conforme puede respaldar un expediente; cuando lo hace, pasa a <i>Usado en expediente</i>.</dd></div>
+            <div data-ay-buscable><dt>Observado</dt><dd>Resultado de la verificación: el analista indicó qué corregir (<b>Observar</b>). El área lee la observación, firma de nuevo el PDF corregido y lo sube con <b>Subir versión corregida</b>; la verificación vuelve a empezar desde el paso 1.</dd></div>
+            <div data-ay-buscable><dt>CMN</dt><dd>Cuadro Multianual de Necesidades (Anexo N.° 02 de la directiva). El Excel con lo que cada área planifica contratar en el período; se consulta en <b>Cuadro de necesidades</b>.</dd></div>
+            <div data-ay-buscable><dt>ERP Spring</dt><dd>Sistema contable de AMSAC donde el área registra y aprueba el requerimiento y donde después se emite la orden. Este sistema solo lo lee: los requerimientos aprobados aparecen en <b>Requerimientos</b>.</dd></div>
+            <div data-ay-buscable><dt>Requerimiento</dt><dd>Pedido de un bien o servicio registrado y aprobado por el área usuaria en el ERP Spring. Cada expediente nace de uno.</dd></div>
+            <div data-ay-buscable><dt>Expediente</dt><dd>Carpeta electrónica de un contrato menor (código EXP-…). Reúne el TDR/EETT y sus anexos, la aprobación, los proveedores y sus cotizaciones, la evaluación, la selección, la orden y el historial. Sus etapas van de <i>Preparación</i> a <i>Culminado</i>.</dd></div>
+            <div data-ay-buscable><dt>En preparación / Listo para enviar a aprobación</dt><dd>Estados del expediente en su primera etapa: <i>En preparación</i> mientras falte el TDR/EETT o el documento de proveedores propuestos, <i>Listo para enviar a aprobación</i> cuando están todos y <i>Devuelto con observaciones</i> si un aprobador lo devolvió.</dd></div>
+            <div data-ay-buscable><dt>Aprobación secuencial</dt><dd>Aprobación del expediente paso a paso. El administrador define las personas y su orden en <b>Flujos de aprobación</b>; cada persona recibe un correo cuando llega su turno.</dd></div>
+            <div data-ay-buscable><dt>UIT</dt><dd>Unidad Impositiva Tributaria. El valor vigente configurado es {{ uit | moneda('PEN') }}; el tope de un contrato menor es 8 UIT ({{ (uit * 8) | moneda('PEN') }}). TI lo actualiza cada año.</dd></div>
+            <div data-ay-buscable><dt>POI</dt><dd>Plan Operativo Institucional. La contratación debe estar alineada con una actividad del POI.</dd></div>
+            <div data-ay-buscable><dt>RUC</dt><dd>Registro Único de Contribuyentes: 11 dígitos. Con él se obtiene la razón social del proveedor y se consulta el RNP.</dd></div>
+            <div data-ay-buscable><dt>OECE</dt><dd>Organismo Especializado para las Contrataciones Públicas Eficientes (antes OSCE). Administra el Registro Nacional de Proveedores (RNP).</dd></div>
+            <div data-ay-buscable><dt>RNP</dt><dd>Registro Nacional de Proveedores, a cargo del OECE. Al registrar un proveedor por su RUC, el sistema consulta si está habilitado para contratar con el Estado; si no lo está, no se puede registrar.</dd></div>
+            <div data-ay-buscable><dt>Proveedor</dt><dd>Empresa o persona que puede cotizar. Dentro del sistema se le llama siempre proveedor; <i>postor</i> solo aparece en el nombre del portal.</dd></div>
+            <div data-ay-buscable><dt>Postor / Portal del postor</dt><dd>Postor es el proveedor que presenta una cotización. El <b>Portal del postor</b> es la página externa a la que el proveedor entra desde el correo <i>Invitación a cotizar</i>: escribe su correo, recibe un código de 6 dígitos, ve el TDR/EETT y sube su monto total (con IGV), el PDF de su cotización y otros documentos; termina con <b>Enviar cotización</b> y recibe una constancia por correo.</dd></div>
+            <div data-ay-buscable><dt>Recepción de cotizaciones</dt><dd>Período en que los proveedores invitados pueden cotizar por el portal. Se abre al invitar, tiene un plazo (<b>Fijar plazo</b> / <b>Ampliar plazo</b>; cada cambio se avisa por correo) y termina cuando todos cotizan, vence el plazo o el analista pulsa <b>Cerrar recepción</b>. Recién entonces se evalúa y se selecciona; con <b>Reabrir con este plazo</b> se vuelve a abrir.</dd></div>
+            <div data-ay-buscable><dt>Evaluación con IA</dt><dd>Comparación automática del TDR con el CV o los documentos del proveedor (<b>Evaluar con IA</b>) que propone un resultado por criterio. El analista revisa cada uno (Cumple, No cumple o Requiere subsanación) y lo guarda; la IA asiste, no decide.</dd></div>
+            <div data-ay-buscable><dt>Subsanación</dt><dd>Corrección que se pide al proveedor sobre un criterio de la evaluación, con un plazo. Al vencer o recibirse, el analista la cierra con su resultado.</dd></div>
+            <div data-ay-buscable><dt>OC / OS</dt><dd>Orden de Compra (bienes) u Orden de Servicio (servicios). Formaliza la contratación con el proveedor seleccionado; se registra en la pestaña <b>Orden</b>.</dd></div>
+            <div data-ay-buscable><dt>Firma digital (Firma Perú)</dt><dd>Firma electrónica con certificado que garantiza autoría e integridad del PDF. El sistema la valida al subir el TDR/EETT y muestra un solo veredicto: <i>Firma válida</i>, <i>Firma íntegra</i>, <i>Firma indeterminada</i>, <i>Firma no válida</i> o <i>Sin firma</i>. Si el visor del navegador dice que no pudo comprobar la firma, no es un error: no reconoce los certificados peruanos.</dd></div>
+            <div data-ay-buscable><dt>Ajuste del sistema</dt><dd>Nota del historial que registra un cambio hecho por el sistema (por ejemplo, al actualizar el flujo); no requiere su acción.</dd></div>
+        </dl>
+    </section>
+
+    {# ======================= PREGUNTAS FRECUENTES ======================= #}
+    <section class="card ay-seccion" id="ay-faq" data-ay-seccion aria-labelledby="ay-faq-titulo">
+        <div class="card-header">
+            <h2 id="ay-faq-titulo">Preguntas frecuentes</h2>
+        </div>
+        <div class="ay-faq">
+            <details data-ay-buscable>
+                <summary>¿De dónde sale el TDR o las EETT que debo subir?</summary>
+                <p>Los prepara el área usuaria: TDR para servicios, EETT para bienes. En <a href="/tdr-eett">Documentos TDR/EETT</a> puede completar la plantilla institucional o adjuntar un PDF sin firmar. Los proveedores referidos se presentan por separado. Las firmas se realizan después de la validación de las especialidades.</p>
+            </details>
+            <details data-ay-buscable>
+                <summary>¿Por qué mi PDF fue rechazado?</summary>
+                <p>Lo más común es que no tenga firma digital o que la firma no sea válida (por ejemplo, se modificó el PDF después de firmarlo). Firme el documento con Firma Perú y súbalo sin editarlo. También se rechaza si supera el tamaño máximo o no es un PDF. Cada archivo se valida al elegirlo, antes de enviar.</p>
+            </details>
+            <details data-ay-buscable>
+                <summary>¿Por qué no puedo generar el expediente?</summary>
+                <p>Un expediente necesita un TDR o EETT verificado <i>Conforme</i> que todavía no respalde otro expediente. Si en Requerimientos ve <i>Primero verifique su TDR/EETT</i>, el área debe subir el documento y compras debe verificarlo en <a href="/tdr-eett">Documentos TDR/EETT</a>. Además, solo el analista de compras o el administrador generan expedientes, y no se puede si el requerimiento ya está completado en el ERP Spring.</p>
+            </details>
+            <details data-ay-buscable>
+                <summary>¿Qué significan «En preparación» y «Listo para enviar a aprobación»?</summary>
+                <p>Son los estados de la primera etapa del expediente. <i>En preparación</i>: todavía falta el TDR/EETT o el documento de proveedores propuestos; la pestaña <b>Aprobación</b> dice cuál y <b>Adjuntar</b> lleva a la pestaña <b>TDR/EETT</b>. <i>Listo para enviar a aprobación</i>: están todos y el analista responsable puede pulsar <b>Enviar a aprobación</b>. <i>Devuelto con observaciones</i>: un aprobador lo devolvió y hay que corregir.</p>
+            </details>
+            <details data-ay-buscable>
+                <summary>¿Por qué no puedo enviar a aprobación?</summary>
+                <p>Falta un documento obligatorio: el mensaje bajo el botón dice cuál («No se puede enviar todavía: falta…»). Adjúntelo en la pestaña <b>TDR/EETT</b>. También se bloquea si el flujo de aprobación no tiene participantes configurados.</p>
+            </details>
+            <details data-ay-buscable>
+                <summary>¿Por qué no puedo aprobar un expediente?</summary>
+                <p>Puede ocurrir que usted sea el analista responsable, falte el documento técnico obligatorio o todavía no sea su turno porque el expediente está en otro nivel. La pantalla indica si aún no se ha enviado a aprobación. El documento de proveedores propuestos es opcional.</p>
+            </details>
+            <details data-ay-buscable>
+                <summary>¿Cómo invito a cotizar y qué ve el proveedor?</summary>
+                <p>En la pestaña <b>Proveedores</b> del expediente aprobado, registre al proveedor por su RUC con su correo, pulse <b>Fijar plazo</b> y luego <b>Invitar a cotizar</b> (o <b>Invitar a cotizar a todos</b>). El proveedor recibe el correo <i>Invitación a cotizar</i> con el botón <b>Ingresar al Portal del postor</b>: escribe su correo, recibe un código de 6 dígitos (vale 10 minutos; puede pedir <b>Reenviar código</b>), ve el objeto y el TDR/EETT, escribe su monto total con IGV, adjunta el PDF de su cotización y otros documentos, y pulsa <b>Enviar cotización</b>. Recibe una constancia por correo y usted ve «Cotizó por el portal el…». El correo lleva su nombre y correo como contacto para consultas.</p>
+            </details>
+            <details data-ay-buscable>
+                <summary>El proveedor no recibió el correo de invitación</summary>
+                <p>En la tarjeta del proveedor, pulse <b>Reenviar invitación</b> (se le pide confirmar). Si sigue sin llegar, revise el correo registrado con <b>Editar</b> y pídale que busque en su carpeta de correo no deseado el remitente de AMSAC; también puede enviarle el enlace con <b>Copiar enlace</b> por otro medio (es personal: solo entra con ese correo y el código). Si el proveedor no tenía correo, regístrelo primero.</p>
+            </details>
+            <details data-ay-buscable>
+                <summary>¿El monto de la cotización va con IGV?</summary>
+                <p>Sí. El portal pide el <i>Monto total cotizado, incluido IGV (S/)</i>: por todo el servicio o los bienes del documento técnico, con IGV. Así todas las cotizaciones se comparan igual. El correo de invitación se lo indica al proveedor.</p>
+            </details>
+            <details data-ay-buscable>
+                <summary>¿Por qué no puedo evaluar ni seleccionar todavía?</summary>
+                <p>Porque la recepción de cotizaciones sigue abierta: el panel <b>Recepción de cotizaciones</b> dice «Aún no cotizan: …». La evaluación y la selección se habilitan cuando todos los invitados coticen, venza el plazo o usted pulse <b>Cerrar recepción</b> (los que no cotizaron ya no podrán hacerlo).</p>
+            </details>
+            <details data-ay-buscable>
+                <summary>¿Puedo ampliar el plazo o reabrir la recepción?</summary>
+                <p>Sí. Con la recepción abierta, <b>Ampliar plazo</b> cambia la fecha límite; con la recepción cerrada, <b>Reabrir con este plazo</b> la vuelve a abrir. En ambos casos se avisa por correo a los proveedores invitados.</p>
+            </details>
+            <details data-ay-buscable>
+                <summary>¿Por qué no aparece «Evaluar con IA»?</summary>
+                <p>La evaluación compara el TDR con el CV o los documentos del proveedor (PDF o Word): adjúntelos primero en la tarjeta del proveedor y asegúrese de que el TDR esté cargado en la pestaña <b>TDR/EETT</b>. Si en <b>Integraciones</b> la Evaluación con IA figura como no activa, las comparaciones se hacen a mano.</p>
+            </details>
+            <details data-ay-buscable>
+                <summary>¿Qué pasa si reemplazo los anexos de un TDR conforme?</summary>
+                <p>Si el documento todavía no respalda un expediente, puede reemplazar los anexos (se le pide confirmación), pero vuelve a <i>Pendiente de verificación</i> y la verificación empieza otra vez desde el paso 1. Si ya respalda un expediente, los anexos se cambian en el expediente, pestaña <b>TDR/EETT</b>.</p>
+            </details>
+            <details data-ay-buscable>
+                <summary>¿Cómo reasigno un analista?</summary>
+                <p>Solo el administrador: vaya a <a href="/admin/asignaciones">Asignar analistas</a>, busque el expediente, elija al nuevo analista y pulse <b>Reasignar</b> con el motivo (obligatorio al reasignar o retirar). Los expedientes cerrados ya no se reasignan.</p>
+            </details>
+            <details data-ay-buscable>
+                <summary>¿Qué significan los colores de los estados?</summary>
+                <p><span class="status ok">Verde</span> completado · <span class="status info">Azul</span> en curso o esperando a otra persona · <span class="status warning">Ámbar</span> requiere acción o corrección · <span class="status danger">Rojo</span> rechazado o cancelado · <span class="status neutral">Gris</span> neutro.</p>
+            </details>
+            <details data-ay-buscable>
+                <summary>Un expediente fue rechazado, ¿puedo volver a tramitarlo?</summary>
+                <p>No. El rechazo cierra el expediente. Consulte con compras cómo continuar.</p>
+            </details>
+            <details data-ay-buscable>
+                <summary>No veo una opción del menú</summary>
+                <p>El menú muestra solo lo que su rol permite. Si necesita otro acceso, pida al administrador que le asigne el rol en Usuarios y roles.</p>
+            </details>
+        </div>
+    </section>
+</div>
+
+<script>
+// Buscador de la ayuda: filtra en vivo pasos, guías, términos y preguntas
+// (sin distinguir tildes ni mayúsculas) y abre los <details> que coinciden.
+(function () {
+    var input = document.getElementById("ay-buscar-input");
+    var estado = document.getElementById("ay-buscar-estado");
+    var vacio = document.getElementById("ay-sin-resultados");
+    if (!input) return;
+    var items = Array.prototype.slice.call(document.querySelectorAll("[data-ay-buscable]"));
+    var secciones = Array.prototype.slice.call(document.querySelectorAll("[data-ay-seccion]"));
+    var abiertosOriginal = items.map(function (el) { return el.tagName === "DETAILS" ? el.open : null; });
+    function normalizar(t) {
+        return (t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+    }
+    var textos = items.map(function (el) { return normalizar(el.textContent); });
+    var temporizador = null;
+    function filtrar() {
+        var palabras = normalizar(input.value).split(/\s+/).filter(Boolean);
+        var total = 0;
+        items.forEach(function (el, i) {
+            var ok = palabras.every(function (p) { return textos[i].indexOf(p) !== -1; });
+            el.hidden = !ok;
+            if (ok) total++;
+            if (el.tagName === "DETAILS") el.open = palabras.length ? ok : abiertosOriginal[i];
+        });
+        secciones.forEach(function (s) {
+            s.hidden = palabras.length > 0 && !s.querySelector("[data-ay-buscable]:not([hidden])");
+        });
+        vacio.hidden = !(palabras.length && total === 0);
+        estado.textContent = palabras.length ? (total === 1 ? "1 resultado" : total + " resultados") : "";
+    }
+    input.addEventListener("input", function () {
+        clearTimeout(temporizador);
+        temporizador = setTimeout(filtrar, 120);
+    });
+    input.addEventListener("keydown", function (e) {
+        if (e.key === "Escape" && input.value) { input.value = ""; filtrar(); e.stopPropagation(); }
+    });
+    document.addEventListener("click", function (e) {
+        if (e.target.closest("[data-ay-limpiar]")) { input.value = ""; filtrar(); input.focus(); }
+    });
+})();
+</script>
+{% endblock %}

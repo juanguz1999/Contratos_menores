@@ -1,0 +1,487 @@
+{# Firmadores digitales en el navegador, según lo configurado (firma_metodos):
+   - Firma Perú (componente web, guía SGTD-PCM v4.0.0): startSignature(puerto, param)
+     y las funciones signatureInit/signatureOk/signatureCancel.
+   - ReFirma Invoker (RENIEC, demo oficial RENIEC/SEGDI-PCM): initInvoker('W'),
+     eventos getArguments -> dispatchEventClient('sendArguments', args),
+     invokerOk e invokerCancel.
+   Cualquier botón con data-firmar-orden="<id>" (o data-firmar-url con la ruta
+   de inicio, p. ej. /firmas/fichas/<id>/iniciar) y data-metodo
+   ("firmaperu" | "refirma") inicia la firma. #}
+{% set metodos = firma_metodos | default([]) %}
+<div id="addComponent" style="display:none;"></div>
+{% if "firmaperu" in metodos %}
+<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<script>var jqFirmaPeru = jQuery.noConflict(true);</script>
+<script src="https://apps.firmaperu.gob.pe/web/clienteweb/firmaperu.min.js"></script>
+{% endif %}
+{% if "refirma" in metodos %}
+<script src="https://code.jquery.com/jquery-1.12.4.min.js"></script>
+<script src="{{ refirma_script }}"></script>
+{% endif %}
+
+<dialog class="fo-dialogo" id="fo-dialogo" aria-labelledby="fo-dialogo-titulo" aria-describedby="fo-dialogo-texto">
+    <div class="fo-dialogo-icono" id="fo-dialogo-icono" aria-hidden="true"></div>
+    <h3 id="fo-dialogo-titulo" tabindex="-1">Firma digital</h3>
+    <p id="fo-dialogo-texto" role="status" aria-live="polite" aria-atomic="true"></p>
+    <div id="fo-motivo-campo" hidden>
+        <label for="fo-motivo">Motivo de la firma</label>
+        <select id="fo-motivo" class="input" style="width:100%">
+            <option value="Doy V° B°">Doy V° B°</option>
+            <option value="Soy autor del documento">Soy autor del documento</option>
+            <option value="En señal de conformidad">En señal de conformidad</option>
+        </select>
+        <small>Firma Perú tomará el nombre del certificado que seleccione y usará su imagen de sello como logotipo.</small>
+        <img id="fo-estampa-vista" alt="Vista previa de la estampa digital" hidden style="width:100%;margin-top:12px;border:1px solid #d9e4ea;border-radius:8px;background:#fff">
+    </div>
+    <div class="fo-progreso" id="fo-progreso" hidden aria-label="Etapas de firma">
+        <span data-etapa="1">Preparar</span><span data-etapa="2">Firmar</span><span data-etapa="3">Confirmar</span>
+    </div>
+    <p class="fo-equipo" id="fo-equipo" hidden></p>
+    <section class="fo-asistente" id="fo-asistente" aria-label="Preparar el equipo para firmar" hidden>
+        <div class="fo-chip-campo" id="fo-chip-campo" hidden>
+            <label for="fo-chip">¿Qué procesador tiene su Mac?</label>
+            <select id="fo-chip"><option value="">Seleccione su tipo de Mac</option><option value="apple">Apple Silicon · serie M</option><option value="intel">Intel</option><option value="no-se">No lo sé</option></select>
+            <p class="fo-chip-ayuda">Puede consultarlo en el menú Apple, en Acerca de esta Mac.</p>
+        </div>
+        <div class="fo-guia-contenido" id="fo-guia-contenido"></div>
+        <label class="fo-recordar" id="fo-recordar-fila"><input type="checkbox" id="fo-recordar"><span>No mostrar esta guía al firmar en este equipo</span></label>
+    </section>
+    <div class="fo-ayuda-espera" id="fo-ayuda-espera" hidden><p id="fo-ayuda-texto">El firmador se abre en otra ventana. Regrese aquí al terminar.</p><button type="button" class="btn ghost sm" id="fo-ayuda-boton">¿No se abre el firmador?</button></div>
+    <ol class="fo-dialogo-pasos" id="fo-dialogo-pasos" hidden></ol>
+    <div class="fo-dialogo-acciones">
+        <a class="btn ghost" id="fo-dialogo-enlace" href="#" hidden></a>
+        <button type="button" class="btn ghost" id="fo-dialogo-directa" hidden>Continuar</button>
+        <button type="button" class="btn" id="fo-dialogo-boton" hidden>Aceptar</button>
+    </div>
+</dialog>
+
+<script>
+(function () {
+    var dialogo = document.getElementById("fo-dialogo");
+    var icono = document.getElementById("fo-dialogo-icono");
+    var titulo = document.getElementById("fo-dialogo-titulo");
+    var texto = document.getElementById("fo-dialogo-texto");
+    var motivoCampo = document.getElementById("fo-motivo-campo");
+    var motivoSelect = document.getElementById("fo-motivo");
+    var estampaVista = document.getElementById("fo-estampa-vista");
+    motivoSelect.addEventListener("change", function () {
+        estampaVista.src = "/mi-sello/estampa.png?motivo=" + encodeURIComponent(motivoSelect.value);
+    });
+    var boton = document.getElementById("fo-dialogo-boton");
+    var enlace = document.getElementById("fo-dialogo-enlace");
+    var pasos = document.getElementById("fo-dialogo-pasos");
+    var directa = document.getElementById("fo-dialogo-directa");
+    var equipo = document.getElementById("fo-equipo");
+    var asistente = document.getElementById("fo-asistente");
+    var contenidoGuia = document.getElementById("fo-guia-contenido");
+    var chipCampo = document.getElementById("fo-chip-campo");
+    var chip = document.getElementById("fo-chip");
+    var recordar = document.getElementById("fo-recordar");
+    var recordarFila = document.getElementById("fo-recordar-fila");
+    var ayudaEspera = document.getElementById("fo-ayuda-espera");
+    var ayudaTexto = document.getElementById("fo-ayuda-texto");
+    var ayudaBoton = document.getElementById("fo-ayuda-boton");
+    var equiposPreparados = {};
+    var datosActuales = null;
+    var metodoActual = null;
+    var focoAnterior = null;
+    var alAceptar = null;
+    var alDirecta = null;
+    directa.addEventListener("click", function () { if (alDirecta) alDirecta(); });
+
+    // Pasos e enlace opcionales de la alerta (p. ej. instalar el certificado).
+    function extras(listaPasos, link) {
+        pasos.innerHTML = "";
+        (listaPasos || []).forEach(function (t) { var li = document.createElement("li"); li.textContent = t; pasos.appendChild(li); });
+        pasos.hidden = !(listaPasos && listaPasos.length);
+        enlace.hidden = !link;
+        enlace.className = "btn ghost";
+        enlace.removeAttribute("download"); enlace.removeAttribute("target"); enlace.removeAttribute("rel");
+        if (link) {
+            enlace.textContent = link.texto; enlace.href = link.url;
+            if (link.descargar !== false) enlace.setAttribute("download", "");
+            if (link.externo) { enlace.setAttribute("target", "_blank"); enlace.setAttribute("rel", "noopener noreferrer"); }
+        }
+    }
+    var enCurso = null;
+    var estadoUrl = null;
+    var consultaTimer = null;
+    var limiteTimer = null;
+    var ayudaMacTimer = null;
+    var confirmando = false;
+
+    var operacion = 0;
+    var progreso = document.getElementById("fo-progreso");
+    function etapa(numero) {
+        progreso.querySelectorAll("[data-etapa]").forEach(function (item) {
+            var n = Number(item.getAttribute("data-etapa"));
+            item.className = n < numero ? "completa" : n === numero ? "actual" : "";
+            if (n === numero) item.setAttribute("aria-current", "step");
+            else item.removeAttribute("aria-current");
+        });
+    }
+    function solicitud(url, opciones) {
+        var control = new AbortController();
+        var tiempo = setTimeout(function () { control.abort(); }, 45000);
+        return fetch(url, Object.assign({}, opciones || {}, {signal: control.signal}))
+            .finally(function () { clearTimeout(tiempo); });
+    }
+    function comprobar() {
+        if (!enCurso || !estadoUrl) return;
+        var actual = operacion;
+        solicitud(estadoUrl, {credentials: "same-origin", cache: "no-store", headers: {Accept: "application/json"}})
+            .then(function (r) { if (!r.ok) throw new Error("estado"); return r.json(); })
+            .then(function (r) {
+                if (!enCurso || actual !== operacion) return;
+                if (r.firmada) { firmado("El servidor confirmó la firma y guardó el documento."); return; }
+                consultaTimer = setTimeout(comprobar, 2500);
+            }).catch(function () {
+                if (enCurso && actual === operacion) consultaTimer = setTimeout(comprobar, 5000);
+            });
+    }
+    function confirmar() {
+        if (!enCurso) return;
+        confirmando = true;
+        clearTimeout(ayudaMacTimer);
+        etapa(3);
+        alerta("espera", "Confirmando la firma", "Estamos comprobando que el documento quedó guardado en el servidor.");
+        clearTimeout(consultaTimer);
+        comprobar();
+    }
+    var argumentosRefirma = null;
+
+    // Alerta en la misma página. tipo: "espera" (sin botón), "ok" o "error".
+    function alerta(tipo, encabezado, mensaje, accion) {
+        motivoCampo.hidden = true;
+        extras(null, null);
+        asistente.hidden = true; ayudaEspera.hidden = true; equipo.hidden = true;
+        boton.className = "btn"; directa.className = "btn ghost";
+        progreso.hidden = tipo !== "espera";
+        dialogo.setAttribute("aria-busy", tipo === "espera" ? "true" : "false");
+        directa.hidden = true;
+        directa.disabled = false;
+        directa.textContent = "Continuar";
+        alDirecta = null;
+        dialogo.className = "fo-dialogo " + tipo;
+        if (tipo === "ok") {
+            icono.innerHTML = '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-check"></use></svg>';
+        } else if (tipo === "info") {
+            icono.innerHTML = '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-monitor"></use></svg>';
+        } else if (tipo === "error") {
+            icono.innerHTML = '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-circle-alert"></use></svg>';
+        } else {
+            icono.innerHTML = '<div class="fo-dialogo-spinner" aria-hidden="true"></div>';
+        }
+        titulo.textContent = encabezado;
+        texto.textContent = mensaje;
+        boton.hidden = tipo === "espera";
+        boton.textContent = tipo === "info" ? "Entendido" : tipo === "ok" ? "Aceptar" : "Cerrar";
+        alAceptar = accion || null;
+        if (!dialogo.open) {
+            focoAnterior = document.activeElement;
+            if (typeof dialogo.showModal === "function") dialogo.showModal(); else dialogo.setAttribute("open", "");
+        }
+        if (!boton.hidden) boton.focus();
+    }
+    function cerrarAlerta() {
+        if (dialogo.open) { if (typeof dialogo.close === "function") dialogo.close(); else dialogo.removeAttribute("open"); }
+        if (focoAnterior && focoAnterior.focus) focoAnterior.focus({preventScroll:true});
+    }
+    boton.addEventListener("click", function () {
+        var accion = alAceptar;
+        cerrarAlerta();
+        if (accion) accion();
+    });
+    // Mientras se espera no se puede cerrar con Esc (la firma sigue en curso).
+    dialogo.addEventListener("cancel", function (e) { if (boton.hidden) e.preventDefault(); });
+
+    function liberar() {
+        operacion += 1;
+        clearTimeout(consultaTimer);
+        clearTimeout(limiteTimer);
+        clearTimeout(ayudaMacTimer);
+        estadoUrl = null;
+        if (enCurso) { enCurso.disabled = false; enCurso.removeAttribute("aria-busy"); }
+        enCurso = null;
+        argumentosRefirma = null;
+        datosActuales = null;
+        metodoActual = null;
+    }
+    function recargar() { window.location.reload(); }
+    function firmado(mensaje) {
+        var retorno = enCurso && enCurso.getAttribute("data-firma-retorno");
+        liberar();
+        if (retorno && retorno.startsWith("/")) {
+            window.location.assign(retorno);
+            return;
+        }
+        alerta("ok", "Documento firmado", mensaje || "La firma quedó registrada.", recargar);
+    }
+    function fallo(mensaje) {
+        liberar();
+        // El título ya dice «No se pudo firmar»: no se repite en el texto.
+        var limpio = String(mensaje || "").replace(/^No se pudo firmar:\s*/i, "");
+        alerta("error", "No se pudo firmar", limpio.charAt(0).toUpperCase() + limpio.slice(1));
+        if (ultimoBoton && requiereComputadora(ultimoBoton) && !dispositivoMovil()) {
+            ayudaEspera.hidden = false;
+            ayudaTexto.textContent = "Si el firmador no se abrió, revise la configuración de su equipo antes de volver a intentar.";
+            ayudaBoton.textContent = "Ver ayuda para mi equipo";
+        }
+    }
+
+    // Firma Perú: funciones obligatorias que invoca firmaperu.min.js.
+    window.signatureInit = function () {
+        if (!enCurso) return;
+        etapa(2);
+        alerta("espera", "Abra la ventana de Firma Perú", esChromeWindows()
+            ? "Chrome necesita abrir el cliente de Firma Perú mediante ClickOnce. Si no se abre solo, use el botón «Abrir Firma Perú» y ejecute el archivo descargado."
+            : "Continúe en la aplicación Firma Perú. Esta página confirmará el resultado cuando termine de firmar.");
+        if (datosActuales) mostrarAyudaInicio(datosActuales, metodoActual);
+    };
+    window.signatureOk = confirmar;
+    window.signatureCancel = function () {
+        if (!enCurso) return;
+        var actual = operacion;
+        solicitud(estadoUrl, {credentials: "same-origin", cache: "no-store"})
+            .then(function (r) { if (!r.ok) throw new Error("estado"); return r.json(); })
+            .then(function (r) {
+                if (!enCurso || actual !== operacion) return;
+                if (r.firmada) firmado("El servidor confirmó que la firma quedó guardada.");
+                else fallo("El firmador se cerró o canceló. Actualice la página para comprobar el estado antes de volver a firmar.");
+            }).catch(function () {
+                if (enCurso && actual === operacion) fallo("No se pudo confirmar el resultado. Actualice la página antes de volver a firmar.");
+            });
+    };
+
+    // ReFirma Invoker: el componente pide los argumentos y avisa el resultado.
+    window.addEventListener("getArguments", function () {
+        if (argumentosRefirma && typeof window.dispatchEventClient === "function") {
+            window.dispatchEventClient("sendArguments", argumentosRefirma);
+        }
+    });
+    window.addEventListener("invokerOk", confirmar);
+    window.addEventListener("invokerCancel", function () { window.signatureCancel(); });
+
+    function lanzar(metodo, datos) {
+        datosActuales = datos; metodoActual = metodo;
+        if (metodo === "refirma") {
+            if (typeof window.initInvoker !== "function") {
+                fallo("No se pudo cargar ReFirma de RENIEC. Revise su conexión y abra la ayuda para configurar su equipo."); return;
+            }
+            argumentosRefirma = datos.argumentos;
+            alerta("espera", "Abra la ventana de ReFirma", "Seleccione su certificado o DNIe en ReFirma. Al terminar, regrese a esta página.");
+            mostrarAyudaInicio(datos,metodo);
+            window.initInvoker("W");
+        } else {
+            if (typeof window.startSignature !== "function") {
+                fallo("No se pudo cargar Firma Perú. Revise su conexión y abra la ayuda para configurar su equipo."); return;
+            }
+            alerta("espera", "Abra la ventana de Firma Perú", esMac() ? "Si el navegador solicita abrir OpenWebStart, permita la apertura. La firma se realiza en esa aplicación." : esChromeWindows() ? "Si Chrome descarga FirmaPeruWeb.application, ábralo desde Descargas. Si no puede ejecutarlo, continúe en Microsoft Edge." : "Si Edge solicita abrir Firma Perú, permita la apertura. La primera vez puede aparecer su instalación.");
+            mostrarAyudaInicio(datos,metodo);
+            window.startSignature(datos.puerto,datos.param);
+        }
+        if (!enCurso) return;
+        var actual = operacion;
+        ayudaMacTimer = setTimeout(function () {
+            if (!enCurso || actual !== operacion || confirmando) return;
+            ayudaTexto.textContent = esChromeWindows()
+                ? "Chrome aún no detecta el cliente local. Pulse «Abrir Firma Perú en Chrome» y ejecute el archivo descargado. Si no abre, entre a la ayuda e instale ClickOnce para Chrome."
+                : "¿Sigue sin aparecer la ventana? Pulse «No se abre el firmador» para ver cómo abrirlo o configurar su equipo. Si ya está firmando, continúe en la aplicación.";
+            boton.hidden = false; boton.textContent = "Actualizar estado"; alAceptar = recargar;
+        },15000);
+    }
+
+    function dispositivoMovil() {
+        if (typeof navigator === "undefined") return false;
+        var agente = navigator.userAgent || "";
+        return !!(navigator.userAgentData && navigator.userAgentData.mobile) ||
+            /Android|iPhone|iPad|iPod|IEMobile|Windows Phone|webOS|BlackBerry/i.test(agente) ||
+            ((navigator.platform === "MacIntel" || /Macintosh/i.test(agente)) && navigator.maxTouchPoints > 1);
+    }
+    function esMac() {
+        if (typeof navigator === "undefined" || dispositivoMovil()) return false;
+        return /Mac/i.test(navigator.platform || "") || /Macintosh/i.test(navigator.userAgent || "");
+    }
+    function esChromeWindows() {
+        if (sistema() !== "windows" || typeof navigator === "undefined") return false;
+        var agente = navigator.userAgent || "";
+        return /Chrome\//i.test(agente) && !/Edg\/|OPR\/|Brave\//i.test(agente);
+    }
+    var guiaMac = {texto:"Guía oficial de Firma Perú",url:"https://resources.firmaperu.gob.pe/documentos/firmador-componente-web.pdf#page=6",descargar:false,externo:true};
+    var guiaWindows = {texto:"Guía oficial de Firma Perú",url:"https://resources.firmaperu.gob.pe/documentos/firmador-componente-web.pdf#page=4",descargar:false,externo:true};
+    function leerPreferencia(clave) { try { return window.localStorage.getItem(clave); } catch (e) { return null; } }
+    function guardarPreferencia(clave,valor) { try { window.localStorage.setItem(clave,valor); } catch (e) {} }
+    function sistema() { return esMac() ? "mac" : /Win/i.test(typeof navigator !== "undefined" ? navigator.platform || navigator.userAgent || "" : "") ? "windows" : "otro"; }
+    function claveEquipo(metodo) { return "amsac-firma-guia-v2:"+sistema()+":"+metodo; }
+    function preparado(metodo) { return equiposPreparados[claveEquipo(metodo)] || leerPreferencia(claveEquipo(metodo)) === "1"; }
+    function crear(tag,clase,textoContenido) {
+        var el=document.createElement(tag); if(clase)el.className=clase; if(textoContenido)el.textContent=textoContenido; return el;
+    }
+    function tarjeta(numero,tituloPaso,detalle,links) {
+        var articulo=crear("article","fo-guia-tarjeta");
+        articulo.appendChild(crear("span","fo-guia-numero",String(numero)));
+        var cuerpo=crear("div","fo-guia-cuerpo"); cuerpo.appendChild(crear("h4","",tituloPaso)); cuerpo.appendChild(crear("p","",detalle));
+        if(links&&links.length) {
+            var recursos=crear("div","fo-recursos");
+            links.forEach(function(l){var a=crear("a","",l.texto);a.href=l.url;a.setAttribute("target","_blank");a.setAttribute("rel","noopener noreferrer");recursos.appendChild(a);});
+            cuerpo.appendChild(recursos);
+        }
+        articulo.appendChild(cuerpo); contenidoGuia.appendChild(articulo);
+    }
+    function pintarGuia(metodo) {
+        contenidoGuia.replaceChildren(); chipCampo.hidden=!esMac();
+        equipo.hidden=false; equipo.textContent=esMac() ? "Equipo: Mac"+(chip.value==="apple" ? " · Apple Silicon" : chip.value==="intel" ? " · Intel" : "") : esChromeWindows() ? "Equipo: Windows · Google Chrome" : sistema()==="windows" ? "Equipo: Windows" : "Equipo de escritorio";
+        if(esMac()) {
+            var detalle="Firma Perú requiere Java 8 y OpenWebStart previamente instalados. La guía oficial describe paquetes macOS x64 (Intel).";
+            if(chip.value==="apple") detalle+=" En Apple Silicon, macOS puede pedir Rosetta al abrir los instaladores Intel. Siga la indicación de Apple y complete la configuración de la guía.";
+            if(chip.value==="no-se" || !chip.value) detalle+=" Elija arriba su tipo de Mac; puede verlo en el menú Apple, en Acerca de esta Mac.";
+            tarjeta(1,"Prepare el equipo una sola vez",detalle,[
+                {texto:"Java 8 · descargas oficiales",url:"https://adoptium.net/es/temurin/releases/"},
+                {texto:"OpenWebStart · descargas oficiales",url:"https://openwebstart.com/download/"},
+                guiaMac
+            ]);
+            if(chip.value==="apple") tarjeta(2,"Compruebe su DNIe y el lector","Conecte su DNI electrónico y el lector. Si el lector no es reconocido, solicite a soporte verificar su compatibilidad con Apple Silicon. La modalidad para Mac de la guía oficial utiliza DNIe.",[{texto:"Apple: ayuda con Rosetta",url:"https://support.apple.com/es-la/102527"}]);
+            else tarjeta(2,"Conecte su DNIe y el lector","En Mac se utiliza DNI electrónico. En OpenWebStart Settings, agregue el Java 8 instalado desde JVM Manager, en Find local y aplique la configuración de la guía oficial.",[]);
+            tarjeta(3,"Abra el firmador y complete la firma","La guía para Mac contempla Safari, Chrome y Firefox. Si usa Edge y no abre la aplicación, pruebe uno de esos navegadores después de configurar el equipo. Permita abrir OpenWebStart cuando el navegador lo solicite.",[]);
+        } else if(sistema()!=="windows") {
+            tarjeta(1,"Revise la configuración de su sistema","Use los requisitos específicos de su sistema operativo en la guía oficial de Firma Perú. Si utiliza Linux, la guía contempla Ubuntu con DNIe y Firefox.",[{texto:"Requisitos oficiales",url:"https://resources.firmaperu.gob.pe/documentos/firmador-componente-web.pdf"}]);
+        } else if(esChromeWindows() && metodo==="firmaperu") {
+            tarjeta(1,"Habilite ClickOnce en Google Chrome","Firma Perú necesita ClickOnce para abrir su aplicación de escritorio. Instale el complemento y el componente de Windows que este solicite. La guía oficial advierte que la compatibilidad de los complementos puede variar.",[
+                {texto:"ClickOnce para Google Chrome",url:"https://chromewebstore.google.com/detail/clickonce-for-google-chro/kekahkplibinaibelipdcikofmedafmb"},
+                guiaWindows
+            ]);
+            tarjeta(2,"Compruebe la apertura del firmador","Al continuar, Chrome puede descargar el archivo FirmaPeruWeb.application. Ábralo desde Descargas y permita ejecutar únicamente el componente oficial de Firma Perú.",[]);
+            tarjeta(3,"Use Edge si Chrome no lo abre","Microsoft Edge admite ClickOnce de forma nativa y es el navegador recomendado por la guía oficial cuando Chrome no puede iniciar el componente.",[]);
+        } else {
+            tarjeta(1,"Abra el sistema en Microsoft Edge",metodo==="refirma" ? "ReFirma funciona en Windows. Si es su primera firma, instale el componente de RENIEC siguiendo sus instrucciones oficiales." : "Firma Perú utiliza ClickOnce en Windows. En Microsoft Edge, la primera ejecución puede iniciar la instalación del firmador.",[{texto:metodo==="refirma"?"ReFirma · sitio oficial":"Firma Perú · guía para Windows",url:metodo==="refirma"?"https://dsp.reniec.gob.pe/refirma_suite/main/web/main.jsf":guiaWindows.url}]);
+            tarjeta(2,"Permita abrir el firmador","Al continuar, revise si Edge muestra una solicitud para abrir la aplicación o una descarga. Confirme únicamente el componente oficial que acaba de solicitar.",[]);
+            tarjeta(3,"Elija su certificado y firme","Use el certificado instalado en su computadora o conecte el DNIe con su lector. Al terminar en el firmador, esta página comprobará que el documento quedó guardado.",[]);
+        }
+    }
+    var metodoGuia="firmaperu";
+    chip.value=leerPreferencia("amsac-firma-chip-mac") || "";
+    chip.addEventListener("change",function(){guardarPreferencia("amsac-firma-chip-mac",chip.value);pintarGuia(metodoGuia);});
+    function prepararEquipo(btn,soloAyuda) {
+        metodoGuia=btn.getAttribute("data-metodo")||"firmaperu";
+        alerta("info",esMac()?"Firme desde su Mac":esChromeWindows()?"Prepare Google Chrome para firmar":"Firme desde Windows",esMac()?"La instalación en Mac no es automática. Prepare el equipo y luego continúe con la firma.":esChromeWindows()?"Chrome requiere soporte ClickOnce para abrir Firma Perú. Compruebe esta configuración antes de continuar.":"¿Es su primera firma? Siga estos pasos. Si el equipo ya está configurado, puede continuar.");
+        asistente.hidden=false; recordarFila.hidden=!!soloAyuda; recordar.checked=leerPreferencia(claveEquipo(metodoGuia))==="1";
+        pintarGuia(metodoGuia);
+        requestAnimationFrame(function () { dialogo.scrollTop = 0; titulo.focus({preventScroll:true}); });
+        boton.textContent=soloAyuda?"Actualizar estado":"Ahora no"; boton.className="btn ghost";
+        if(soloAyuda) { alAceptar=recargar; return; }
+        directa.textContent="Mi equipo está listo · Continuar"; directa.className="btn"; directa.hidden=false;
+        alDirecta=function(){equiposPreparados[claveEquipo(metodoGuia)]=true;if(recordar.checked)guardarPreferencia(claveEquipo(metodoGuia),"1");iniciar(btn);};
+    }
+    function mostrarAyudaInicio(datos,metodo) {
+        equipo.hidden=false;equipo.textContent=esMac()?"Equipo: Mac":esChromeWindows()?"Equipo: Windows · Google Chrome":sistema()==="windows"?"Equipo: Windows":"Equipo de escritorio";
+        ayudaEspera.hidden=false;ayudaBoton.textContent="¿No se abre el firmador?";
+        ayudaTexto.textContent=esChromeWindows()
+            ? "Chrome puede descargar FirmaPeruWeb.application sin abrirlo. Pulse el botón de abajo y abra el archivo desde Descargas; si no se ejecuta, continúe la firma en Microsoft Edge."
+            : "El firmador se abre en otra ventana. Regrese aquí al terminar.";
+        var puerto=Number(datos.puerto);
+        if(metodo==="firmaperu" && Number.isInteger(puerto)&&puerto>0&&puerto<=65535) {
+            extras(null,{texto:esChromeWindows()?"Abrir Firma Perú en Chrome":"Abrir Firma Perú"+(esMac()?" en mi Mac":" en Windows"),url:(sistema()!=="windows"?"jnlps://apps.firmaperu.gob.pe/web/jwslauncher.jsp":"https://resources.firmaperu.gob.pe/app/clickonce/clienteweb/FirmaPeruWeb.application")+"?port="+puerto,descargar:false,externo:sistema()==="windows"});
+            if (esChromeWindows()) enlace.className="btn";
+        }
+    }
+    ayudaBoton.addEventListener("click",function(){
+        if(!enCurso) { if(ultimoBoton)prepararEquipo(ultimoBoton,true); return; }
+        if(confirmando)return;
+        var datos=datosActuales,metodo=metodoActual;
+        alerta("info","¿No se abre el firmador?","Puede abrirlo con el enlace o revisar los pasos de su equipo. Si ya está firmando en otra ventana, continúe allí. Esta página seguirá comprobando el resultado.",recargar);
+        asistente.hidden=false;recordarFila.hidden=true;metodoGuia=metodo;pintarGuia(metodo);
+        requestAnimationFrame(function () { dialogo.scrollTop = 0; titulo.focus({preventScroll:true}); });
+        mostrarAyudaInicio(datos,metodo);ayudaEspera.hidden=true;
+        boton.textContent="Actualizar estado";boton.className="btn ghost";
+        directa.textContent="Ya se abrió · Seguir esperando";directa.className="btn";directa.hidden=false;
+        alDirecta=function(){alerta("espera","Continúe en el firmador",esChromeWindows()?"Chrome puede dejar el archivo FirmaPeruWeb.application en Descargas. Ábralo allí o continúe en Microsoft Edge.":"Termine la firma en la aplicación. Confirmaremos aquí cuando el servidor reciba el documento.");mostrarAyudaInicio(datos,metodo);};
+    });
+    function requiereComputadora(btn) {
+        return true;
+    }
+    var avisoMovil = "Para firmar, abra este documento desde una computadora con Firma Perú o ReFirma. Desde el celular puede revisar y seguir el trámite.";
+    var ultimoBoton = null;
+    function iniciar(btn, razonFirma) {
+        if(enCurso)return;
+        ultimoBoton=btn;
+        // Evitar crear un intento o esperar al componente de escritorio en móviles.
+        if (requiereComputadora(btn) && dispositivoMovil()) {
+            alerta("info", "Firme desde una computadora", avisoMovil);
+            return;
+        }
+        var metodo = btn.getAttribute("data-metodo") || "firmaperu";
+        if (esMac() && metodo === "refirma") {
+            alerta("info", "ReFirma requiere Windows", "Para usar ReFirma, ingrese desde una computadora con Windows. En Mac, utilice Firma Perú con DNIe y la configuración de Java 8 y OpenWebStart.");
+            return;
+        }
+        if (sistema() !== "otro" && !preparado(metodo)) { prepararEquipo(btn,false); return; }
+        if (metodo === "firmaperu" && !razonFirma) {
+            alerta("info", "Prepare su firma", "Seleccione el motivo de la firma. Firma Perú obtendrá su nombre del certificado que elija al firmar.", function () {
+                iniciar(btn, motivoSelect.value);
+            });
+            motivoCampo.hidden = false;
+            estampaVista.src = "/mi-sello/estampa.png?motivo=" + encodeURIComponent(motivoSelect.value);
+            boton.textContent = "Continuar para firmar";
+            motivoSelect.focus();
+            return;
+        }
+        confirmando = false;
+        enCurso = btn;
+        var actual = ++operacion;
+        etapa(1);
+        limiteTimer = setTimeout(function () {
+            if (!enCurso || actual !== operacion) return;
+            liberar();
+            alerta("error", "Compruebe el estado de la firma", "La confirmación está tardando más de lo esperado. La firma puede seguir procesándose. Actualice la página antes de iniciar otra firma.", recargar);
+            boton.textContent = "Actualizar estado";
+        }, 300000);
+        ultimoBoton = btn;
+        btn.disabled = true;
+        btn.setAttribute("aria-busy", "true");
+        alerta("espera", "Preparando la firma…", "Un momento, por favor.");
+        // Orden: data-firmar-orden="<id>"; ficha u otro: data-firmar-url="/firmas/fichas/<id>/iniciar".
+        var inicio = btn.getAttribute("data-firmar-url") || ("/firmas/ordenes/" + btn.getAttribute("data-firmar-orden") + "/iniciar");
+        solicitud(inicio + "?metodo=" + encodeURIComponent(metodo) + "&razon_firma=" + encodeURIComponent(razonFirma || ""), {
+            method: "POST", credentials: "same-origin", headers: { "Accept": "application/json" }
+        }).then(function (r) {
+            return r.json().then(function (datos) { return { ok: r.ok, datos: datos }; });
+        }).then(function (res) {
+            if (!enCurso || actual !== operacion) return;
+            if (!res.ok) { fallo(res.datos.error || "No se pudo iniciar la firma."); return; }
+            estadoUrl = res.datos.estado_url;
+            etapa(2);
+            comprobar();
+            lanzar(res.datos.metodo, res.datos);
+        }).catch(function () {
+            if (enCurso && actual === operacion) fallo("No se pudo iniciar la firma. Revise su conexión y vuelva a intentarlo.");
+        });
+    }
+
+    var avisosMoviles = [];
+    document.querySelectorAll("[data-firmar-orden], [data-firmar-url]").forEach(function (btn) {
+        if (requiereComputadora(btn) && dispositivoMovil()) {
+            var grupo = avisosMoviles.find(function (item) { return item.padre === btn.parentElement; });
+            if (!grupo) {
+                var aviso = document.createElement("p");
+                aviso.id = "fo-aviso-movil-" + avisosMoviles.length;
+                aviso.className = "notice info fo-aviso-movil";
+                aviso.textContent = avisoMovil;
+                btn.insertAdjacentElement("beforebegin", aviso);
+                btn.parentElement.classList.add("fo-acciones-movil");
+                grupo = {padre:btn.parentElement, aviso:aviso};
+                avisosMoviles.push(grupo);
+            }
+            var descripcion = btn.getAttribute("aria-describedby");
+            btn.setAttribute("aria-describedby", (descripcion ? descripcion + " " : "") + grupo.aviso.id);
+            btn.setAttribute("title", "Para firmar, ingrese desde una computadora");
+        }
+    });
+    // Vue puede montar pasos de firma después de este script. Delegar el
+    // evento conserva el mismo flujo de firma para botones existentes y nuevos.
+    document.addEventListener("click", function (event) {
+        var btn = event.target.closest && event.target.closest("[data-firmar-orden], [data-firmar-url]");
+        if (!btn || enCurso || btn.disabled) return;
+        iniciar(btn);
+    });
+})();
+</script>

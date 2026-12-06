@@ -1,0 +1,71 @@
+<script setup>
+import { computed, nextTick, ref } from 'vue';
+import { ChevronDown, FileText, Pencil, Search, X } from '@lucide/vue';
+import DocumentoFormattedText from './DocumentoFormattedText.vue';
+import { richFields } from './documentRichFields.js';
+
+const props = defineProps({ state: { type: Object, required: true } });
+const query = ref('');
+const showAll = ref(false);
+const empty = value => value == null || value === '' || (Array.isArray(value) && (!value.length || value.every(empty))) || (typeof value === 'object' && !Array.isArray(value) && (!Object.keys(value).length || Object.values(value).every(empty)));
+const normalize = value => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const allSections = computed(() => (props.state.sections || []).map(([key, title, keys], index) => {
+  const fixed = props.state.fixedTables?.[key] || [];
+  const tableByField = new Map(fixed.flatMap(table => table.campos.map(name => [name, table])));
+  return {
+    key, title, index,
+    fields: keys.flatMap(name => {
+      const table = tableByField.get(name);
+      if (table && name !== table.campos[0]) return [];
+      if (table) return [{ name, label: table.titulo, columns: table.columnas, value: [table.campos.map(column => props.state.values?.[column] || '')] }];
+      return [{ name, label: props.state.labels?.[name] || name.replaceAll('_', ' '), value: props.state.values?.[name] }];
+    }),
+  };
+}));
+const firstFilled = allSections.value.find(section => section.fields.some(field => !empty(field.value)))?.index;
+const expanded = ref(new Set(firstFilled === undefined ? [] : [firstFilled]));
+const sections = computed(() => allSections.value.map(section => ({
+  ...section,
+  fields: section.fields.filter(field => !query.value || normalize(`${section.title} ${field.label} ${JSON.stringify(field.value ?? '')}`).includes(normalize(query.value))),
+})).filter(section => query.value ? section.fields.length : showAll.value || section.fields.some(field => !empty(field.value))));
+const hiddenCount = computed(() => allSections.value.length - sections.value.length);
+const allExpanded = computed(() => sections.value.length > 0 && sections.value.every(section => expanded.value.has(section.index)));
+const isOpen = section => Boolean(query.value) || expanded.value.has(section.index);
+function toggle(index) { const next = new Set(expanded.value); next.has(index) ? next.delete(index) : next.add(index); expanded.value = next; }
+function toggleAll() { expanded.value = allExpanded.value ? new Set() : new Set(sections.value.map(section => section.index)); }
+async function observe(field) {
+  window.dispatchEvent(new CustomEvent('documento:observar', { detail: { field } }));
+  await nextTick();
+  const form = document.querySelector('[data-revision-documento]');
+  const select = form?.querySelector('select[name="campo"]');
+  if (!select || ![...select.options].some(option => option.value === field)) return;
+  select.value = field;
+  select.dispatchEvent(new Event('change', { bubbles: true }));
+  form.closest('#revision-documento')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  form.querySelector('textarea[name="observacion"]')?.focus({ preventScroll: true });
+}
+</script>
+
+<template>
+  <section id="datos-edicion" class="dv-data-vue dv-reader" aria-labelledby="dv-data-vue-title">
+    <header class="dv-reader__header"><span class="dv-reader__icon" aria-hidden="true"><FileText :size="19" /></span><div><span class="dv-reader__eyebrow">Versión {{ state.version }}</span><h2 id="dv-data-vue-title">Contenido del documento</h2><p>Revise cada apartado tal como fue redactado.</p></div></header>
+    <div class="dv-reader__toolbar"><div class="dv-reader__search"><Search :size="17" aria-hidden="true" /><input v-model="query" type="search" placeholder="Buscar en el documento" aria-label="Buscar dentro del documento" /><button v-if="query" type="button" class="dv-reader__clear" aria-label="Limpiar búsqueda" @click="query = ''"><X :size="15" /></button></div><div class="dv-reader__controls"><button v-if="hiddenCount || showAll" type="button" @click="showAll = !showAll">{{ showAll ? 'Ocultar vacíos' : `Mostrar ${hiddenCount} apartados vacíos` }}</button><button v-if="sections.length > 1 && !query" type="button" @click="toggleAll">{{ allExpanded ? 'Contraer todo' : 'Expandir todo' }}</button></div></div>
+    <div class="dv-reader__sections"><section v-for="section in sections" :id="`dv-vue-section-${section.index}`" :key="section.key" class="dv-reader__section" :class="{ open: isOpen(section) }"><button type="button" class="dv-reader__toggle" :aria-expanded="isOpen(section)" :aria-controls="`dv-vue-fields-${section.index}`" @click="toggle(section.index)"><span class="dv-reader__number">{{ String(section.index + 1).padStart(2, '0') }}</span><span class="dv-reader__name"><strong>{{ section.title }}</strong><small>{{ section.fields.filter(field => !empty(field.value)).length }} con información</small></span><ChevronDown :size="17" aria-hidden="true" /></button>
+      <div v-show="isOpen(section)" :id="`dv-vue-fields-${section.index}`" class="dv-reader__fields"><article v-for="field in section.fields" :key="field.name" class="dv-reader__field"><div class="dv-reader__field-head"><h3>{{ field.label }}</h3><button v-if="state.canReview" type="button" :aria-label="`Observar ${field.label}`" @click="observe(field.name)"><Pencil :size="13" aria-hidden="true" /> Observar</button></div><p v-if="empty(field.value)" class="dv-reader__empty">Sin información registrada</p><DocumentoFormattedText v-else-if="richFields.has(field.name) && typeof field.value === 'string'" :text="field.value" /><div v-else-if="Array.isArray(field.value) && (field.columns?.length || state.columns?.[field.name]?.length)" class="dv-reader__table-scroll"><table :aria-label="field.label"><thead><tr><th v-for="(column, columnIndex) in (field.columns || state.columns[field.name])" :key="columnIndex" scope="col">{{ column }}</th></tr></thead><tbody><tr v-for="(row, rowIndex) in field.value" :key="rowIndex"><td v-for="(column, columnIndex) in (field.columns || state.columns[field.name])" :key="columnIndex" :data-label="column">{{ Array.isArray(row) ? (row[columnIndex] || '\u2014') : (row?.[columnIndex] || row?.[column] || '\u2014') }}</td></tr></tbody></table></div><div v-else-if="Array.isArray(field.value)" class="dv-reader__rows"><div v-for="(item, index) in field.value" :key="index" class="dv-reader__row"><span class="dv-reader__row-number">{{ index + 1 }}</span><div v-if="item && typeof item === 'object'" class="dv-reader__row-cells"><span v-for="(value, key) in item" :key="key"><small>{{ key }}</small>{{ value || '—' }}</span></div><span v-else>{{ item }}</span></div></div><dl v-else-if="typeof field.value === 'object'" class="dv-reader__details"><div v-for="(value, key) in field.value" :key="key"><dt>{{ key }}</dt><dd>{{ value }}</dd></div></dl><p v-else class="dv-reader__plain">{{ field.value }}</p></article></div></section><p v-if="!sections.length" class="dv-reader__no-results">{{ query ? 'No hay apartados que coincidan con la búsqueda.' : 'Esta versión no tiene datos estructurados. Consulte el PDF o muestre los apartados vacíos.' }}</p></div>
+  </section>
+</template>
+
+<style scoped>
+.dv-reader{display:flex;flex-direction:column;min-width:0;overflow:hidden;border:1px solid var(--c-border);border-radius:14px;background:var(--c-surface)}
+.dv-reader__header{display:flex;align-items:flex-start;gap:12px;padding:18px 18px 14px}.dv-reader__icon{display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:11px;background:var(--success-bg);color:var(--c-brand-text)}
+.dv-reader__eyebrow{color:var(--c-brand-text);font-size:10px;font-weight:750;letter-spacing:.07em;text-transform:uppercase}.dv-documento .dv-reader__header h2{margin:3px 0 4px;font-size:17px;line-height:1.3}.dv-reader__header p{margin:0;color:var(--c-muted);font-size:12px;line-height:1.45}
+.dv-reader__toolbar{padding:0 16px 14px}.dv-reader__search{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 13px;border:1px solid var(--c-input-border);border-radius:10px;background:var(--c-surface);color:var(--c-muted);transition:border-color .16s,box-shadow .16s}.dv-reader__search svg{flex:none}.dv-reader__search:focus-within{border-color:var(--c-brand-text);box-shadow:0 0 0 3px var(--success-bg)}.dv-documento .dv-reader .dv-reader__search input[type="search"]{flex:1;min-width:0;width:100%;max-width:none;min-height:42px;height:42px;margin:0;padding:0;border:0;border-radius:0;outline:0;box-shadow:none;background:transparent;color:var(--c-text);font:inherit;font-size:13px;line-height:1.3}.dv-documento .dv-reader .dv-reader__search input[type="search"]:focus{border:0;outline:0;box-shadow:none}.dv-reader__search input::placeholder{color:var(--c-muted)}.dv-reader__clear{display:grid;place-items:center;flex:none;width:25px;height:25px;padding:0;border:0;border-radius:6px;background:var(--c-surface-2);color:var(--c-muted);cursor:pointer}.dv-reader__clear:hover{color:var(--c-text)}
+.dv-reader__controls{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:4px;margin-top:7px}.dv-reader__controls button{padding:5px 7px;border:0;border-radius:6px;background:transparent;color:var(--c-brand-text);font:inherit;font-size:11px;font-weight:650;cursor:pointer}.dv-reader__controls button:hover{background:var(--success-bg)}
+.dv-documento .dv-reader__sections{min-height:0;max-height:min(74vh,780px);overflow:auto;border-top:1px solid var(--c-border)}.dv-reader__section+.dv-reader__section{border-top:1px solid var(--c-border)}.dv-reader__toggle{display:flex;align-items:center;gap:11px;width:100%;padding:13px 16px;border:0;background:var(--c-surface);color:var(--c-text);text-align:left;font:inherit;cursor:pointer}.dv-reader__section.open>.dv-reader__toggle{background:var(--success-bg)}.dv-reader__toggle:hover{background:var(--c-hover)}.dv-reader__number{display:grid;place-items:center;flex:none;width:27px;height:27px;border-radius:8px;background:var(--c-surface);color:var(--c-brand-text);font-size:11px;font-weight:750}.dv-reader__name{display:grid;gap:2px;min-width:0;flex:1}.dv-reader__name strong{font-size:12px;line-height:1.35}.dv-reader__name small{color:var(--c-muted);font-size:10px}.dv-reader__toggle svg{flex:none;color:var(--c-muted);transition:transform .18s}.dv-reader__section.open>.dv-reader__toggle svg{transform:rotate(180deg)}
+.dv-reader__fields{display:grid;gap:10px;padding:12px;background:var(--c-surface-2)}.dv-reader__field{min-width:0;padding:13px 14px;border:1px solid var(--c-border);border-radius:10px;background:var(--c-surface);overflow-wrap:anywhere}.dv-reader__field-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:8px}.dv-reader__field-head h3{margin:0;color:var(--c-text);font-size:12px;line-height:1.4}.dv-reader__field-head button{display:inline-flex;align-items:center;gap:4px;flex:none;padding:3px 5px;border:0;border-radius:5px;background:transparent;color:var(--c-brand-text);font:inherit;font-size:11px;font-weight:650;cursor:pointer}.dv-reader__field-head button:hover{background:var(--success-bg)}
+.dv-reader__plain{margin:0;color:var(--c-text);font-size:13px;line-height:1.6;white-space:pre-wrap}.dv-reader__empty{margin:0;color:var(--c-muted);font-size:12px;font-style:italic}
+.dv-reader__table-scroll{max-width:100%;overflow-x:auto;border:1px solid var(--c-border);border-radius:9px}.dv-reader__table-scroll table{width:100%;border-collapse:collapse;color:var(--c-text);font-size:12px;line-height:1.5}.dv-reader__table-scroll th,.dv-reader__table-scroll td{min-width:72px;padding:9px 10px;border-right:1px solid var(--c-border);border-bottom:1px solid var(--c-border);text-align:left;vertical-align:top;overflow-wrap:anywhere}.dv-reader__table-scroll th:last-child,.dv-reader__table-scroll td:last-child{border-right:0}.dv-reader__table-scroll tr:last-child td{border-bottom:0}.dv-reader__table-scroll th{background:var(--success-bg);font-size:11px;font-weight:700}.dv-reader__table-scroll tbody tr:nth-child(even){background:var(--c-surface-2)}
+.dv-reader__field :deep(.de-formatted){width:100%;color:var(--c-text);font-size:13px;line-height:1.65;overflow-wrap:anywhere}.dv-reader__field :deep(.de-formatted p){margin:0 0 9px;white-space:pre-wrap;font-size:inherit;line-height:inherit}.dv-reader__field :deep(.de-formatted p:last-child){margin-bottom:0}.dv-reader__field :deep(.de-formatted h3){margin:12px 0 6px;font-size:13px;line-height:1.4}.dv-reader__field :deep(.de-formatted h3:first-child){margin-top:0}.dv-reader__field :deep(.de-formatted ul),.dv-reader__field :deep(.de-formatted ol){margin:6px 0 10px;padding-left:24px}.dv-reader__field :deep(.de-formatted li){margin:4px 0;line-height:1.6}.dv-reader__field :deep(.de-formatted__spacer){height:8px}.dv-reader__field :deep(.de-formatted__dashes){padding-left:0;list-style:none}.dv-reader__field :deep(.de-formatted__dashes li){position:relative;padding-left:17px}.dv-reader__field :deep(.de-formatted__dashes li::before){content:'–';position:absolute;left:2px}
+.dv-reader__rows{display:grid;gap:8px}.dv-reader__row{display:flex;align-items:flex-start;gap:8px;font-size:12px;line-height:1.5}.dv-reader__row-number{display:grid;place-items:center;flex:none;width:20px;height:20px;border-radius:5px;background:var(--success-bg);color:var(--c-brand-text);font-size:10px;font-weight:700}.dv-reader__row-cells{display:grid;gap:5px}.dv-reader__row-cells span{display:grid;gap:2px}.dv-reader__row-cells small{color:var(--c-muted)}.dv-reader__details{display:grid;gap:7px;margin:0}.dv-reader__details div{display:grid;gap:2px}.dv-reader__details dt{color:var(--c-muted);font-size:11px}.dv-reader__details dd{margin:0;font-size:12px}.dv-reader__no-results{padding:24px 16px;color:var(--c-muted);font-size:12px;text-align:center}
+.dv-reader button:focus-visible{outline:2px solid var(--c-brand-text);outline-offset:2px}@media(max-width:600px){.dv-reader__header{padding:15px}.dv-reader__toolbar{padding:0 12px 12px}.dv-reader__fields{padding:9px}.dv-reader__field{padding:12px}.dv-documento .dv-reader__sections{max-height:65vh}}@media(prefers-reduced-motion:reduce){.dv-reader__toggle svg{transition:none}}
+</style>

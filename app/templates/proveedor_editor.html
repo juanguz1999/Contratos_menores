@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block heading %}{{ 'Actualizar empresa' if proveedor else 'Registrar empresa' }}{% endblock %}
+{% block subheading %}Consulte el RUC para recuperar los datos disponibles y complete únicamente la información pendiente.{% endblock %}
+{% block content %}
+<div id="pe-vue-root" data-state='{{ vue_state | default({}) | tojson }}' hidden></div>
+<div id="pe-jinja-fallback">
+<a class="btn ghost" href="/directorio-proveedores">Volver al directorio</a>
+{% if error %}<div class="notice error" role="alert">{{ error }}</div>{% endif %}
+
+<form method="post" action="/directorio-proveedores/guardar" class="card dt-proveedor-form" id="proveedor-editor" data-busy-text="Guardando empresa…">
+    <input type="hidden" name="pid" value="{{ proveedor.id if proveedor else '' }}">
+    <input type="hidden" name="version" value="{{ proveedor.version_fila.hex() if proveedor and proveedor.version_fila else '' }}">
+
+    <section class="pe-consulta" aria-labelledby="pe-consulta-titulo">
+        <div>
+            <h2 id="pe-consulta-titulo">Identificación de la empresa</h2>
+            <p>Ingrese el RUC para consultar los datos disponibles en SUNAT y el RNP.</p>
+        </div>
+        <div class="pe-ruc-row">
+            <div class="pe-ruc-field">
+                <label for="numero_documento">RUC o DNI</label>
+                <input id="numero_documento" name="numero_documento" maxlength="20" inputmode="numeric" autocomplete="off"
+                       value="{{ datos.get('numero_documento','') }}" required {% if proveedor %}readonly{% endif %}
+                       aria-describedby="pe-ruc-ayuda pe-ruc-estado">
+            </div>
+            <button class="btn pe-consultar" type="button" id="pe-consultar-ruc">Consultar RUC</button>
+        </div>
+        <small class="hint-text" id="pe-ruc-ayuda">La consulta automática está disponible para RUC de 11 dígitos. El DNI se registra manualmente.</small>
+        <div id="pe-ruc-estado" class="pe-ruc-estado" role="status" aria-live="polite" hidden></div>
+        <div id="pe-rnp-estado" class="rnp-status" aria-live="polite" hidden></div>
+    </section>
+
+    <div class="pe-fields">
+        {% for clave,etiqueta,limite in campos if clave != 'numero_documento' %}
+        <div class="pe-field {% if clave in ['razon_social','domicilio_legal','actividad'] %}pe-wide{% endif %}">
+            <label for="{{ clave }}">{{ etiqueta }}</label>
+            <input id="{{ clave }}" name="{{ clave }}" maxlength="{{ limite }}" value="{{ datos.get(clave,'') }}"
+                   {% if clave in ['razon_social','domicilio_legal'] %}required{% endif %}
+                   {% if clave == 'correo' %}type="email" autocomplete="email"{% endif %}>
+        </div>
+        {% endfor %}
+    </div>
+
+    <p class="hint-text pe-nota">La consulta no proporciona el representante legal. Complételo para empresas con RUC. Registrar una empresa no acredita una contratación ni reemplaza la verificación vigente durante el expediente.</p>
+    <div class="pe-actions"><button class="btn" type="submit">Guardar empresa</button></div>
+</form>
+</div>
+
+<script src="/static/proveedor_editor.js?v={{ static_version('proveedor_editor.js') }}" defer></script>
+<script type="module" src="/static/vue/proveedor_editor.js?v={{ static_version('vue/proveedor_editor.js') }}"></script>
+{% endblock %}

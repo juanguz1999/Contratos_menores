@@ -1,0 +1,55 @@
+<details class="card dv-datos" id="datos-edicion" {% if tdr.estado in ('PENDIENTE_VERIFICACION', 'OBSERVADO') %}open{% endif %}>
+    <summary>
+        <span class="dv-data-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><use href="/static/vendor/lucide/icons.svg#lucide-file-text"></use></svg></span>
+        <span><strong>Contenido del documento</strong><small>{{ 'Revise los apartados y señale el campo que necesita corrección.' if puede_revisar else 'Consulte los datos de esta versión por apartado.' }}</small></span>
+        <span class="dv-data-disclosure" aria-hidden="true"></span>
+    </summary>
+    <div class="dv-data-toolbar" hidden>
+        <input type="search" id="dv-data-search" placeholder="Buscar dentro del documento" aria-label="Buscar dentro del documento">
+        <button class="btn ghost sm" id="dv-data-expand" type="button" aria-expanded="false">Expandir todo</button>
+    </div>
+    {% set campos_revisables = campos | map(attribute=0) | list if puede_revisar else [] %}
+    <div class="dv-data-layout">
+        <nav class="dv-data-indice" aria-label="Apartados del documento">
+            <span class="dv-eyebrow">Apartados</span>
+            {% for clave, titulo, claves in secciones_lectura %}
+            <a href="#datos-{{ clave }}" data-lectura-link>{{ titulo }}</a>
+            {% endfor %}
+        </nav>
+        <div class="dv-data-contenido">
+            <div class="dv-data-intro"><div><strong>Datos de la versión {{ tdr.version }}</strong><p>Los apartados se muestran tal como fueron enviados para revisión.</p></div><a class="dv-link" href="#documentos-version">Ver los PDF de esta versión</a></div>
+            <p class="dv-data-no-resultados" hidden>No hay datos que coincidan con la búsqueda.</p>
+            {% for clave, titulo, claves in secciones_lectura %}
+            <details class="dv-data-section" id="datos-{{ clave }}" {% if loop.first %}open{% endif %}>
+                <summary tabindex="0"><span class="dv-data-numero">{{ '%02d' % loop.index }}</span><span>{{ titulo }}</span><span class="dv-data-disclosure" aria-hidden="true"></span></summary>
+                <dl class="dv-campos-grid">
+                    {% for campo in claves %}
+                    {% set valor = datos.get(campo) %}
+                    <div class="dv-dato-campo {{ 'dv-dato-largo' if campo not in campos_cortos or campo in tablas else '' }}" data-campo-clave="{{ campo }}">
+                        <dt><span>{{ etiquetas.get(campo, campo | replace('_', ' ') | capitalize) }}</span>{% if campo in campos_revisables %}<button type="button" class="dv-observar-campo" data-observar-campo="{{ campo }}" aria-label="Observar {{ etiquetas.get(campo, campo | replace('_', ' ') | capitalize) }}">Observar campo</button>{% endif %}</dt>
+                        <dd>
+                            {% if campo in tablas and valor is sequence and valor is not string and valor %}
+                            <div class="dv-data-table"><table><tbody>
+                                {% for fila in valor %}
+                                <tr><td>
+                                    {% if fila is mapping %}
+                                        {% for nombre, dato in fila.items() if dato is not none and dato != '' %}<div><strong>{{ nombre | replace('_', ' ') | capitalize }}:</strong> {{ dato }}</div>{% endfor %}
+                                    {% else %}{{ fila }}{% endif %}
+                                </td></tr>
+                                {% endfor %}
+                            </tbody></table></div>
+                            {% elif valor is mapping %}
+                                {% for nombre, dato in valor.items() if dato is not none and dato != '' %}<div class="dv-data-texto"><strong>{{ nombre | replace('_', ' ') | capitalize }}:</strong> {{ dato }}</div>{% else %}<span class="dv-campo-vacio">Sin dato</span>{% endfor %}
+                            {% elif valor is sequence and valor is not string %}
+                                {% for fila in valor %}<div class="dv-data-texto">{{ fila }}</div>{% else %}<span class="dv-campo-vacio">Sin dato</span>{% endfor %}
+                            {% elif valor %}<div class="dv-data-texto">{{ valor }}</div>
+                            {% else %}<span class="dv-campo-vacio">Sin dato</span>{% endif %}
+                        </dd>
+                    </div>
+                    {% endfor %}
+                </dl>
+            </details>
+            {% endfor %}
+        </div>
+    </div>
+</details>

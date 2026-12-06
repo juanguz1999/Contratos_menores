@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block heading %}{{ "Subir TDR/EETT" if vue_state.uploadOnly else "Documentos TDR/EETT" }}{% endblock %}
+{% block subheading %}{{ "Complete los datos y adjunte el documento técnico para iniciar su revisión." if vue_state.uploadOnly else "Prepare, revise y firme los documentos que sustentan sus contrataciones." }}{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="/static/tdr_eett.css?v={{ static_version('tdr_eett.css') }}">
+<link rel="stylesheet" href="/static/tdr_redesign.css?v={{ static_version('tdr_redesign.css') }}">
+<link rel="stylesheet" href="/static/process_intro.css?v={{ static_version('process_intro.css') }}">
+<div id="tdr-vue-root" data-state='{{ vue_state | tojson }}' data-validation-url="/static/tdr_eett_interacciones.js?v={{ static_version('tdr_eett_interacciones.js') }}" data-ai-url="/static/tdr_eett_ai.js?v={{ static_version('tdr_eett_ai.js') }}"></div>
+<script type="module" src="/static/vue/tdr_page.js?v={{ static_version('vue/tdr_page.js') }}"></script>
+{% endblock %}

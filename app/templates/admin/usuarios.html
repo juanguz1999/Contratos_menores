@@ -1,0 +1,619 @@
+{% extends "base.html" %}
+{% block heading %}Usuarios y roles{% endblock %}
+{% block subheading %}Administre las personas y los permisos disponibles en el sistema.{% endblock %}
+{% block content %}
+<section class="usuarios-hero ds-page-feature" aria-labelledby="usuarios-hero-titulo">
+    <div>
+        <span class="usuarios-kicker">Administración de accesos</span>
+        <h2 id="usuarios-hero-titulo">Controle quién puede hacer cada tarea</h2>
+        <p>Busque una persona para revisar sus roles o agregue a alguien del directorio de Microsoft 365.</p>
+    </div>
+    <nav class="usuarios-atajos" aria-label="Secciones de usuarios y roles">
+        <a href="#personas-con-roles">Buscar usuario</a>
+        <a href="#asignar-roles" onclick="document.getElementById('asignar-roles').open=true">Agregar persona</a>
+    </nav>
+</section>
+<div class="usuarios-contexto">
+    <p><b>Roles</b> define qué puede hacer cada persona. <b>Flujos</b> define en qué orden revisa, aprueba o firma.</p>
+    <div>
+        <a href="/admin/flujos">Configurar flujos <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-chevron-right"></use></svg></a>
+        <a href="/admin/asignaciones">Asignar expedientes <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-chevron-right"></use></svg></a>
+    </div>
+</div>
+{# Qué permite cada rol, en una línea: las casillas de la tabla solo
+   muestran el nombre. #}
+<details class="lt-ayuda roles-ayuda usuarios-ayuda">
+    <summary>¿Qué hace cada rol?</summary>
+    <ul class="roles-ayuda-lista">
+        <li><b>{{ 'ADMINISTRADOR' | rol_label }}</b>: configura usuarios, flujos y asignaciones. Se concede desde el App Role <code>admin.cm</code> en Microsoft Entra ID.</li>
+        <li><b>{{ 'ANALISTA_COMPRAS' | rol_label }}</b>: verifica los TDR/EETT, genera expedientes, invita a cotizar a los proveedores y registra la selección y la orden.</li>
+        <li><b>{{ 'GERENTE_GENERAL' | rol_label }}</b>: consulta expedientes y documentos institucionales. Su participación en una aprobación se define por separado en Flujos de aprobación.</li>
+        <li><b>{{ 'JEFE_LOGISTICA' | rol_label }}</b>: firma digitalmente la orden de servicio después del analista, desde Órdenes por firmar.</li>
+        <li><b>{{ 'GERENTE' | rol_label }}</b>: firma digitalmente la orden de servicio y, como tercer firmante, los TDR/EETT.</li>
+        <li><b>{{ 'GERENTE_OPERACIONES' | rol_label }}</b>, <b>{{ 'GERENTE_LEGAL' | rol_label }}</b> y <b>{{ 'GERENTE_INVERSION_PRIVADA' | rol_label }}</b>: sus permisos se asignan desde los roles de esta aplicación.</li>
+    </ul>
+    <p class="hint-text">Área usuaria es el rol base automático de las cuentas; no hace falta asignarlo ni se muestra en esta lista.</p>
+</details>
+<details class="usuarios-alta" id="asignar-roles"><summary><span class="usuarios-alta-icon" aria-hidden="true">+</span><span><strong>Agregar persona y asignarle roles</strong><small>Busque en Microsoft 365 a alguien que aún no administra desde esta lista</small></span><span class="usuarios-alta-arrow" aria-hidden="true">⌄</span></summary>
+<section class="card u-mb-16 usuarios-asignar">
+    <div class="usuarios-form-head">
+        <span class="usuarios-form-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><use href="/static/vendor/lucide/icons.svg#lucide-user-round-plus"></use></svg>
+        </span>
+        <div>
+            <span class="usuarios-seccion-num">Paso inicial</span>
+            <h2>Asignar roles a una persona</h2>
+            <p>Busque a la persona en Microsoft 365 y seleccione los permisos que necesita.</p>
+        </div>
+    </div>
+    <form id="form-registro-usuario" action="/admin/usuarios" method="post" data-busy-text="Guardando…">
+        <input type="hidden" name="correo" id="correo-seleccionado">
+        <input type="hidden" id="nombre-seleccionado">
+        <div class="usuarios-form-grid">
+            <section class="usuarios-form-step" aria-labelledby="paso-persona">
+                <div class="usuarios-step-title"><span>1</span><h3 id="paso-persona">Seleccione la persona</h3></div>
+                <label for="buscar-persona">Nombre o correo</label>
+                <div class="usuarios-search-wrap">
+                    <svg class="usuarios-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-search"></use></svg>
+                    <input type="search" id="buscar-persona" maxlength="256" autocomplete="off"
+                           placeholder="Ej.: María Pérez o maria@amsac.pe"
+                           role="combobox" aria-autocomplete="list" aria-expanded="false"
+                           aria-controls="directorio-resultados">
+                    <div id="directorio-resultados" class="directorio-resultados" role="listbox" hidden></div>
+                </div>
+                <small id="directorio-estado" class="usuarios-form-hint" role="status" aria-live="polite">Escribe al menos dos letras para buscar en Microsoft 365.</small>
+                <div id="persona-elegida" class="persona-elegida" hidden>
+                    <span class="persona-avatar" id="persona-iniciales" aria-hidden="true"></span>
+                    <span class="persona-datos"><strong id="persona-nombre"></strong><small id="persona-correo"></small></span>
+                    <button type="button" class="persona-cambiar" id="cambiar-persona">Cambiar</button>
+                </div>
+            </section>
+            <section class="usuarios-form-step" aria-labelledby="paso-roles">
+                <div class="usuarios-step-title"><span>2</span><h3 id="paso-roles">Seleccione sus roles</h3></div>
+                <fieldset class="usuarios-role-grid">
+                    <legend class="sr-only">Roles que desea asignar</legend>
+                    {% for role in roles %}
+                    <label class="usuarios-role-option">
+                        <input type="checkbox" name="roles" value="{{ role }}"
+                               {% if role in operational_roles %}data-operativo{% endif %}
+                               >
+                         <span>{{ role_names[role] }}</span>
+                    </label>
+                    {% endfor %}
+                </fieldset>
+                <small class="usuarios-form-hint">El rol Administrador se administra en Microsoft Entra ID.</small>
+            </section>
+        </div>
+        <div class="usuarios-form-footer">
+            <small id="usuarios-form-error" role="status" aria-live="polite"></small>
+            <button class="btn primary" id="guardar-roles" type="submit" disabled>Asignar roles</button>
+        </div>
+    </form>
+</section>
+</details>
+<style>
+.usuarios-hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 28px; align-items: end; margin: 0 0 16px; padding: 24px 26px; border: 1px solid var(--c-border); border-radius: 16px; background: linear-gradient(135deg, color-mix(in srgb, var(--c-brand-text) 9%, var(--c-surface)) 0%, var(--c-surface) 58%); }
+.usuarios-hero h2 { margin: 5px 0 6px; font-size: clamp(20px, 2vw, 27px); }
+.usuarios-hero p { max-width: 650px; margin: 0; color: var(--c-muted); }
+.usuarios-kicker,.usuarios-seccion-num { color: var(--c-brand-text); font-size: 10px; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; }
+.usuarios-atajos { display: flex; gap: 8px; }
+.usuarios-atajos a { display: flex; align-items: center; gap: 7px; min-height: 38px; padding: 8px 11px; border: 1px solid var(--c-border); border-radius: 10px; color: var(--c-text); background: color-mix(in srgb, var(--c-surface) 82%, transparent); font-size: 12px; font-weight: 700; text-decoration: none; }
+.usuarios-atajos a:hover,.usuarios-atajos a:focus-visible { border-color: var(--c-brand-text); background: var(--c-surface-2); }
+.usuarios-atajos span { display: grid; place-items: center; width: 21px; height: 21px; border-radius: 50%; color: var(--c-brand-text); background: color-mix(in srgb, var(--c-brand-text) 12%, transparent); font-size: 10px; }
+.usuarios-atajos a:last-child { border-color: var(--brand-600); background: var(--brand-600); color: #fff; }
+.usuarios-atajos a:last-child:hover { background: var(--brand-700); color: #fff; }
+.usuarios-alta { margin: 0 0 16px; scroll-margin-top: 24px; border: 1px solid var(--c-border); border-radius: 14px; background: var(--c-surface); }
+.usuarios-alta > summary { display: flex; align-items: center; gap: 12px; padding: 15px 18px; cursor: pointer; list-style: none; }
+.usuarios-alta > summary::-webkit-details-marker { display: none; }
+.usuarios-alta > summary > span:nth-child(2) { display: grid; gap: 3px; }
+.usuarios-alta > summary strong { color: var(--c-text); font-size: 14px; }
+.usuarios-alta > summary small { color: var(--c-muted); font-size: 12px; }
+.usuarios-alta-icon { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 9px; background: var(--brand-50); color: var(--c-brand-text); font-size: 23px; line-height: 1; }
+.usuarios-alta-arrow { margin-left: auto; color: var(--c-muted); font-size: 22px; }
+.usuarios-alta[open] .usuarios-alta-arrow { transform: rotate(180deg); }
+.usuarios-alta .usuarios-asignar { margin: 0; border: 0; border-top: 1px solid var(--c-border); border-radius: 0 0 14px 14px; box-shadow: none; }
+.usuarios-contexto { display: flex; justify-content: space-between; align-items: center; gap: 18px; margin-bottom: 12px; padding: 0 4px; }
+.usuarios-contexto p { margin: 0; color: var(--c-muted); font-size: 12px; }
+.usuarios-contexto div { display: flex; gap: 16px; white-space: nowrap; }
+.usuarios-contexto a { color: var(--c-brand-text); font-size: 12px; font-weight: 700; text-decoration: none; }
+.usuarios-contexto a { display: inline-flex; align-items: center; gap: 5px; }
+.usuarios-contexto a svg { width: 14px; height: 14px; flex: 0 0 14px; transition: transform .16s ease; }
+.usuarios-contexto a:hover svg,.usuarios-contexto a:focus-visible svg { transform: translateX(2px); }
+.usuarios-ayuda { margin-bottom: 16px; }
+.usuarios-asignar { scroll-margin-top: 24px; padding: 22px; }
+.usuarios-form-head { display: flex; align-items: center; gap: 14px; margin-bottom: 22px; }
+.usuarios-form-head h2 { margin: 2px 0 4px; font-size: 20px; }
+.usuarios-form-head p { margin: 0; color: var(--c-muted, #64748b); font-size: var(--fs-sm, 13px); }
+.usuarios-form-icon { display: grid; place-items: center; width: 44px; height: 44px; flex: 0 0 44px; border-radius: 12px; color: var(--c-brand-text); background: var(--brand-50); }
+.usuarios-form-icon svg { width: 23px; height: 23px; }
+#form-registro-usuario { display: block; }
+.usuarios-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.usuarios-form-step { min-width: 0; padding: 18px; border: 1px solid var(--c-border, #e2e8f0); border-radius: 12px; background: var(--c-surface-2, #f8fafc); }
+.usuarios-step-title { display: flex; align-items: center; gap: 9px; margin-bottom: 14px; }
+.usuarios-step-title > span { display: grid; place-items: center; width: 25px; height: 25px; border-radius: 50%; color: white; background: var(--brand-700, #087f70); font-size: 12px; font-weight: 700; }
+.usuarios-step-title h3 { margin: 0; font-size: 14px; }
+.usuarios-form-step > label { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 600; }
+.usuarios-search-wrap { position: relative; }
+.usuarios-search-wrap input { width: 100%; height: 42px; padding: 0 12px 0 38px; border: 1px solid var(--c-input-border, #aab5c4); border-radius: 8px; background: var(--c-surface); color: var(--c-text); }
+.usuarios-search-wrap input:focus { outline: 2px solid color-mix(in srgb, var(--brand-700, #087f70) 24%, transparent); border-color: var(--brand-700, #087f70); }
+.usuarios-search-icon { position: absolute; z-index: 1; top: 13px; left: 12px; width: 16px; height: 16px; color: var(--c-muted, #64748b); pointer-events: none; }
+.usuarios-form-hint { display: block; min-height: 18px; margin-top: 7px; color: var(--c-muted, #64748b); font-size: 12px; }
+.directorio-resultados { position: absolute; z-index: 20; top: calc(100% + 5px); right: 0; left: 0; max-height: 260px; overflow-y: auto; padding: 5px; border: 1px solid var(--c-border, #d7dee8); border-radius: 10px; background: var(--c-surface); box-shadow: 0 12px 28px #0f172a24; }
+.directorio-opcion { display: flex; align-items: center; gap: 11px; width: 100%; padding: 9px; border: 0; border-radius: 7px; color: var(--c-text, #1e293b); background: transparent; text-align: left; cursor: pointer; }
+.directorio-opcion:hover, .directorio-opcion:focus { outline: none; background: var(--c-surface-2, #f1f5f9); }
+.directorio-opcion .persona-avatar { width: 34px; height: 34px; font-size: 11px; }
+.directorio-opcion-datos { display: grid; gap: 2px; min-width: 0; }
+.directorio-opcion-datos strong, .directorio-opcion-datos small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.directorio-opcion-datos strong { font-size: 13px; }
+.directorio-opcion-datos small { color: var(--c-muted, #64748b); font-size: 12px; }
+.directorio-sin-resultados { padding: 12px; color: var(--c-muted, #64748b); font-size: 13px; }
+.persona-elegida { display: flex; align-items: center; gap: 11px; margin-top: 12px; padding: 11px; border: 1px solid var(--success-bd); border-radius: 9px; background: var(--success-bg); }
+.persona-elegida[hidden] { display: none; }
+.persona-avatar { display: grid; place-items: center; width: 40px; height: 40px; flex: 0 0 auto; border-radius: 50%; color: var(--success-fg); background: var(--success-bg-2); font-size: 13px; font-weight: 700; }
+.persona-datos { display: grid; gap: 3px; min-width: 0; flex: 1; }
+.persona-datos strong, .persona-datos small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.persona-datos strong { font-size: 13px; }
+.persona-datos small { color: var(--c-muted, #64748b); font-size: 12px; }
+.persona-cambiar { padding: 5px 8px; border: 0; color: var(--c-brand-text); background: transparent; font-size: 12px; font-weight: 600; cursor: pointer; }
+.usuarios-role-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; border: 0; }
+.usuarios-role-grid > .usuarios-role-option:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.usuarios-role-option { display: flex; align-items: flex-start; gap: 9px; min-height: 40px; padding: 10px; border: 1px solid var(--c-border, #e2e8f0); border-radius: 8px; background: var(--c-surface); cursor: pointer; font-size: 13px; }
+.usuarios-role-option:has(input:checked) { border-color: var(--brand-700, #087f70); background: var(--success-bg); }
+.usuarios-role-option input { margin: 2px 0 0; accent-color: var(--brand-700, #087f70); }
+.usuarios-form-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 16px; }
+.usuarios-form-footer #usuarios-form-error { color: var(--c-danger, #b42318); font-size: 12px; }
+#guardar-roles:disabled { opacity: .5; cursor: not-allowed; }
+@media (max-width: 1050px) { .usuarios-hero { grid-template-columns: 1fr; align-items: start; } .usuarios-atajos { flex-wrap: wrap; } }
+@media (max-width: 680px) { .usuarios-hero { padding: 20px; } .usuarios-atajos { display: grid; } .usuarios-contexto { align-items: flex-start; flex-direction: column; } .usuarios-contexto div { flex-wrap: wrap; white-space: normal; } .usuarios-form-grid { grid-template-columns: 1fr; } .usuarios-role-grid { grid-template-columns: 1fr; } .usuarios-form-footer { align-items: stretch; flex-direction: column; } }
+#usuarios-tabla .role-checkbox { white-space: normal; }
+.usuarios-entra-admin { display: inline-flex; align-items: center; gap: 6px; width: max-content; margin: 0 0 8px; padding: 6px 9px; border: 1px solid color-mix(in srgb, var(--c-brand-text) 45%, var(--c-border)); border-radius: 999px; color: var(--c-brand-text); background: color-mix(in srgb, var(--c-brand-text) 9%, var(--c-surface)); font-size: 11px; font-weight: 800; }
+.usuarios-entra-admin > span { font-size: 8px; }
+.usuarios-listado { margin-bottom: 16px; padding: 22px; scroll-margin-top: 24px; }
+.usuarios-listado-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 18px; margin-bottom: 18px; }
+.usuarios-listado-head h2 { margin: 3px 0 3px; font-size: 20px; }
+.usuarios-listado-head p { margin: 0; color: var(--c-muted); font-size: 13px; }
+.usuarios-total { padding: 7px 10px; border: 1px solid var(--c-border); border-radius: 999px; color: var(--c-muted); background: var(--c-surface-2); font-size: 11px; font-weight: 700; white-space: nowrap; }
+.usuarios-listado .lt-tabla-bar { padding: 12px; border: 1px solid var(--c-border); border-radius: 11px; background: var(--c-surface-2); }
+.usuarios-listado .table-responsive { margin-top: 12px; }
+.usuarios-listado .table-responsive { overflow: visible; }
+#usuarios-tabla { display: block; width: 100%; min-width: 0; border: 0; background: transparent; }
+#usuarios-tabla thead { display: none; }
+#usuarios-tabla tbody { display: grid; gap: 12px; }
+#usuarios-tabla tbody tr { display: grid; grid-template-columns: minmax(0,1fr) max-content max-content; grid-template-areas: "persona estado acceso" "roles roles roles"; align-items: center; gap: 12px 16px; margin: 0; padding: 16px 18px; border: 1px solid var(--c-border); border-radius: 12px; background: var(--c-surface-2); }
+#usuarios-tabla tbody tr:hover { border-color: color-mix(in srgb, var(--c-brand-text) 45%, var(--c-border)); }
+#usuarios-tabla tbody tr[hidden] { display: none; }
+#usuarios-tabla td { display: block; min-width: 0; padding: 0; border: 0 !important; background: transparent; text-align: left; }
+#usuarios-tabla td::before, #usuarios-tabla td[data-label]::before { display: none; }
+#usuarios-tabla td[data-label="Usuario"] { grid-area: persona; display: flex; align-items: center; gap: 12px; }
+#usuarios-tabla tbody tr > td:first-child, #usuarios-tabla tbody tr:hover > td:first-child { box-shadow: none; }
+#usuarios-tabla td[data-label="Usuario"] > * { max-width: none; }
+.usuarios-card-avatar { display: grid; place-items: center; flex: 0 0 38px; height: 38px; border-radius: 11px; color: var(--c-brand-text); background: color-mix(in srgb, var(--c-brand-text) 13%, var(--c-surface)); font-size: 15px; font-weight: 800; }
+.usuarios-card-identidad { display: grid; gap: 2px; min-width: 0; }
+#usuarios-tabla .usuarios-card-identidad .lt-strong { font-size: 14px; }
+#usuarios-tabla .usuarios-card-identidad .lt-muted { overflow-wrap: anywhere; font-size: 12px; }
+#usuarios-tabla td[data-label="Estado"] { grid-area: estado; }
+#usuarios-tabla td.t-actions { grid-area: acceso; margin: 0; padding: 0; border: 0 !important; }
+#usuarios-tabla td.t-actions form { margin: 0; }
+#usuarios-tabla td.t-actions .btn { width: auto; white-space: nowrap; }
+#usuarios-tabla .status-text { display: block; max-width: 145px; font-size: 11px; line-height: 1.35; }
+#usuarios-tabla td.t-obj { grid-area: roles; padding-top: 13px; border-top: 1px solid var(--c-border) !important; }
+#usuarios-tabla td.t-obj::before { display: block; content: "Permisos asignados"; margin-bottom: 9px; color: var(--c-muted); font-size: 10px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; }
+.usuarios-roles-actuales { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.usuarios-roles-actuales span { padding: 5px 9px; border: 1px solid var(--success-bd); border-radius: 999px; background: var(--brand-50); color: var(--c-brand-text); font-size: 11px; font-weight: 700; }
+.usuarios-editar-roles { border-top: 1px solid var(--c-border); }
+.usuarios-editar-roles > summary { width: max-content; padding: 9px 0 2px; color: var(--c-link); font-size: 12px; font-weight: 700; cursor: pointer; }
+.usuarios-editar-roles > .admin-inline-form { margin-top: 12px; }
+#usuarios-tabla .admin-inline-form { display: grid; gap: 10px; }
+#usuarios-tabla .role-checkboxes { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 7px; }
+#usuarios-tabla .role-checkboxes > .usuarios-entra-admin { grid-column: 1 / -1; }
+#usuarios-tabla .role-checkbox { display: flex; align-items: center; gap: 8px; min-height: 36px; margin: 0; padding: 7px 9px; border: 1px solid var(--c-border); border-radius: 8px; background: var(--c-surface); font-size: 12px; line-height: 1.35; cursor: pointer; }
+#usuarios-tabla .role-checkbox:has(input:checked) { border-color: var(--brand-700); background: var(--success-bg); }
+#usuarios-tabla .role-checkbox input { flex: 0 0 auto; margin: 0; }
+#usuarios-tabla .admin-inline-form > button { justify-self: end; white-space: nowrap; }
+@media (max-width: 1100px) { #usuarios-tabla .role-checkboxes { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media (max-width: 899px) { #usuarios-tabla .admin-inline-form > button { width: auto; } }
+@media (max-width: 680px) {
+    .usuarios-listado-head { align-items: flex-start; flex-direction: column; }
+    #usuarios-tabla tbody tr { grid-template-columns: minmax(0,1fr) auto; grid-template-areas: "persona estado" "roles roles" "acceso acceso"; }
+    #usuarios-tabla td.t-actions { padding-top: 10px; border-top: 1px solid var(--c-border) !important; }
+    #usuarios-tabla td.t-actions .btn { width: 100%; }
+    #usuarios-tabla .status-text { max-width: none; }
+    #usuarios-tabla .role-checkboxes { grid-template-columns: 1fr; }
+    #usuarios-tabla .admin-inline-form > button { width: 100%; }
+}
+</style>
+<section class="card lt-tabla-card usuarios-listado" id="personas-con-roles">
+{% if items %}
+{# Filtro en el navegador: la lista completa ya viene en la página. #}
+<div class="usuarios-listado-head">
+    <div><span class="usuarios-seccion-num">Directorio de la aplicación</span><h2>Usuarios registrados</h2><p>Personas que tienen uno o más roles administrativos u operativos.</p></div>
+    <span class="usuarios-total">{{ items | length }} {{ 'usuario' if items | length == 1 else 'usuarios' }}</span>
+</div>
+<div class="lt-tabla-bar">
+    <div class="lt-buscar lt-buscar-inline">
+        <svg class="lt-buscar-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-search"></use></svg>
+        <input type="search" id="usuarios-filtro" placeholder="Buscar por nombre o correo…" aria-label="Buscar usuario por nombre o correo" autocomplete="off">
+    </div>
+    <small id="usuarios-filtro-conteo" class="hint-text" aria-live="polite"></small>
+</div>
+<div class="table-responsive usuarios-tarjetas">
+    <table class="data-table" id="usuarios-tabla">
+        <thead>
+            <tr>
+                <th scope="col">Usuario</th>
+                <th scope="col">Estado</th>
+                <th scope="col">Roles</th>
+                <th scope="col">Acción</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for x in items %}
+        {% set x_role_codes = x.roles | map(attribute='rol') | list %}
+        {% set x_nombre = x.nombre_completo or x.correo %}
+        <tr id="usuario-{{ x.id }}" style="scroll-margin-top: 90px;" data-buscar="{{ ((x.nombre_completo or '') ~ ' ' ~ (x.correo or '')) | lower }}">
+            <td data-label="Usuario"><span class="usuarios-card-avatar" aria-hidden="true">{{ x_nombre[:1] | upper }}</span><span class="usuarios-card-identidad"><span class="lt-strong">{{ x.nombre_completo or "Sin nombre registrado" }}</span><small class="lt-muted">{{ x.correo }}</small></span></td>
+            <td data-label="Estado"><span class="status {{ 'ok' if x.activo else 'neutral' }}">{{ 'Activo' if x.activo else 'Inactivo' }}</span></td>
+            <td class="t-obj" data-label="Roles">
+                {% set es_propio = database_user.id == x.id %}
+                <div class="usuarios-roles-actuales" aria-label="Roles actuales">{% if 'ADMINISTRADOR' in x_role_codes %}<span>Administrador</span>{% endif %}{% for role in roles if role in x_role_codes %}<span>{{ role_names[role] }}</span>{% endfor %}{% if x_role_codes | length == 1 and 'USUARIO' in x_role_codes %}<span>Área usuaria</span>{% endif %}</div>
+                <details class="usuarios-editar-roles"><summary>Editar roles de {{ x_nombre }}</summary>
+                <form class="admin-inline-form" action="/admin/usuarios/{{ x.id }}/rol" method="post"
+                      data-roles-form data-correo="{{ x.correo }}"
+                      data-confirm="¿Confirma actualizar los roles de {{ x.correo }}?" data-busy-text="Actualizando…">
+                    <fieldset class="role-checkboxes" style="border: 0; padding: 0; margin: 0; min-width: 0;">
+                        <legend class="sr-only">Roles de {{ x_nombre }}</legend>
+                        {% if 'ADMINISTRADOR' in x_role_codes %}
+                        <span class="usuarios-entra-admin" title="Asignado mediante el App Role admin.cm">
+                            <span aria-hidden="true">◆</span> Administrador · Entra ID
+                        </span>
+                        {% endif %}
+                        {% if 'USUARIO' in x_role_codes %}
+                        <input type="hidden" name="roles" value="USUARIO">
+                        {% endif %}
+                        {% for role in roles %}
+                        <label class="role-checkbox">
+                            <input type="checkbox" name="roles" value="{{ role }}" data-rol-label="{{ role_names[role] }}"
+                                   data-inicial="{{ '1' if role in x_role_codes else '0' }}"
+                                   {% if role in operational_roles %}data-operativo{% endif %}
+                                    {% if role in x_role_codes %}checked{% endif %}>
+                            {{ role_names[role] }}
+                        </label>
+                        {% endfor %}
+                    </fieldset>
+                    {% if es_propio and 'ADMINISTRADOR' in x_role_codes %}
+                    <small class="hint-text" id="rol-propio-{{ x.id }}">No puede quitarse su propio rol Administrador.</small>
+                    {% endif %}
+                    <small class="hint-text" data-nota-operativos hidden>Administrador no se combina con roles operativos: se desmarcaron.</small>
+                    <button class="btn secondary sm" type="submit">Actualizar roles</button>
+                </form>
+                </details>
+            </td>
+            <td class="t-actions" data-label="Acción">
+                <form action="/admin/usuarios/{{ x.id }}/estado" method="post"
+                      data-confirm="¿Confirma {{ 'desactivar' if x.activo else 'activar' }} a {{ x.correo }}?">
+                    {% if database_user.id == x.id and x.activo %}
+                    <span class="status-text">No puede desactivar su propia cuenta</span>
+                    {% else %}
+                    <button class="btn sm {{ 'danger ghost' if x.activo else 'secondary' }}" type="submit">{{ 'Desactivar' if x.activo else 'Activar' }}</button>
+                    {% endif %}
+                </form>
+            </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+<div class="empty-state" id="usuarios-sin-resultados" hidden><strong>Ningún usuario coincide con la búsqueda</strong><p>Pruebe con otra parte del nombre o del correo.</p></div>
+{% else %}
+<div class="empty-state"><strong>No hay usuarios con roles asignados</strong><p>Las cuentas con el rol base Área usuaria no se muestran. Abra «Agregar persona» para asignar roles a alguien del directorio.</p></div>
+{% endif %}
+<script>
+(function () {
+    if (location.hash === '#asignar-roles') document.getElementById('asignar-roles').open = true;
+})();
+(function () {
+    var form = document.getElementById("form-registro-usuario");
+    if (!form) return;
+    var buscarInput = document.getElementById("buscar-persona");
+    var correo = document.getElementById("correo-seleccionado");
+    var nombre = document.getElementById("nombre-seleccionado");
+    var lista = document.getElementById("directorio-resultados");
+    var estado = document.getElementById("directorio-estado");
+    var elegida = document.getElementById("persona-elegida");
+    var iniciales = document.getElementById("persona-iniciales");
+    var nombreVisible = document.getElementById("persona-nombre");
+    var correoVisible = document.getElementById("persona-correo");
+    var botonCambiar = document.getElementById("cambiar-persona");
+    var botonGuardar = document.getElementById("guardar-roles");
+    var error = document.getElementById("usuarios-form-error");
+    var casillas = Array.prototype.slice.call(form.querySelectorAll('input[name="roles"]'));
+    var nota = form.querySelector("[data-nota-operativos]");
+    var timer = null;
+    var solicitud = 0;
+    var coincidencias = [];
+    var indiceActivo = -1;
+
+    function cerrarLista() {
+        lista.hidden = true;
+        buscarInput.setAttribute("aria-expanded", "false");
+        buscarInput.removeAttribute("aria-activedescendant");
+        indiceActivo = -1;
+    }
+
+    function actualizarBoton() {
+        botonGuardar.disabled = !correo.value || !casillas.some(function (c) { return c.checked; });
+    }
+
+    function inicialesDe(texto) {
+        return texto.trim().split(/\s+/).slice(0, 2).map(function (parte) {
+            return parte.charAt(0).toUpperCase();
+        }).join("");
+    }
+
+    function seleccionar(usuario) {
+        correo.value = usuario.correo;
+        nombre.value = usuario.nombre || "";
+        nombreVisible.textContent = usuario.nombre || "Nombre no disponible";
+        correoVisible.textContent = usuario.correo;
+        iniciales.textContent = inicialesDe(usuario.nombre || usuario.correo);
+        elegida.hidden = false;
+        buscarInput.value = "";
+        buscarInput.hidden = true;
+        buscarInput.setAttribute("aria-expanded", "false");
+        cerrarLista();
+        estado.textContent = "";
+        error.textContent = "";
+        actualizarBoton();
+    }
+
+    function mostrarResultados(items) {
+        lista.replaceChildren();
+        coincidencias = items;
+        indiceActivo = -1;
+        if (!items.length) {
+            var vacio = document.createElement("div");
+            vacio.className = "directorio-sin-resultados";
+            vacio.textContent = "No se encontraron personas. Revisa el nombre o correo e inténtalo de nuevo.";
+            lista.appendChild(vacio);
+        } else {
+            items.forEach(function (usuario, indice) {
+                var opcion = document.createElement("button");
+                opcion.type = "button";
+                opcion.className = "directorio-opcion";
+                opcion.id = "directorio-opcion-" + indice;
+                opcion.setAttribute("role", "option");
+                opcion.setAttribute("aria-selected", "false");
+                var avatar = document.createElement("span");
+                avatar.className = "persona-avatar";
+                avatar.textContent = inicialesDe(usuario.nombre || usuario.correo);
+                var datos = document.createElement("span");
+                datos.className = "directorio-opcion-datos";
+                var nombreOpcion = document.createElement("strong");
+                nombreOpcion.textContent = usuario.nombre || "Nombre no disponible";
+                var correoOpcion = document.createElement("small");
+                correoOpcion.textContent = usuario.correo;
+                datos.appendChild(nombreOpcion);
+                datos.appendChild(correoOpcion);
+                opcion.appendChild(avatar);
+                opcion.appendChild(datos);
+                opcion.addEventListener("click", function () { seleccionar(usuario); });
+                lista.appendChild(opcion);
+            });
+        }
+        lista.hidden = false;
+        buscarInput.setAttribute("aria-expanded", "true");
+    }
+
+    function buscar() {
+        var valor = buscarInput.value.trim();
+        var actual = ++solicitud;
+        if (valor.length < 2) {
+            cerrarLista();
+            coincidencias = [];
+            estado.textContent = "Escribe al menos dos letras para buscar en Microsoft 365.";
+            return;
+        }
+        estado.textContent = "Buscando personas…";
+        fetch("/admin/directorio?q=" + encodeURIComponent(valor), {
+            headers: { "Accept": "application/json" }
+        }).then(function (respuesta) {
+            return respuesta.json().then(function (datos) {
+                if (!respuesta.ok) throw new Error(datos.detail || "No se pudo consultar el directorio.");
+                return datos;
+            });
+        }).then(function (datos) {
+            if (actual !== solicitud) return;
+            mostrarResultados(datos.items);
+            estado.textContent = datos.items.length ? "Selecciona a la persona correcta." : "";
+        }).catch(function (error) {
+            if (actual === solicitud) {
+                cerrarLista();
+                estado.textContent = error.message;
+            }
+        });
+    }
+
+    buscarInput.addEventListener("input", function () {
+        solicitud++;
+        correo.value = "";
+        nombre.value = "";
+        elegida.hidden = true;
+        error.textContent = "";
+        actualizarBoton();
+        window.clearTimeout(timer);
+        timer = window.setTimeout(buscar, 300);
+    });
+    buscarInput.addEventListener("keydown", function (event) {
+        if (event.key === "ArrowDown" && !lista.hidden && coincidencias.length) {
+            event.preventDefault();
+            indiceActivo = (indiceActivo + 1) % coincidencias.length;
+        } else if (event.key === "ArrowUp" && !lista.hidden && coincidencias.length) {
+            event.preventDefault();
+            indiceActivo = (indiceActivo - 1 + coincidencias.length) % coincidencias.length;
+        } else if (event.key === "Enter" && !lista.hidden && indiceActivo >= 0) {
+            event.preventDefault();
+            seleccionar(coincidencias[indiceActivo]);
+        } else if (event.key === "Escape") {
+            cerrarLista();
+            return;
+        } else {
+            return;
+        }
+        Array.prototype.forEach.call(lista.querySelectorAll('[role="option"]'), function (opcion, indice) {
+            var activo = indice === indiceActivo;
+            opcion.setAttribute("aria-selected", String(activo));
+            if (activo) {
+                buscarInput.setAttribute("aria-activedescendant", opcion.id);
+                opcion.scrollIntoView({ block: "nearest" });
+            }
+        });
+    });
+    botonCambiar.addEventListener("click", function () {
+        correo.value = "";
+        nombre.value = "";
+        elegida.hidden = true;
+        buscarInput.hidden = false;
+        buscarInput.focus();
+        actualizarBoton();
+    });
+    casillas.forEach(function (casilla) {
+        casilla.addEventListener("change", function () {
+            var admin = form.querySelector("input[data-admin]");
+            if (admin && admin.checked && casilla.hasAttribute("data-operativo")) {
+                casilla.checked = false;
+            }
+            if (casilla.hasAttribute("data-admin") && casilla.checked) {
+                casillas.forEach(function (otra) {
+                    if (otra.hasAttribute("data-operativo")) otra.checked = false;
+                });
+            }
+            var adminActivo = admin && admin.checked;
+            casillas.forEach(function (otra) {
+                if (otra.hasAttribute("data-operativo")) otra.disabled = Boolean(adminActivo);
+            });
+            if (nota) nota.hidden = !adminActivo;
+            actualizarBoton();
+        });
+    });
+    form.addEventListener("submit", function (event) {
+        if (!correo.value || !casillas.some(function (c) { return c.checked; })) {
+            event.preventDefault();
+            error.textContent = !correo.value
+                ? "Primero busca y selecciona una persona."
+                : "Selecciona al menos un rol para continuar.";
+            return;
+        }
+        if (nombre.value) {
+            nombre.name = "nombre_completo";
+        }
+    });
+    actualizarBoton();
+})();
+
+(function () {
+    var input = document.getElementById("usuarios-filtro");
+    var conteo = document.getElementById("usuarios-filtro-conteo");
+    var vacio = document.getElementById("usuarios-sin-resultados");
+    var filas = document.querySelectorAll("#usuarios-tabla tbody tr");
+    if (!input) return;
+    // Sin tildes ni mayúsculas: "Pérez" coincide con "perez".
+    function normalizar(t) {
+        return (t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+    }
+    filas.forEach(function (f) { f.dataset.buscar = normalizar(f.dataset.buscar); });
+    input.addEventListener("input", function () {
+        var q = normalizar(input.value);
+        var visibles = 0;
+        filas.forEach(function (f) {
+            var ok = !q || f.dataset.buscar.indexOf(q) !== -1;
+            f.hidden = !ok;
+            if (ok) visibles++;
+        });
+        vacio.hidden = visibles > 0;
+        conteo.textContent = q ? visibles + " de " + filas.length + " usuarios" : "";
+    });
+})();
+
+(function () {
+    var form = document.querySelector('form[action="/admin/usuarios"]');
+    if (!form) return;
+    var casillas = Array.prototype.slice.call(form.querySelectorAll("input[type=checkbox][name=roles]"));
+    var admin = form.querySelector("input[data-admin]");
+    var nota = form.querySelector("[data-nota-operativos]");
+    function aplicarRegla() {
+        var esAdmin = admin && admin.checked;
+        casillas.forEach(function (casilla) {
+            if (!casilla.hasAttribute("data-operativo")) return;
+            if (esAdmin && casilla.checked) casilla.checked = false;
+            casilla.disabled = Boolean(esAdmin);
+            casilla.title = esAdmin ? "No se combina con Administrador" : "";
+        });
+        if (nota) nota.hidden = !esAdmin;
+    }
+    casillas.forEach(function (casilla) {
+        casilla.addEventListener("change", aplicarRegla);
+    });
+    aplicarRegla();
+})();
+
+// Roles: misma regla que el servidor (Administrador no se combina con roles
+// operativos) y confirmación que dice exactamente qué cambia.
+(function () {
+    document.querySelectorAll("form[data-roles-form]").forEach(function (form) {
+        var casillas = Array.prototype.slice.call(form.querySelectorAll("input[type=checkbox][name=roles]"));
+        var admin = form.querySelector("input[data-admin]");
+        var nota = form.querySelector("[data-nota-operativos]");
+        var desmarcadas = [];
+
+        function aplicarRegla(usuarioLoCambio) {
+            var esAdmin = admin && admin.checked;
+            casillas.forEach(function (c) {
+                if (!c.hasAttribute("data-operativo")) return;
+                if (esAdmin) {
+                    if (c.checked) { c.checked = false; desmarcadas.push(c); }
+                    c.disabled = true;
+                    c.title = "No se combina con Administrador";
+                } else {
+                    c.disabled = false;
+                    c.removeAttribute("title");
+                }
+            });
+            // Al quitar Administrador se restauran los que se desmarcaron solos.
+            if (!esAdmin && usuarioLoCambio) {
+                desmarcadas.forEach(function (c) { c.checked = true; });
+                desmarcadas = [];
+            }
+            nota.hidden = !(esAdmin && desmarcadas.length);
+            actualizarConfirmacion();
+        }
+
+        function actualizarConfirmacion() {
+            var quitar = [], agregar = [];
+            casillas.forEach(function (c) {
+                var antes = c.getAttribute("data-inicial") === "1";
+                var ahora = c.checked;
+                if (antes && !ahora) quitar.push(c.getAttribute("data-rol-label"));
+                if (!antes && ahora) agregar.push(c.getAttribute("data-rol-label"));
+            });
+            var partes = [];
+            if (quitar.length) partes.push("Quitar: " + quitar.join(", "));
+            if (agregar.length) partes.push("Agregar: " + agregar.join(", "));
+            var correo = form.getAttribute("data-correo");
+            form.setAttribute("data-confirm", partes.length
+                ? "¿Confirma actualizar los roles de " + correo + "?\n\n" + partes.join("; ") + "."
+                : "No hay cambios en los roles de " + correo + ". ¿Enviar de todas formas?");
+        }
+
+        casillas.forEach(function (c) {
+            c.addEventListener("change", function () {
+                if (c === admin) aplicarRegla(true);
+                else actualizarConfirmacion();
+            });
+        });
+        aplicarRegla(false);
+    });
+})();
+</script>
+</section>
+
+{% endblock %}

@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block heading %}Documento técnico{% endblock %}
+{% block subheading %}{% if puede_revisar %}Revise el contenido y registre su decisión.{% else %}Consulte el estado y el contenido del documento.{% endif %}{% endblock %}
+{% block crumb %}<a href="/tdr-eett">Documentos TDR/EETT</a> <span aria-hidden="true">/</span> {{ codigo_visible | default(tdr.codigo) }}{% endblock %}
+{% block page_styles %}<link rel="stylesheet" href="/static/process_intro.css?v={{ static_version('process_intro.css') }}"><link rel="stylesheet" href="/static/documento_detalle.css?v={{ static_version('documento_detalle.css') }}"><link rel="stylesheet" href="/static/tdr_detalle_unificado.css?v={{ static_version('tdr_detalle_unificado.css') }}"><link rel="stylesheet" href="/static/vue/documento_detalle.css?v={{ static_version('vue/documento_detalle.css') }}">{% endblock %}
+{% block content %}
+
+<script type="module" src="/static/vue/documento_detalle.js?v={{ static_version('vue/documento_detalle.js') }}"></script>
+{% set observaciones = pasos|selectattr('estado', 'equalto', 'OBSERVADO')|list %}
+{% set observacion_actual = observaciones|last if observaciones else none %}
+{% set fase = 4 if tdr.estado == 'CONFORME' else 3 if tdr.estado == 'PENDIENTE_FIRMA' else 2 if tdr.estado == 'PENDIENTE_VERIFICACION' else 1 %}
+{% set pdf_tecnico = '/tdr-eett/' ~ tdr.id ~ '/archivo' if tdr.url_archivo else '/documentos-tecnicos/' ~ tdr.id ~ '/vista-previa' %}
+<div class="dv-documento dv-fase-{{ fase }}">
+<div id="documento-detalle-vue" data-state='{{ {"id": tdr.id, "code": codigo_visible, "title": tdr.denominacion, "type": tdr.tipo_documento, "status": tdr.estado, "statusLabel": tdr.estado|estado_label, "version": version_visible, "edition": tdr.edicion, "area": tdr.area_usuaria, "author": tdr.cargado_por.nombre_completo or tdr.cargado_por.correo, "expedienteId": tdr.expediente_id, "annexesConfirmed": tdr.anexos_confirmados, "providerFile": tdr.proveedores_url_archivo, "providerSigned": tdr.proveedores_firmado, "canEdit": puede_editar, "canReview": puede_revisar, "canSign": puede_firmar, "canLink": puede_vincular, "hasCandidates": candidatos is not none or candidatos_error, "candidate": candidatos[0] if candidatos else none, "hasTracking": pasos|length > 0 or tdr.estado in ("PENDIENTE_FIRMA", "CONFORME"), "hasReviews": pasos|length > 0} | tojson }}'></div>
+{% if pasos %}
+{% set revision_steps = [] %}
+{% for p in pasos %}
+{% set en_turno = turno and turno.id == p.id and p.estado == 'PENDIENTE' %}
+{% set vencido = p.estado == 'PENDIENTE' and p.vence and p.vence < ahora %}
+{% set due_label = ('Venció' if vencido else 'Fecha límite') ~ ' · ' ~ p.vence.strftime('%d/%m/%Y') ~ ' ' ~ p.vence.strftime('%H:%M') if p.vence else 'Revisión finalizada' if p.estado == 'CONFORME' else 'Devuelto con observaciones' if p.estado == 'OBSERVADO' else 'El plazo inicia al llegar su turno' %}
+{% set _ = revision_steps.append({'id': p.id, 'status': p.estado, 'statusLabel': p.estado|estado_label, 'role': p.rol, 'roleLabel': rol_label(p.rol), 'reviewer': (p.usuario.nombre_completo or p.usuario.correo) if p.usuario else none, 'days': p.dias, 'dueLabel': due_label, 'overdue': vencido, 'current': en_turno, 'observation': p.observacion, 'field': p.campo, 'fieldLabel': etiquetas.get(p.campo, p.campo or 'Observación general')}) %}
+{% endfor %}
+<div id="documento-revision-vue" data-state='{{ {"id": tdr.id, "phase": fase, "version": tdr.version, "canEdit": puede_editar, "steps": revision_steps} | tojson }}'></div>
+{% endif %}
+{% if puede_revisar %}
+<div id="documento-consulta-vue" data-state='{{ {"pdfState": {"code": codigo_visible, "type": tdr.tipo_documento, "pdf": pdf_tecnico, "providerPdf": "/documentos-tecnicos/" ~ tdr.id ~ "/proveedores" if tdr.proveedores_url_archivo else none, "extraPdf": "/tdr-eett/" ~ tdr.id ~ "/anexo/informe" if tdr.informe_url_archivo else none}, "dataState": {"version": tdr.version, "canReview": puede_revisar, "sections": secciones_lectura, "values": datos, "labels": etiquetas, "columns": columnas_tablas, "fixedTables": tablas_fijas_lectura}, "mobileScript": "/static/pdf_mobile.mjs?v=" ~ static_version('pdf_mobile.mjs')} | tojson }}'></div>
+{% endif %}
+{% if tdr.estado == 'CONFORME' and tdr.anexos_confirmados and puede_vincular and not tdr.expediente_id and (candidatos is not none or candidatos_error) %}
+{% set candidate_rows = [] %}
+{% for c in candidatos or [] %}{% set _ = candidate_rows.append({'number': c.numero, 'object': c.objeto, 'area': c.area, 'date': c.fecha|fecha('—'), 'amount': c.monto|moneda(c.moneda) if c.monto is not none else none, 'score': c.puntaje, 'company': c.compania, 'differences': c.diferencias}) %}{% endfor %}
+<div id="documento-vincular-vue" data-state='{{ {"id": tdr.id, "code": tdr.codigo, "documentArea": tdr.area_usuaria, "candidates": candidate_rows, "error": candidatos_error, "testMode": habilitado_prueba} | tojson }}'></div>
+{% endif %}{% set review_fields = [{'value': 'general', 'label': 'Documento en general'}] %}
+{% for clave, etiqueta, aplica, requerido in campos %}{% if aplica in ['ambos', tdr.tipo_documento] %}{% set _ = review_fields.append({'value': clave, 'label': etiqueta}) %}{% endif %}{% endfor %}
+{% set _ = review_fields.append({'value': 'revisar_ssoma', 'label': 'Participación de SSOMA'}) %}
+{% set _ = review_fields.append({'value': 'copia_ssoma', 'label': 'Copia de OS a SSOMA'}) %}
+{% set correction_data = {'field': observacion_actual.campo, 'fieldLabel': etiquetas.get(observacion_actual.campo, 'Documento en general'), 'text': observacion_actual.observacion, 'role': rol_label(observacion_actual.rol), 'user': (observacion_actual.usuario.nombre_completo or observacion_actual.usuario.correo) if observacion_actual.usuario else none} if tdr.estado == 'OBSERVADO' and observacion_actual else none %}
+<div id="documento-acciones-vue" data-state='{{ {"id": tdr.id, "author": tdr.cargado_por.nombre_completo or tdr.cargado_por.correo, "canUnlink": puede_desvincular, "canEdit": puede_editar, "canReview": puede_revisar, "reviewRole": rol_label(turno.rol) if turno else none, "canExtend": es_admin and tdr.estado == 'PENDIENTE_VERIFICACION' and turno is not none, "edition": tdr.edicion, "version": tdr.version, "correction": correction_data, "fields": review_fields} | tojson }}'></div>
+{% if tdr.estado == 'PENDIENTE_FIRMA' %}{% include "_documento_firma_tdr.html" %}{% endif %}
+{% if pasos or tdr.estado in ('PENDIENTE_FIRMA', 'CONFORME') %}
+<div id="documento-seguimiento-heading-vue"></div>
+{% endif %}
+
+{% if tdr.estado == 'CONFORME' and not habilitado_prueba %}{% include "_documento_firma_tdr.html" %}{% endif %}
+{% if tdr.estado == 'CONFORME' and tdr.anexos_confirmados %}
+<div id="documento-final-files-vue" data-state='{{ {"type": tdr.tipo_documento, "pdf": pdf_tecnico, "providerPdf": "/documentos-tecnicos/" ~ tdr.id ~ "/proveedores" if tdr.proveedores_url_archivo else none, "providerSigned": tdr.proveedores_firmado, "extraPdf": "/tdr-eett/" ~ tdr.id ~ "/anexo/informe" if tdr.informe_url_archivo else none} | tojson }}'></div>
+{% else %}
+{% if tdr.estado in ('PENDIENTE_FIRMA', 'CONFORME') %}<div id="documento-opcionales-vue" data-state='{{ {"id": tdr.id, "status": tdr.estado, "confirmed": tdr.anexos_confirmados, "providerPdf": tdr.proveedores_url_archivo, "providerSigned": tdr.proveedores_firmado, "extraPdf": tdr.informe_url_archivo, "canSignProviders": puede_firmar_proveedores, "canRegister": puede_registrar_posteriores} | tojson }}'></div>{% endif %}
+{% if not puede_revisar %}<div id="documento-consulta-vue" data-state='{{ {"pdfState": {"code": codigo_visible, "type": tdr.tipo_documento, "pdf": pdf_tecnico, "providerPdf": "/documentos-tecnicos/" ~ tdr.id ~ "/proveedores" if tdr.proveedores_url_archivo else none, "extraPdf": "/tdr-eett/" ~ tdr.id ~ "/anexo/informe" if tdr.informe_url_archivo else none}, "dataState": {"version": tdr.version, "canReview": puede_revisar, "sections": secciones_lectura, "values": datos, "labels": etiquetas, "columns": columnas_tablas, "fixedTables": tablas_fijas_lectura}, "mobileScript": "/static/pdf_mobile.mjs?v=" ~ static_version('pdf_mobile.mjs')} | tojson }}'></div>{% endif %}{% endif %}
+{% set history_editions = [] %}
+{% for h in historial %}{% set history_changes = [] %}{% for cambio in h.cambios %}{% set _ = history_changes.append({'label': cambio.etiqueta, 'before': cambio.antes, 'after': cambio.despues}) %}{% endfor %}{% set _ = history_editions.append({'number': h.fila.edicion, 'version': h.fila.version, 'author': h.fila.usuario.nombre_completo or h.fila.usuario.correo, 'iso': h.fila.fecha.isoformat(), 'date': h.fila.fecha.strftime('%d/%m/%Y'), 'time': h.fila.fecha.strftime('%H:%M'), 'sent': true if h.enviada else false, 'providers': true if h.proveedores else false, 'changes': history_changes}) %}{% endfor %}
+{% set history_events = [] %}
+{% for r in tdr.revisiones|reverse %}{% set accion_texto = {'NUEVA_VERSION':'Nueva versión', 'OBSERVADO':'Documento observado', 'CONFORME':'Revisión conforme', 'RUTA_ACTUALIZADA':'Ruta actualizada', 'CARGA':'Documento generado', 'AMPLIACION':'Plazo ampliado', 'FIRMADO':'Documento firmado', 'ANALISTA_REASIGNADO':'Analista revisor asignado'}.get(r.accion, r.accion|replace('_',' ')|title) %}{% set _ = history_events.append({'id': r.id, 'version': r.version, 'label': accion_texto, 'date': r.fecha.strftime('%d/%m/%Y · %H:%M'), 'iso': r.fecha.isoformat(), 'comment': r.comentario, 'hasPdf': r.url_archivo, 'tone': 'error' if r.accion == 'OBSERVADO' else 'success' if r.accion in ['CONFORME','FIRMADO'] else 'info'}) %}{% endfor %}
+{% set history_notices = [] %}
+{% if es_admin %}{% for aviso in avisos %}{% set _ = history_notices.append({'subject': aviso.asunto, 'status': aviso.estado, 'attempts': aviso.intentos, 'error': aviso.error}) %}{% endfor %}{% endif %}
+<div id="documento-historial-vue" data-state='{{ {"id": tdr.id, "type": tdr.tipo_documento, "canReviewIA": puede_revisar_ia, "iaAvailable": ia_disponible, "isAdmin": es_admin, "notices": history_notices, "editions": history_editions, "events": history_events} | tojson }}'></div>{% if puede_firmar %}{% include "_firmaperu.html" %}{% endif %}
+
+</div>
+{% endblock %}

@@ -1,0 +1,50 @@
+fastapi==0.116.1
+uvicorn[standard]==0.35.0
+sqlalchemy==2.0.43
+pydantic==2.11.7
+pydantic-settings==2.10.1
+python-multipart==0.0.20
+jinja2==3.1.6
+PyMuPDF==1.26.4
+httpx==0.28.1
+msal==1.33.0
+itsdangerous==2.2.0
+pyodbc==5.2.0
+pymssql==2.4.1
+
+# Conexiones salientes (MSAL, Graph, httpx) con el almacén de certificados de
+# Windows; se activa en app/main.py.
+truststore==0.10.5
+
+# reiniciar_servidor.py: ubicar y detener los procesos del servidor.
+psutil==7.2.2
+
+# Generación de documentos TDR/EETT (plantillas .docx con docxtpl)
+python-docx==1.1.2
+docxtpl==0.19.1
+
+# Lectura del Excel del Cuadro Multianual de Necesidades
+openpyxl==3.1.5
+
+# Validación local de firmas digitales (PAdES) de los TDR/EETT firmados.
+# OJO: pyHanko >= 0.36 exige cryptography >= 48, incompatible con msal 1.33
+# (cryptography < 48); 0.35.0 es la última compatible con cryptography 47.
+pyHanko==0.35.0
+pyhanko-certvalidator==0.31.0
+
+# OCR híbrido (PyMuPDF ya está arriba). PaddlePaddle CPU no está en PyPI:
+# instalar ANTES que el resto con:
+#   pip install paddlepaddle==3.2.2 -i https://www.paddlepaddle.org.cn/packages/stable/cpu/
+# OJO: paddlepaddle==3.3.0 tiene una regresión confirmada en el backend oneDNN
+# para CPU (NotImplementedError: ConvertPirAttribute2RuntimeAttribute, bug
+# abierto en PaddlePaddle/Paddle#77340) que rompe toda inferencia en Windows
+# sin GPU. 3.2.2 es la versión verificada que sí funciona con paddleocr 3.7.0.
+# Las versiones de numpy/opencv/shapely/pyclipper las resuelve pip solo
+# (no se fijan a mano) al instalar paddleocr.
+paddlepaddle==3.2.2
+paddleocr==3.7.0
+
+# OCR en la nube opcional (Hugging Face Inference API). Ya viene instalado
+# de forma transitiva por paddleocr/huggingface-hub, se fija aquí porque
+# ahora se importa directamente.
+huggingface_hub==1.31.0

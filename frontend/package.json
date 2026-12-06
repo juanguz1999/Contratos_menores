@@ -1,0 +1,25 @@
+{
+  "name": "amsac-frontend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@lucide/vue": "^1.82.0",
+    "@primeuix/themes": "^1.2.5",
+    "@tiptap/extension-character-count": "^3.35.1",
+    "@tiptap/extension-placeholder": "^3.35.1",
+    "@tiptap/extension-text-align": "^3.35.1",
+    "@tiptap/pm": "^3.35.1",
+    "@tiptap/starter-kit": "^3.35.1",
+    "@tiptap/vue-3": "^3.35.1",
+    "primevue": "^4.5.5",
+    "vue": "^3.5.26"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.0.1",
+    "jsdom": "^29.1.1",
+    "vite": "^7.3.8"
+  }
+}

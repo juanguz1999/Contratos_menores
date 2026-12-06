@@ -1,0 +1,102 @@
+/* Shared progressive enhancements based on Modern Web Guidance.
+   Keep page content legible and controls operable across input types. */
+
+:where(main h1, main h2, main h3) {
+    text-wrap: balance;
+}
+:where(main p, main li, main dd) {
+    text-wrap: pretty;
+}
+:where(main, .franja, .riel, .portal-top, .table-responsive) {
+    overflow-wrap: anywhere;
+}
+main > header {
+    padding-block: 18px 15px;
+}
+:where(main :target) {
+    scroll-margin-block-start: calc(var(--topbar-h, 60px) + 20px);
+}
+
+/* Visible keyboard focus even where individual components reset outlines. */
+:where(main, .franja, .riel, .portal-top) :is(a, button, input, select, textarea, summary, [role="button"], [tabindex="0"]):focus-visible {
+    outline: 2px solid var(--c-link, #12538b);
+    outline-offset: 3px;
+}
+:where(main) :is(input, select, textarea):focus-visible {
+    border-color: var(--c-link, #12538b);
+}
+
+/* Avoid tiny targets on touch devices without enlarging mouse layouts. */
+@media (pointer: coarse) {
+    :where(main, .franja, .riel, .portal-top) :is(button, select, input:not([type="checkbox"], [type="radio"], [type="hidden"], [type="file"]), [role="button"]) {
+        min-block-size: 44px;
+    }
+    :where(main, .franja, .riel, .portal-top) a:not(.btn.link) {
+        min-block-size: 44px;
+    }
+    :where(main) label:has(input:is([type="checkbox"], [type="radio"])) {
+        min-block-size: 44px;
+        display: inline-flex;
+        align-items: center;
+    }
+}
+
+/* Keep long native select options inside narrow result and assignment cards. */
+.mx-etapa-form { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; min-inline-size: 0; }
+.mx-etapa-form .mx-etapa-filter { min-inline-size: 0; }
+.mx-cancelados { color: var(--c-link); font-size: .8rem; font-weight: 650; }
+/* PDF pages may be wider while a zoomed canvas is being painted. */
+.dv-pdf-visor, .dv-pdf-mobile, .dv-pdf-mobile-page { min-inline-size: 0; max-inline-size: 100%; }
+.dv-pdf-mobile-page { contain: inline-size; }
+.dv-pdf-visor iframe { min-inline-size: 0; max-inline-size: 100%; }
+@media (max-width: 700px) {
+    .lt-tabla-card .table-cards td[data-label="Asignación"] { display: block; inline-size: 100%; min-inline-size: 0; max-inline-size: 100%; overflow: hidden; }
+    .lt-tabla-card .admin-inline-form.asig-form { inline-size: 100%; min-inline-size: 0; max-inline-size: 100%; }
+    .lt-tabla-card .admin-inline-form.asig-form select { inline-size: 100%; min-inline-size: 0; max-inline-size: 100%; }
+}
+@media (max-width: 400px) {
+    .mx-resultados-tools { align-items: stretch; flex-direction: column; }
+    .mx-etapa-filter { display: grid; grid-template-columns: auto minmax(0, 1fr); inline-size: 100%; white-space: normal; }
+    .mx-etapa-filter select { min-inline-size: 0; inline-size: 100%; max-inline-size: 100%; }
+    .mx-etapa-form { inline-size: 100%; }
+    .mx-etapa-form .mx-etapa-filter { inline-size: 100%; }
+    .mx-etapa-form .btn { inline-size: 100%; }
+}
+
+/* Let long labels and translated text wrap inside controls and cards. */
+:where(main) :is(.btn, button, .card, .notice, .empty-state) {
+    min-inline-size: 0;
+}
+:where(main) :is(.table-responsive, .exp-tabs) {
+    overscroll-behavior-inline: contain;
+}
+
+/* Scrollable tables receive a keyboard stop and an accessible name in ui.js. */
+:where(main) .table-responsive[data-scrollable-table="true"]:focus-visible,
+:where(main) .dt-tabla[data-scrollable-table="true"]:focus-visible {
+    outline: 2px solid var(--c-link, #12538b);
+    outline-offset: 2px;
+}
+
+/* Browser text zoom must be able to grow controls without clipping labels. */
+:where(main, .franja, .riel) :is(button, .btn, nav a) {
+    min-block-size: 24px;
+}
+@media (pointer: coarse) {
+    :where(main, .franja, .riel, .portal-top) :is(button, .btn, nav a) {
+        min-block-size: 44px;
+        min-inline-size: 44px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html:focus-within { scroll-behavior: auto; }
+    :where(main, .franja, .riel, .flash-stack) *,
+    :where(main, .franja, .riel, .flash-stack) *::before,
+    :where(main, .franja, .riel, .flash-stack) *::after {
+        animation-duration: .01ms !important;
+        animation-iteration-count: 1 !important;
+        scroll-behavior: auto !important;
+        transition-duration: .01ms !important;
+    }
+}

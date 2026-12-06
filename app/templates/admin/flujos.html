@@ -1,0 +1,151 @@
+﻿{% extends "base.html" %}
+{% block heading %}Flujos de aprobación{% endblock %}
+{% block subheading %}Configure el orden de quienes revisan y aprueban cada expediente.{% endblock %}
+{% block content %}
+
+<section class="fl-config-intro ds-page-feature" aria-labelledby="fl-config-titulo">
+    <div><span class="ux-kicker">Configuración de trámites</span><h2 id="fl-config-titulo">Flujos de aprobación y firma</h2>
+    <p>Defina quién revisa, aprueba y firma cada documento, y en qué orden participa.</p></div>
+    <nav aria-label="Secciones de flujos"><a href="#reglas-documentos"><span>1</span>Revisión TDR/EETT</a><a href="#flujo-ficha"><span>2</span>Aprobación de ficha</a><a href="#rutas-firma"><span>3</span>Firmas digitales</a><a href="#flujo-expediente"><span>4</span>Aprobación del expediente</a></nav>
+</section>
+<div class="fl-config-contexto"><p><b>Roles</b> define qué puede hacer cada persona. <b>Flujos</b> define cuándo interviene.</p><a href="/admin/usuarios">Asignar roles</a></div>
+
+<section class="card fl-config-card" id="reglas-documentos" aria-labelledby="fl-revision-titulo">
+    <div class="fl-config-head"><div><span class="ux-kicker">Documentos técnicos</span><h2 id="fl-revision-titulo">Ruta de revisión</h2><p>Se aplica por igual a TDR/EETT elaborados en la aplicación y subidos como PDF. Elija las especialidades y su plazo; cada documento sigue estos pasos antes de firmarse.</p></div></div>
+    {% if not revision_documentos.TDR.pasos or not revision_documentos.EETT.pasos %}
+    <p class="notice warning" role="status">Hay tipos de documento sin ruta de revisión configurada. Defina al menos un paso para TDR y otro para EETT antes de enviarlos a revisión.</p>
+    {% endif %}
+    <form action="/admin/flujos/rutas-revision" method="post" class="fl-config-form" data-fl-rutas>
+        {% for tipo, nombre in [('TDR','Servicios'),('EETT','Bienes')] %}
+        <fieldset class="fl-ruta" data-fl-ruta="{{ tipo }}"><legend><strong>{{ tipo }}</strong><span>{{ nombre }}</span></legend>
+            <div class="fl-ruta-pasos" data-fl-pasos>
+            {% for paso in revision_documentos[tipo].pasos or [{'rol':'','dias':2}] %}
+                <div class="fl-ruta-fila"><span class="fl-ruta-num" aria-hidden="true">{{ loop.index }}</span>
+                    <label>Especialidad<select name="rol_{{ tipo | lower }}" required><option value="">Seleccione una especialidad</option>{% for especialidad in especialidades_revision %}<option value="{{ especialidad.rol }}" {% if paso.rol == especialidad.rol %}selected{% endif %}>{{ especialidad.nombre }}</option>{% endfor %}</select></label>
+                    <label>Plazo en días calendario<input type="number" name="dias_{{ tipo | lower }}_paso" min="1" max="365" value="{{ paso.dias }}" required></label>
+                    <button type="button" class="fl-btn quitar" data-fl-quitar aria-label="Quitar paso">Quitar</button>
+                </div>
+            {% endfor %}
+            </div>
+            <button type="button" class="btn ghost sm" data-fl-agregar>Agregar especialidad</button>
+        </fieldset>
+        {% endfor %}
+        <div class="fl-config-actions"><p>Los documentos ya revisados conservan su historial. Los que aún están en revisión pueden adoptar la nueva ruta.</p><button type="submit" class="btn" data-busy-text="Guardando rutas…">Guardar rutas de revisión</button></div>
+    </form>
+</section>
+
+<section class="card fl-config-card" id="flujo-ficha" aria-labelledby="fl-ficha-titulo">
+    <div class="fl-config-head"><div><span class="ux-kicker">Ficha presupuestal</span><h2 id="fl-ficha-titulo">Ruta de aprobación de la ficha</h2><p>Después de seleccionar al proveedor, la ficha pasa al rol revisor elegido antes de iniciar las firmas digitales.</p></div></div>
+    <ol class="fl-ficha-ruta" aria-label="Pasos de aprobación de la ficha presupuestal">
+        <li><span class="fl-ruta-num" aria-hidden="true">1</span><div><strong>Analista de compras</strong><p>Genera la ficha con los datos de SPRING y la envía a revisión.</p></div></li>
+        <li><span class="fl-ruta-num" aria-hidden="true">2</span><div><strong>{{ roles_revision_ficha | selectattr('codigo', 'equalto', rol_revision_ficha) | map(attribute='nombre') | first | default(rol_revision_ficha) }} revisa y da conformidad</strong><p>Revisa el PDF; puede observarlo para que el analista lo corrija o dar conformidad para iniciar las firmas.</p>{% if en_curso.FICHA_REVISION %}<a href="/presupuesto">{{ en_curso.FICHA_REVISION }} ficha{{ '' if en_curso.FICHA_REVISION == 1 else 's' }} en revisión</a>{% endif %}</div></li>
+        <li><span class="fl-ruta-num" aria-hidden="true">3</span><div><strong>Firma digital</strong><p>Se aplica, en orden, la ruta de firma configurada para la ficha. La orden se habilita cuando termina la última firma.</p><a href="#rutas-firma">Configurar firmantes de la ficha →</a></div></li>
+    </ol>
+    <form action="/admin/flujos/revision-ficha" method="post" class="fl-config-form">
+        <fieldset class="fl-ruta"><legend><strong>Revisor de la ficha</strong></legend>
+            <label>Rol que da conformidad antes de las firmas<select name="rol_ficha_revision" required>{% for rol in roles_revision_ficha %}<option value="{{ rol.codigo }}"{{ ' selected' if rol.codigo == rol_revision_ficha }}>{{ rol.nombre }} · {{ titulares_por_rol.get(rol.codigo, 0) }} persona{{ '' if titulares_por_rol.get(rol.codigo, 0) == 1 else 's' }}</option>{% endfor %}</select></label>
+        </fieldset>
+        <div class="fl-config-actions"><p>Se muestran todos los roles activos. Para guardar uno que tenga 0 personas, asígnele primero un usuario activo.</p><button type="submit" class="btn" data-busy-text="Guardando…">Guardar revisión de ficha</button></div>
+    </form>
+</section>
+
+<section class="card fl-config-card" id="rutas-firma" aria-labelledby="fl-firma-titulo">
+    <div class="fl-config-head"><div><span class="ux-kicker">Firma digital</span><h2 id="fl-firma-titulo">Rutas de firma</h2><p>Configure los firmantes y su orden. Los TDR/EETT pendientes sin firmas adoptan la nueva ruta; los ya firmados conservan la suya.</p></div></div>
+    <form action="/admin/flujos/rutas-firma" method="post" class="fl-config-form" data-fl-rutas>
+        {% for tipo, nombre in [('TDR','TDR / EETT'),('FICHA','Ficha presupuestal'),('ORDEN','Orden de servicio')] %}
+        <fieldset class="fl-ruta" data-fl-ruta="{{ tipo }}"><legend><strong>{{ nombre }}</strong></legend>
+            <div class="fl-ruta-pasos" data-fl-pasos>
+            {% for paso in rutas_firma[tipo] %}
+                <div class="fl-ruta-fila"><span class="fl-ruta-num" aria-hidden="true">{{ loop.index }}</span>
+                    <label>Firmante<select name="rol_{{ 'firma_tdr' if tipo == 'TDR' else tipo | lower }}" required>
+                        <option value="">Seleccione un firmante</option>
+                        {% if tipo == 'TDR' %}{% for rol, nombre_actor in actores_firma.items() %}<option value="{{ rol }}" {% if paso[1] == rol %}selected{% endif %}>{{ nombre_actor }}</option>{% endfor %}{% endif %}
+                        {% for rol in roles_firma %}<option value="{{ rol.rol }}" {% if paso[1] == rol.rol %}selected{% endif %}>{{ rol.nombre }}</option>{% endfor %}
+                    </select></label><button type="button" class="fl-btn quitar" data-fl-quitar aria-label="Quitar paso">Quitar</button>
+                </div>
+            {% endfor %}
+            </div>
+            <button type="button" class="btn ghost sm" data-fl-agregar>Agregar firmante</button>
+        </fieldset>
+        {% endfor %}
+        <div class="fl-config-actions"><p>En TDR/EETT puede quitar pasos; debe quedar al menos un firmante. El elaborador y el jefe se identifican por el documento; los demás, por su rol.</p><button type="submit" class="btn" data-busy-text="Guardando rutas…">Guardar rutas de firma</button></div>
+    </form>
+</section>
+
+<section class="card fl-config-card fl-expediente-config" id="flujo-expediente" aria-labelledby="fl-expediente-titulo">
+    <div class="fl-config-head"><div><span class="ux-kicker">Expedientes</span><h2 id="fl-expediente-titulo">Aprobación del expediente</h2><p>Defina qué roles aprueban y en qué orden. Cada rol interviene después del anterior; si el expediente se devuelve, vuelve al primer paso tras la corrección.</p></div></div>
+
+{% set descripcion_aprobacion = 'Cada rol es un nivel. Cualquiera de sus integrantes activos puede aprobar cuando llegue su turno.' %}
+<div class="fl-expediente-contenido">
+    <p class="fl-expediente-descripcion">{{ descripcion_aprobacion }} El analista responsable no puede aprobar su propio expediente.</p>
+    {% if not ruta_aprobacion and aprobadores_legacy %}<p class="fl-encurso">La ruta anterior usa personas concretas. Guarde esta ruta por roles para reemplazarla; hasta entonces se mantiene la configuración actual.</p>{% endif %}
+    <form action="/admin/flujos/aprobacion-roles" method="post" class="fl-config-form" data-fl-rutas>
+        <fieldset class="fl-ruta fl-ruta-aprobacion" data-fl-ruta="EXPEDIENTE"><legend><strong>Roles aprobadores, en orden</strong></legend>
+            <div class="fl-ruta-pasos" data-fl-pasos>
+                {% for paso in ruta_aprobacion or [none] %}
+                <div class="fl-ruta-fila"><span class="fl-ruta-num" aria-hidden="true">{{ loop.index }}</span>
+                    <label>Rol aprobador<select name="rol_paso" required><option value="">Seleccione un rol</option>
+                    {% for rol in roles_aprobacion %}<option value="{{ rol.codigo }}"{{ ' selected' if paso and paso.rol == rol.codigo }}>{{ rol.nombre }} · {{ titulares_por_rol.get(rol.codigo, 0) }} persona{{ '' if titulares_por_rol.get(rol.codigo, 0) == 1 else 's' }}</option>{% endfor %}
+                    </select></label><button type="button" class="fl-btn quitar" data-fl-quitar aria-label="Quitar rol">Quitar</button>
+                </div>{% endfor %}
+            </div>
+            <button type="button" class="btn ghost sm" data-fl-agregar>Agregar otro rol</button>
+        </fieldset>
+        <div class="fl-config-actions"><p>Los cambios afectan también a los expedientes en aprobación.{% if en_curso.EXPEDIENTE %} Hay {{ en_curso.EXPEDIENTE }} en curso.{% endif %}</p><button type="submit" class="btn" data-busy-text="Guardando…">Guardar ruta de aprobación</button></div>
+    </form>
+</div>
+</section>
+<script>
+// Tras subir o bajar un paso se vuelve a su fila (#paso-N): el foco va a
+// ella para seguir moviéndola con el teclado sin buscarla de nuevo.
+(function () {
+    var m = /^#paso-\d+$/.exec(location.hash || "");
+    var fila = m && document.getElementById(location.hash.slice(1));
+    if (fila) fila.focus({ preventScroll: true });
+})();
+(function () {
+    document.querySelectorAll('[data-fl-rutas]').forEach(function (form) {
+        function numerar(ruta) {
+            ruta.querySelectorAll('.fl-ruta-fila').forEach(function (fila, indice) {
+                fila.querySelector('.fl-ruta-num').textContent = String(indice + 1);
+                fila.querySelector('[data-fl-quitar]').disabled = ruta.querySelectorAll('.fl-ruta-fila').length === 1;
+            });
+        }
+        form.querySelectorAll('[data-fl-ruta]').forEach(numerar);
+        form.addEventListener('click', function (evento) {
+            var agregar = evento.target.closest('[data-fl-agregar]');
+            var quitar = evento.target.closest('[data-fl-quitar]');
+            if (!agregar && !quitar) return;
+            var ruta = (agregar || quitar).closest('[data-fl-ruta]');
+            var lista = ruta.querySelector('[data-fl-pasos]');
+            if (agregar) {
+                var fila = lista.firstElementChild.cloneNode(true);
+                fila.querySelector('select').value = '';
+                var plazo = fila.querySelector('input[type=number]');
+                if (plazo) plazo.value = '2';
+                lista.appendChild(fila);
+                numerar(ruta);
+                fila.querySelector('select').focus();
+            } else if (lista.children.length > 1) {
+                quitar.closest('.fl-ruta-fila').remove();
+                numerar(ruta);
+            }
+        });
+        form.addEventListener('submit', function (evento) {
+            for (var ruta of form.querySelectorAll('[data-fl-ruta]')) {
+                var valores = Array.from(ruta.querySelectorAll('select')).map(function (selector) { return selector.value; });
+                if (valores.some(function (valor) { return !valor; }) || new Set(valores).size !== valores.length) {
+                    evento.preventDefault();
+                    var selector = ruta.querySelector('select');
+                    selector.setCustomValidity('Seleccione un rol diferente para cada paso.');
+                    selector.reportValidity();
+                    return;
+                }
+            }
+        });
+        form.addEventListener('change', function (evento) { if (evento.target.matches('select')) evento.target.setCustomValidity(''); });
+    });
+})();
+</script>
+{% endblock %}
+

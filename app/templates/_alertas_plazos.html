@@ -1,0 +1,45 @@
+{# Bloque "Alertas de plazos" del panel (app/services/alertas.py).
+   Ámbar = atención; rojo = urgente (duplica el plazo o ya venció).
+   Se muestran las 6 primeras; el resto, al desplegar. #}
+{% macro _fila(a) %}
+<li class="rpt-alerta {{ a.gravedad }}">
+    <span class="rpt-alerta-ico" aria-hidden="true">
+        {% if a.gravedad == "danger" %}
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><use href="/static/vendor/lucide/icons.svg#lucide-circle-alert"></use></svg>
+        {% else %}
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><use href="/static/vendor/lucide/icons.svg#lucide-clock-3"></use></svg>
+        {% endif %}
+    </span>
+    <div class="rpt-alerta-texto">
+        <a href="{{ a.url }}"><span class="sr-only">{{ "Urgente: " if a.gravedad == "danger" else "Atención: " }}</span>{{ a.titulo }}</a>
+        <small>{{ a.detalle }}</small>
+    </div>
+    <span class="rpt-alerta-dias">{{ a.dias_texto }}</span>
+</li>
+{% endmacro %}
+
+{% macro bloque_alertas(alertas) %}
+{% if alertas %}
+{% set n_urgentes = alertas | selectattr("gravedad", "equalto", "danger") | list | length %}
+<section class="card rpt-alertas" aria-labelledby="titulo-alertas" data-tour="panel-alertas">
+    <div class="card-header">
+        <h2 id="titulo-alertas">Alertas de plazos</h2>
+        <p class="rpt-alertas-resumen">
+            {{ alertas | length }} {{ "alerta" if alertas | length == 1 else "alertas" }}
+            {% if n_urgentes %}<span class="status danger">{{ n_urgentes }} {{ "urgente" if n_urgentes == 1 else "urgentes" }}</span>{% endif %}
+        </p>
+    </div>
+    <ul class="rpt-alertas-lista">
+        {% for a in alertas[:6] %}{{ _fila(a) }}{% endfor %}
+    </ul>
+    {% if alertas | length > 6 %}
+    <details class="rpt-alertas-mas">
+        <summary>Ver {{ "la otra alerta" if alertas | length == 7 else "las otras " ~ (alertas | length - 6) ~ " alertas" }}</summary>
+        <ul class="rpt-alertas-lista">
+            {% for a in alertas[6:] %}{{ _fila(a) }}{% endfor %}
+        </ul>
+    </details>
+    {% endif %}
+</section>
+{% endif %}
+{% endmacro %}

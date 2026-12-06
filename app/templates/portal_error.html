@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <title>{{ titulo }} | Portal del postor · AMSAC</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+    <link rel="stylesheet" href="/static/app.css?v={{ static_version('app.css') }}">
+<link rel="stylesheet" href="/static/mobile.css?v={{ static_version('mobile.css') }}">
+<link rel="stylesheet" href="/static/modern-guidance.css?v={{ static_version('modern-guidance.css') }}">
+<link rel="stylesheet" href="/static/design-system.css?v={{ static_version('design-system.css') }}">
+</head>
+{# Pantalla de error del portal del postor (app/routes/portal.py `_error`):
+   el proveedor no tiene cuenta en AMSAC, así que nunca se le ofrece
+   "Ir a iniciar sesión". `token` (si existe) permite volver a su portal y
+   `contacto` es el analista a cargo (nombre y correo). #}
+<body class="portal">
+    <header class="portal-top">
+        <div class="portal-top-inner">
+            <img src="/static/img/logo-amsac.png" alt="" class="portal-logo">
+            <div class="portal-brand-copy">
+                <strong>Contratos Menores</strong>
+                <span class="portal-eyebrow">Portal del postor · AMSAC</span>
+            </div>
+        </div>
+    </header>
+
+    <main class="portal-wrap">
+        <section class="portal-card portal-error" role="alert">
+            <div class="error-icon neutral" aria-hidden="true">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="/static/vendor/lucide/icons.svg#lucide-circle-alert"></use></svg>
+            </div>
+            {% if e %}<span class="eyebrow">Expediente {{ e.codigo }}</span>{% endif %}
+            <h1>{{ titulo }}</h1>
+            <p>{{ mensaje }}</p>
+            <div class="portal-error-acciones">
+                {% if token %}
+                <a class="btn" href="/postor/{{ token }}">Volver a mi portal</a>
+                {% else %}
+                <p class="hint-text">Abra el enlace desde el botón «Ingresar al Portal del postor» del correo de invitación que recibió de AMSAC. Si no lo encuentra, revise la carpeta de no deseados o pida al analista que le reenvíe la invitación.</p>
+                {% endif %}
+            </div>
+        </section>
+
+    </main>
+
+    <footer class="portal-pie">
+        <div class="portal-pie-inner">
+            {% if contacto %}
+            <small>Consultas: <b>{{ contacto.nombre }}</b> · <a href="mailto:{{ contacto.correo }}">{{ contacto.correo }}</a></small>
+            {% else %}
+            <small>Consultas: responda al correo de la invitación.</small>
+            {% endif %}
+            <small>AMSAC nunca le pedirá contraseñas ni pagos por este medio.</small>
+        </div>
+    </footer>
+</body>
+</html>

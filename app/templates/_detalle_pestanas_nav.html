@@ -1,0 +1,20 @@
+{# Pestañas del detalle del expediente, una por etapa. Sin JavaScript son
+   enlaces a cada sección (todas visibles); con JavaScript muestran una sola. #}
+{% set icono_candado %}<svg class="tab-candado" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-lock-keyhole"></use></svg>{% endset %}
+{# "Resumen y documentos" incluye el TDR/EETT y sus anexos (antes, pestaña aparte).
+   "Selección" se habilita cuando hay proveedores registrados (seleccion_habilitada). #}
+{% set pestanas = [
+    ("resumen", "Resumen y documentos", false, none),
+    ("aprobacion", "Aprobación", false, none),
+    ("proveedores", "Proveedores", not proveedores_visibles, (candidates | length) if proveedores_visibles and candidates else none),
+    ("seleccion", "Selección", not (proveedores_visibles and seleccion_habilitada), none),
+    ("ficha", "Ficha presupuestal", not muestra_ficha, none),
+    ("orden", "Orden", not muestra_orden, none),
+    ("historial", "Historial", false, (historial | default([]) | length) or none),
+] %}
+{% set iconos_pestana = {"resumen": "files", "aprobacion": "clipboard-check", "proveedores": "users-round", "seleccion": "circle-check", "ficha": "wallet", "orden": "package-check", "historial": "clock-3"} %}
+{% set exp_tabs_vue_items = [] %}
+{% for clave, texto, bloqueada, contador in pestanas %}
+{% set _ = exp_tabs_vue_items.append({"key": clave, "label": texto, "locked": bloqueada, "count": contador}) %}
+{% endfor %}
+<div id="expediente-tabs-vue" data-state="{{ {"initial": tab_inicial, "tabs": exp_tabs_vue_items} | tojson | forceescape }}"></div>

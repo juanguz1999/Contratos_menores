@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block heading %}{{ 'Editar ' ~ (codigo_visible or tdr.codigo) if tdr else 'Elaborar TDR o EETT' }}{% endblock %}
+{% block subheading %}Complete el documento técnico y revíselo antes de enviarlo.{% endblock %}
+{% block crumb %}<a href="/tdr-eett">Documentos TDR/EETT</a> <span aria-hidden="true">/</span> {{ 'Editar documento' if tdr else 'Nuevo documento' }}{% endblock %}
+{% block page_styles %}<link rel="stylesheet" href="/static/process_intro.css?v={{ static_version('process_intro.css') }}"><link rel="stylesheet" href="/static/editor_documentos_vue.css?v={{ static_version('editor_documentos_vue.css') }}"><link rel="stylesheet" href="/static/vue/documento_editor.css?v={{ static_version('vue/documento_editor.css') }}">{% endblock %}
+{% block content %}
+<div id="documento-editor-vue"><p role="status">Cargando el editor…</p></div>
+<script type="application/json" id="documento-editor-config">{{ editor_vue_config|tojson }}</script>
+<script type="module" src="/static/vue/documento_editor.js?v={{ static_version('vue/documento_editor.js') }}"></script>
+{% endblock %}

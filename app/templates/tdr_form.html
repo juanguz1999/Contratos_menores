@@ -1,0 +1,946 @@
+{% extends "base.html" %}
+
+{% block heading %}Generar TDR / EETT{% endblock %}
+{% block subheading %}Complete los datos del documento técnico antes de generar el archivo.{% endblock %}
+
+{% block content %}
+<div class="notice">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-info"></use></svg>
+    <div>
+        <strong>Generador de documentos Word.</strong>
+        Para elaborar, revisar, corregir y firmar dentro del sistema, use <a href="/tdr-eett/nuevo">Elaborar TDR o EETT</a>. Esta herramienta adicional permite descargar un Word.
+    </div>
+</div>
+
+<div class="notice info" id="borradorAviso" role="status" hidden>
+    <div>
+        <strong>Borrador restaurado.</strong>
+        <span id="borradorTexto">Recuperamos lo que escribió la última vez en este navegador.</span>
+    </div>
+    <button type="button" class="btn ghost btn-sm" data-limpiar-formulario>Limpiar formulario</button>
+</div>
+
+<div class="tdr-cabecera">
+    <div class="mode-indicator" id="modeIndicator">
+        <span class="mode-icon" id="modeIcon" aria-hidden="true">&#x1F527;</span>
+        <span id="modeText">TDR &mdash; Servicios y consultorías</span>
+    </div>
+    <p class="tdr-leyenda">
+        Los campos con <span class="req-mark" aria-hidden="true">*</span><span class="sr-only">asterisco</span> son obligatorios;
+        los marcados <span class="opt-ia">Opcional: la IA puede completarlo</span> puede dejarlos vacíos.
+        Lo que escriba se guarda automáticamente en este navegador.
+    </p>
+</div>
+
+<!-- Contenedor de notificaciones tipo toast -->
+<div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+<div class="tdr-layout">
+<nav class="tdr-indice" aria-label="Secciones del formulario">
+    <p class="tdr-indice-titulo">Secciones</p>
+    <ol>
+        <li><a href="#sec-tipo" data-sec="sec-tipo">Tipo de documento <span class="tdr-indice-marca" aria-hidden="true">✓</span><span class="sr-only tdr-indice-estado"></span></a></li>
+        <li><a href="#sec-generales" data-sec="sec-generales">Datos generales <span class="tdr-indice-marca" aria-hidden="true">✓</span><span class="sr-only tdr-indice-estado"></span></a></li>
+        <li><a href="#sec-condiciones" data-sec="sec-condiciones">Condiciones <span class="tdr-indice-marca" aria-hidden="true">✓</span><span class="sr-only tdr-indice-estado"></span></a></li>
+        <li><a href="#sec-administrador" data-sec="sec-administrador">Administrador del contrato <span class="tdr-indice-marca" aria-hidden="true">✓</span><span class="sr-only tdr-indice-estado"></span></a></li>
+        <li><a href="#sec-financieros" data-sec="sec-financieros">Recursos financieros <span class="tdr-indice-marca" aria-hidden="true">✓</span><span class="sr-only tdr-indice-estado"></span></a></li>
+        <li><a href="#secServicios" data-sec="secServicios">Datos del servicio <span class="tdr-indice-marca" aria-hidden="true">✓</span><span class="sr-only tdr-indice-estado"></span></a></li>
+        <li><a href="#secBienes" data-sec="secBienes">Datos de los bienes <span class="tdr-indice-marca" aria-hidden="true">✓</span><span class="sr-only tdr-indice-estado"></span></a></li>
+        <li><a href="#sec-normas" data-sec="sec-normas">Normas y prestaciones <span class="tdr-indice-marca" aria-hidden="true">✓</span><span class="sr-only tdr-indice-estado"></span></a></li>
+        <li><a href="#sec-ia" data-sec="sec-ia">Redacción con IA <span class="tdr-indice-marca" aria-hidden="true">✓</span><span class="sr-only tdr-indice-estado"></span></a></li>
+    </ol>
+    <p class="tdr-indice-nota">✓ Sección con sus campos obligatorios completos.</p>
+</nav>
+
+<form id="tdrForm" action="/tdr/generar" method="post" data-no-busy novalidate>
+    <div class="card" id="sec-tipo">
+        <h2 id="tipoTitulo">Tipo de documento</h2>
+        <div class="tipo-selector" role="radiogroup" aria-labelledby="tipoTitulo">
+            <label class="tipo-option active" id="optServicios">
+                <input type="radio" name="tipo_documento" value="servicios" checked>
+                <div class="tipo-icon" aria-hidden="true">&#x1F527;</div>
+                <div class="tipo-title">Servicios y consultorías</div>
+                <div class="tipo-desc">Términos de Referencia (TDR)</div>
+            </label>
+            <label class="tipo-option" id="optBienes">
+                <input type="radio" name="tipo_documento" value="bienes">
+                <div class="tipo-icon" aria-hidden="true">&#x1F4E6;</div>
+                <div class="tipo-title">Bienes y suministros</div>
+                <div class="tipo-desc">Especificaciones Técnicas (EETT)</div>
+            </label>
+        </div>
+    </div>
+
+    <div class="card" id="sec-generales">
+        <h2>Datos generales</h2>
+        <div class="provider-form-grid">
+            <div class="field-group col-span-2">
+                <label for="denominacion">Denominación de la contratación <span class="req-mark" aria-hidden="true">*</span></label>
+                <input id="denominacion" type="text" name="denominacion" required placeholder="Ej: Compra de tóner para impresoras del DTIC">
+            </div>
+            <div class="field-group">
+                <label for="area_usuaria">Área usuaria <span class="req-mark" aria-hidden="true">*</span></label>
+                <select id="area_usuaria" name="area_usuaria" required>
+                    <option value="">Seleccionar…</option>
+                    {# Áreas con personal activo obtenidas de Spring. #}
+                    {% for a in areas_usuarias | default([]) %}
+                    <option value="{{ a.valor }}">{{ a.etiqueta }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="field-group">
+                <label for="actividad_poi">Actividad del POI</label>
+                <input id="actividad_poi" type="text" name="actividad_poi" placeholder="Ej: AEI.01 - Modernización de la gestión">
+            </div>
+            <div class="field-group">
+                <label for="numero_cmn">Número de CMN</label>
+                <input id="numero_cmn" type="text" name="numero_cmn" placeholder="Ej: CMN-2026-0045">
+            </div>
+            <div class="field-group">
+                <label for="lugar_ejecucion">Lugar de ejecución / entrega</label>
+                <input id="lugar_ejecucion" type="text" name="lugar_ejecucion" value="Calle Domingo Elías 150, Miraflores, Lima">
+            </div>
+        </div>
+    </div>
+
+    <div class="card" id="sec-condiciones">
+        <h2>Condiciones de la contratación</h2>
+        <div class="provider-form-grid">
+            <div class="field-group">
+                <label for="plazo">Plazo de ejecución / entrega <span class="req-mark" aria-hidden="true">*</span></label>
+                <input id="plazo" type="text" name="plazo" required placeholder="Ej: hasta treinta (30) días calendario">
+            </div>
+            <div class="field-group">
+                <label for="monto">Monto estimado (S/) <span class="req-mark" aria-hidden="true">*</span></label>
+                <input id="monto" type="text" name="monto" required inputmode="decimal" autocomplete="off"
+                       pattern="[0-9]{1,3}(,?[0-9]{3})*(\.[0-9]{1,2})?"
+                       title="Solo números, con o sin comas de miles y hasta 2 decimales. Ej: 35,000.00"
+                       aria-describedby="montoAviso" placeholder="Ej: 35,000.00">
+                <p class="monto-aviso" id="montoAviso" aria-live="polite" hidden></p>
+            </div>
+            <div class="field-group">
+                <label for="forma_pago">Forma de pago <span class="req-mark" aria-hidden="true">*</span></label>
+                <select id="forma_pago" name="forma_pago" required>
+                    <option value="Pago único contra entrega y conformidad">Pago único</option>
+                    <option value="Dos pagos: 50% al primer entregable y 50% al entregable final">Dos pagos (50%-50%)</option>
+                    <option value="Tres pagos según entregables parciales">Tres pagos por entregables</option>
+                    <option value="Pagos mensuales contra conformidad">Pagos mensuales</option>
+                </select>
+            </div>
+            <div class="field-group">
+                <label for="area_conformidad">Área que otorga conformidad <span class="req-mark" aria-hidden="true">*</span></label>
+                <input id="area_conformidad" type="text" name="area_conformidad" required placeholder="Ej: Departamento de Tecnologías de la Información y Comunicaciones">
+            </div>
+            <div class="field-group">
+                <label for="plazo_conformidad">Plazo de conformidad</label>
+                <select id="plazo_conformidad" name="plazo_conformidad">
+                    <option value="siete (7)">7 días</option>
+                    <option value="veinte (20)">20 días (con pruebas)</option>
+                </select>
+            </div>
+        </div>
+    </div>
+
+    <div class="card" id="sec-administrador">
+        <h2>Administrador del contrato</h2>
+        <div class="provider-form-grid">
+            <div class="field-group">
+                <label for="admin_titular">Titular <span class="req-mark" aria-hidden="true">*</span></label>
+                <input id="admin_titular" type="text" name="admin_titular" required placeholder="Ej: Especialista en Sistemas de Información">
+            </div>
+            <div class="field-group">
+                <label for="admin_suplente">Suplente <span class="req-mark" aria-hidden="true">*</span></label>
+                <input id="admin_suplente" type="text" name="admin_suplente" required placeholder="Ej: Especialista de Redes y Comunicaciones">
+            </div>
+        </div>
+    </div>
+
+    <div class="card" id="sec-financieros">
+        <h2>Recursos financieros</h2>
+        <div class="provider-form-grid">
+            <div class="field-group">
+                <label for="fuente_financiamiento">Fuente de financiamiento</label>
+                <input id="fuente_financiamiento" type="text" name="fuente_financiamiento" placeholder="Ej: Recursos Ordinarios">
+            </div>
+            <div class="field-group">
+                <label for="centro_costo">Centro de costo</label>
+                <input id="centro_costo" type="text" name="centro_costo" placeholder="Ej: 1001">
+            </div>
+            <div class="field-group">
+                <label for="clasificador">Clasificador</label>
+                <input id="clasificador" type="text" name="clasificador" placeholder="Ej: 2.3.2.7.11.99">
+            </div>
+            <div class="field-group">
+                <label for="cuenta_contable">Cuenta contable</label>
+                <input id="cuenta_contable" type="text" name="cuenta_contable">
+            </div>
+            <div class="field-group">
+                <label for="cod_proyecto">Cód. proyecto</label>
+                <input id="cod_proyecto" type="text" name="cod_proyecto">
+            </div>
+            <div class="field-group">
+                <label for="componente">Componente (etapa)</label>
+                <input id="componente" type="text" name="componente">
+            </div>
+        </div>
+    </div>
+
+    <div class="card" id="secServicios">
+        <h2>Datos específicos de servicios <span class="pill badge-tdr">TDR</span></h2>
+        <div class="provider-form-grid">
+            <div class="field-group col-span-2">
+                <label for="descripcion_servicio_items">Descripción del servicio (ítems) <span class="opt-ia">Opcional: la IA puede completarlo</span></label>
+                <textarea id="descripcion_servicio_items" name="descripcion_servicio_items" aria-describedby="ayuda_servicio_items"></textarea>
+                <small class="formato-ayuda" id="ayuda_servicio_items">Un ítem por línea, con los datos separados por barras: <code>Ítem | Cantidad | Descripción</code>. Ejemplo: <code>1 | 1 | Diagnóstico de situación actual</code></small>
+            </div>
+            <div class="field-group col-span-2">
+                <label for="plan_trabajo">Plan de trabajo <span class="opt-ia">Opcional: la IA puede completarlo</span></label>
+                <textarea id="plan_trabajo" name="plan_trabajo"></textarea>
+            </div>
+            <div class="field-group">
+                <label for="seguros">Seguros requeridos <span class="opt-ia">Opcional: la IA puede completarlo</span></label>
+                <input id="seguros" type="text" name="seguros" placeholder="Ej: SCTR Salud y Pensión">
+            </div>
+            <div class="field-group">
+                <label for="equipamiento">Equipamiento requerido <span class="opt-ia">Opcional: la IA puede completarlo</span></label>
+                <input id="equipamiento" type="text" name="equipamiento">
+            </div>
+            <div class="field-group col-span-2">
+                <label for="infraestructura">Infraestructura requerida <span class="opt-ia">Opcional: la IA puede completarlo</span></label>
+                <textarea id="infraestructura" name="infraestructura"></textarea>
+            </div>
+            <div class="field-group col-span-2">
+                <label for="entregables_descripcion_servicios">Entregables <span class="opt-ia">Opcional: la IA puede completarlo</span></label>
+                <textarea id="entregables_descripcion_servicios" name="entregables_descripcion" aria-describedby="ayuda_entregables_servicios"></textarea>
+                <small class="formato-ayuda" id="ayuda_entregables_servicios">Un entregable por línea: <code>N.° | Entregable | Contenido | Plazo</code>. Ejemplo: <code>1 | Informe de diagnóstico | Análisis de situación actual | 10 días calendario</code></small>
+            </div>
+        </div>
+    </div>
+
+    <div class="card" id="secBienes" hidden>
+        <h2>Datos específicos de bienes <span class="pill badge-eett">EETT</span></h2>
+        <div class="provider-form-grid">
+            <div class="field-group col-span-2">
+                <label for="area_recepcion">Área que recibe los bienes <span class="req-mark" aria-hidden="true">*</span></label>
+                <input id="area_recepcion" type="text" name="area_recepcion" placeholder="Ej: Almacén Central, Gerencia Legal, DTIC">
+            </div>
+            <div class="field-group col-span-2">
+                <label for="descripcion_bienes_items">Descripción de bienes (ítems) <span class="opt-ia">Opcional: la IA puede completarlo</span></label>
+                <textarea id="descripcion_bienes_items" name="descripcion_bienes_items" aria-describedby="ayuda_bienes_items"></textarea>
+                <small class="formato-ayuda" id="ayuda_bienes_items">Un bien por línea: <code>Ítem | Código | Cantidad | Descripción</code>. Ejemplo: <code>1 | 000123 | 10 | Laptop HP ProBook 450, nueva y sin uso</code></small>
+            </div>
+            <div class="field-group col-span-2">
+                <label for="embalaje">Embalaje <span class="opt-ia">Opcional: la IA puede completarlo</span></label>
+                <textarea id="embalaje" name="embalaje"></textarea>
+            </div>
+            <div class="field-group col-span-2">
+                <label for="rotulado">Rotulado <span class="opt-ia">Opcional: la IA puede completarlo</span></label>
+                <textarea id="rotulado" name="rotulado"></textarea>
+            </div>
+            <div class="field-group">
+                <label for="transporte">Transporte <span class="opt-ia">Opcional: la IA puede completarlo</span></label>
+                <input id="transporte" type="text" name="transporte">
+            </div>
+            <div class="field-group">
+                <label for="seguros_bienes">Seguros <span class="opt-ia">Opcional: la IA puede completarlo</span></label>
+                <input id="seguros_bienes" type="text" name="seguros_bienes">
+            </div>
+            <div class="field-group">
+                <label for="disponibilidad_servicios_repuestos">Disponibilidad de servicios y repuestos <span class="opt-ia">Opcional: la IA puede completarlo</span></label>
+                <input id="disponibilidad_servicios_repuestos" type="text" name="disponibilidad_servicios_repuestos">
+            </div>
+            <div class="field-group">
+                <label for="muestras">Muestras <span class="opt-ia">Opcional: la IA puede completarlo</span></label>
+                <input id="muestras" type="text" name="muestras" placeholder="Ej: No se requieren muestras">
+            </div>
+            <div class="field-group col-span-2">
+                <label for="acondicionamiento">Acondicionamiento / instalación <span class="opt-ia">Opcional: la IA puede completarlo</span></label>
+                <textarea id="acondicionamiento" name="acondicionamiento"></textarea>
+            </div>
+            <div class="field-group col-span-2">
+                <label for="entregables_descripcion_bienes">Entregables <span class="opt-ia">Opcional: la IA puede completarlo</span></label>
+                <textarea id="entregables_descripcion_bienes" name="entregables_descripcion" aria-describedby="ayuda_entregables_bienes"></textarea>
+                <small class="formato-ayuda" id="ayuda_entregables_bienes">Una entrega por línea: <code>N.° | Cantidad | Descripción del bien | Plazo</code>. Ejemplo: <code>1 | 10 | Tóner HP 58A original | 15 días calendario</code></small>
+            </div>
+        </div>
+    </div>
+
+    <div class="card" id="sec-normas">
+        <h2>Normas y prestaciones (comunes)</h2>
+        <div class="provider-form-grid">
+            <div class="field-group col-span-2">
+                <label for="normas_reglamentos">Normas y reglamentos aplicables <span class="opt-ia">Opcional: la IA puede completarlo</span></label>
+                <textarea id="normas_reglamentos" name="normas_reglamentos"></textarea>
+            </div>
+            <div class="field-group col-span-2">
+                <label for="prestaciones_accesorias">Prestaciones accesorias <span class="opt-ia">Opcional: la IA puede completarlo</span></label>
+                <textarea id="prestaciones_accesorias" name="prestaciones_accesorias"></textarea>
+            </div>
+        </div>
+    </div>
+
+    <div class="card card-ai" id="sec-ia">
+        <div class="ai-title-wrapper">
+            <div class="ai-logo-box" aria-hidden="true">
+                <svg class="amsac-neural-logo" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                    <circle class="amsac-svg-ring" cx="50" cy="50" r="45" />
+                    <circle class="amsac-svg-ring-dashed" cx="50" cy="50" r="39" />
+                    <path class="amsac-svg-mountain" d="M 15 60 L 35 40 L 45 48 L 60 25 L 85 60" />
+                    <circle class="amsac-svg-node" cx="35" cy="40" r="3" />
+                    <circle class="amsac-svg-node" cx="60" cy="25" r="4" />
+                    <path class="amsac-svg-waves" d="M 45 52 Q 55 48 68 55 M 48 57 Q 58 53 70 60" />
+                    <path class="amsac-svg-river" d="M 15 68 Q 50 65 85 68" />
+                    <path class="amsac-svg-bird b1" d="M 22 35 Q 25 32 28 35 Q 31 32 34 35" />
+                    <path class="amsac-svg-bird b2" d="M 30 28 Q 32 25 34 28 Q 36 25 38 28" />
+                </svg>
+            </div>
+            <div class="ai-title-texts">
+                <h2>AMSAC AI <span class="pill badge-mode">Beta</span></h2>
+                <p>Redacción asistida.</p>
+            </div>
+        </div>
+        <div class="provider-form-grid">
+            <div class="col-span-2">
+                <label class="role-checkbox" for="usarIA">
+                    <input type="checkbox" name="usar_ia" id="usarIA" checked>
+                    Completar automáticamente con IA los campos no llenados
+                </label>
+            </div>
+            <div class="field-group col-span-2">
+                <label for="contexto">Instrucciones o contexto adicional</label>
+                <textarea id="contexto" name="contexto" placeholder="Ej: Priorizar equipos ecológicos y de bajo consumo. Penalidades del 1% por día de retraso..."></textarea>
+            </div>
+        </div>
+    </div>
+
+    {# Advertencia persistente: la IA falló o quedaron campos con [COMPLETAR MANUALMENTE]. #}
+    <div class="notice warning" id="avisoPendientes" role="alert" hidden>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-triangle-alert"></use></svg>
+        <div>
+            <strong id="avisoPendientesTitulo">Revise el documento antes de firmarlo.</strong>
+            <span id="avisoPendientesTexto"></span>
+        </div>
+    </div>
+
+    <div class="notice success" id="siguientePaso" hidden>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-circle-check"></use></svg>
+        <div>
+            <strong>Siguiente paso:</strong>
+            Firme el documento y súbalo en <a href="/tdr-eett">Documentos TDR/EETT</a>.
+        </div>
+    </div>
+
+    <div class="tdr-acciones">
+        <button class="btn btn-analyze" type="submit" id="btnGenerar">
+            <svg class="amsac-neural-logo btn-analyze-icon" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                <circle class="amsac-svg-ring" cx="50" cy="50" r="45" />
+                <circle class="amsac-svg-ring-dashed" cx="50" cy="50" r="39" />
+                <path class="amsac-svg-mountain" d="M 15 60 L 35 40 L 45 48 L 60 25 L 85 60" />
+                <circle class="amsac-svg-node" cx="35" cy="40" r="3" />
+                <circle class="amsac-svg-node" cx="60" cy="25" r="4" />
+                <path class="amsac-svg-waves" d="M 45 52 Q 55 48 68 55 M 48 57 Q 58 53 70 60" />
+                <path class="amsac-svg-river" d="M 15 68 Q 50 65 85 68" />
+                <path class="amsac-svg-bird b1" d="M 22 35 Q 25 32 28 35 Q 31 32 34 35" />
+                <path class="amsac-svg-bird b2" d="M 30 28 Q 32 25 34 28 Q 36 25 38 28" />
+            </svg>
+            <span id="btnGenerarLabel">Generar TDR</span>
+        </button>
+        <button type="button" class="btn ghost" data-limpiar-formulario>Limpiar formulario</button>
+        <small class="hint-text" id="generarHint" role="status" aria-live="polite"></small>
+    </div>
+</form>
+</div>{# fin tdr-layout #}
+
+<!-- Overlay de espera con animación IA (AMSAC AI), mismo componente que en el detalle del expediente -->
+<div class="ai-overlay" id="aiOverlay" role="dialog" aria-modal="true" aria-labelledby="siriTitulo" aria-describedby="siriMeta">
+    <div class="ai-modal" id="siriPill">
+        <h2 class="sr-only" id="siriTitulo">Generando el documento</h2>
+        <div class="siri-ring" id="siriRing" aria-hidden="true">
+            <div class="dot-wrap" style="--i: 0; --dot-color: var(--green);"><div class="dot"></div></div>
+            <div class="dot-wrap" style="--i: 1; --dot-color: var(--blue);"><div class="dot"></div></div>
+            <div class="dot-wrap" style="--i: 2; --dot-color: var(--green);"><div class="dot"></div></div>
+            <div class="dot-wrap" style="--i: 3; --dot-color: var(--blue);"><div class="dot"></div></div>
+            <div class="dot-wrap" style="--i: 4; --dot-color: var(--green);"><div class="dot"></div></div>
+            <div class="dot-wrap" style="--i: 5; --dot-color: var(--blue);"><div class="dot"></div></div>
+            <div class="amsac-ai-icon-wrapper">
+                <svg class="amsac-neural-logo" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+                    <circle class="amsac-svg-ring" cx="50" cy="50" r="45" />
+                    <circle class="amsac-svg-ring-dashed" cx="50" cy="50" r="39" />
+                    <path class="amsac-svg-mountain" d="M 15 60 L 35 40 L 45 48 L 60 25 L 85 60" />
+                    <circle class="amsac-svg-node" cx="35" cy="40" r="3" />
+                    <circle class="amsac-svg-node" cx="60" cy="25" r="4" />
+                    <path class="amsac-svg-waves" d="M 45 52 Q 55 48 68 55 M 48 57 Q 58 53 70 60" />
+                    <path class="amsac-svg-river" d="M 15 68 Q 50 65 85 68" />
+                    <path class="amsac-svg-bird b1" d="M 22 35 Q 25 32 28 35 Q 31 32 34 35" />
+                    <path class="amsac-svg-bird b2" d="M 30 28 Q 32 25 34 28 Q 36 25 38 28" />
+                </svg>
+            </div>
+        </div>
+        <div class="siri-text">
+            <div class="siri-label" id="siriLabel" aria-live="polite">Redactando el documento con IA...</div>
+            <div class="siri-meta" id="siriMeta">Puede tardar varios minutos. Tiempo transcurrido: <span id="siriTiempo">0 s</span></div>
+        </div>
+        <div class="siri-bar" aria-hidden="true">
+            <div class="siri-bar-fill" id="siriBar"></div>
+        </div>
+        <button type="button" class="ai-cancel" id="aiCancelBtn">Dejar de esperar</button>
+        <p class="ai-cancel-nota">Cancelar solo deja de esperar en esta pantalla: sus datos se conservan y puede volver a generar el documento cuando quiera.</p>
+    </div>
+</div>
+
+<script>
+// ============================================================
+// TOASTS Y NOTIFICACIONES DEL SISTEMA
+// ============================================================
+(function () {
+    window.showToastTDR = function (title, message, emoji) {
+        var container = document.getElementById('toastContainer');
+        var toast = document.createElement('div');
+        toast.className = 'custom-toast';
+        var icono = document.createElement('div');
+        icono.className = 'toast-icon';
+        icono.setAttribute('aria-hidden', 'true');
+        icono.textContent = emoji || '✅';
+        var cuerpo = document.createElement('div');
+        var h = document.createElement('h4');
+        h.textContent = title;
+        var p = document.createElement('p');
+        p.textContent = message;
+        cuerpo.appendChild(h);
+        cuerpo.appendChild(p);
+        toast.appendChild(icono);
+        toast.appendChild(cuerpo);
+        container.appendChild(toast);
+        setTimeout(function () { toast.classList.add('show'); }, 10);
+        setTimeout(function () {
+            toast.classList.remove('show');
+            setTimeout(function () { toast.remove(); }, 400);
+        }, 8000);
+    };
+
+    // El permiso se pide al iniciar la primera generación (un gesto del
+    // usuario con un motivo claro), no al abrir la página.
+    window.pedirPermisoNotificacionesTDR = function () {
+        if (!('Notification' in window) || Notification.permission !== 'default') return;
+        try {
+            if (localStorage.getItem('tdr_notif_asked') === 'true') return;
+            localStorage.setItem('tdr_notif_asked', 'true');
+        } catch (_e) { /* almacenamiento no disponible */ }
+        try { Notification.requestPermission(); } catch (_e) { /* navegador antiguo */ }
+    };
+
+    window.enviarNotificacionSistemaTDR = function (titulo, mensaje) {
+        if (!('Notification' in window) || Notification.permission !== 'granted') return;
+        if (document.visibilityState === 'visible' && document.hasFocus()) return;
+        try {
+            var notif = new Notification(titulo, {
+                body: mensaje,
+                icon: 'https://www.amsac.pe/wp-content/uploads/2023/08/cropped-logo-amsac.png',
+                tag: 'amsac-tdr',
+                silent: true,
+            });
+            notif.onclick = function () { window.focus(); notif.close(); };
+            setTimeout(function () { notif.close(); }, 10000);
+        } catch (_e) { /* el navegador puede bloquear notificaciones; se ignora */ }
+    };
+})();
+
+// ============================================================
+// TIPO DE DOCUMENTO (servicios / bienes)
+// ============================================================
+(function () {
+    var radios = document.querySelectorAll('input[name="tipo_documento"]');
+    var secServicios = document.getElementById('secServicios');
+    var secBienes = document.getElementById('secBienes');
+    var optServicios = document.getElementById('optServicios');
+    var optBienes = document.getElementById('optBienes');
+    var areaRecepcion = document.getElementById('area_recepcion');
+    var btnGenerarLabel = document.getElementById('btnGenerarLabel');
+    var modeIcon = document.getElementById('modeIcon');
+    var modeText = document.getElementById('modeText');
+
+    function actualizarTipo() {
+        var checked = document.querySelector('input[name="tipo_documento"]:checked');
+        var esServicios = !checked || checked.value === 'servicios';
+
+        secServicios.hidden = !esServicios;
+        secBienes.hidden = esServicios;
+        optServicios.classList.toggle('active', esServicios);
+        optBienes.classList.toggle('active', !esServicios);
+        document.body.classList.toggle('modo-bienes', !esServicios);
+
+        secServicios.querySelectorAll('input, textarea, select').forEach(function (el) {
+            el.disabled = !esServicios;
+        });
+        secBienes.querySelectorAll('input, textarea, select').forEach(function (el) {
+            el.disabled = esServicios;
+        });
+        if (areaRecepcion) areaRecepcion.required = !esServicios;
+
+        btnGenerarLabel.textContent = esServicios ? 'Generar TDR' : 'Generar EETT';
+        modeIcon.textContent = esServicios ? '🔧' : '📦';
+        modeText.textContent = esServicios ? 'TDR — Servicios y consultorías' : 'EETT — Bienes y suministros';
+    }
+
+    radios.forEach(function (r) { r.addEventListener('change', actualizarTipo); });
+    window.actualizarTipoTDR = actualizarTipo;
+    actualizarTipo();
+})();
+
+// ============================================================
+// MONTO: advertencia si supera 8 UIT
+// ============================================================
+(function () {
+    // UIT vigente desde la configuración (UIT_VALOR en .env). Referencia para
+    // el tope de contrataciones menores (8 UIT).
+    var UIT = {{ (uit_valor | default(5350)) | tojson }};
+    var TOPE = 8 * UIT;
+    var monto = document.getElementById('monto');
+    var aviso = document.getElementById('montoAviso');
+
+    function revisar() {
+        var texto = monto.value.trim();
+        if (!texto) { aviso.hidden = true; return; }
+        if (!monto.checkValidity()) {
+            aviso.hidden = false;
+            aviso.textContent = 'Escriba solo el número, por ejemplo 35,000.00 (sin "S/").';
+            return;
+        }
+        var valor = parseFloat(texto.replace(/,/g, ''));
+        if (valor > TOPE) {
+            aviso.hidden = false;
+            aviso.textContent = 'El monto supera 8 UIT (S/ ' + TOPE.toLocaleString('es-PE', { minimumFractionDigits: 2 }) +
+                '): no corresponde a una contratación menor. Revise el monto antes de continuar.';
+        } else {
+            aviso.hidden = true;
+            aviso.textContent = '';
+        }
+    }
+    monto.addEventListener('input', revisar);
+    monto.addEventListener('change', revisar);
+    window.revisarMontoTDR = revisar;
+})();
+
+// ============================================================
+// BORRADOR AUTOMÁTICO (localStorage)
+// ============================================================
+(function () {
+    var form = document.getElementById('tdrForm');
+    var CLAVE = 'amsac-tdr-borrador:' + {{ ((user.get('email') if user else '') or 'anonimo') | tojson }};
+    var aviso = document.getElementById('borradorAviso');
+    var avisoTexto = document.getElementById('borradorTexto');
+    var espera = null;
+    window.tdrCambiosSinGenerar = false;
+
+    function campos() {
+        return Array.prototype.slice.call(form.querySelectorAll('input[id], textarea[id], select[id]'));
+    }
+    function leer() {
+        try { return JSON.parse(localStorage.getItem(CLAVE) || 'null'); } catch (_e) { return null; }
+    }
+    function guardar() {
+        var datos = { guardado: new Date().toISOString(), campos: {} };
+        var tipo = form.querySelector('input[name="tipo_documento"]:checked');
+        datos.tipo = tipo ? tipo.value : 'servicios';
+        campos().forEach(function (el) {
+            if (el.type === 'radio') return;
+            datos.campos[el.id] = el.type === 'checkbox' ? el.checked : el.value;
+        });
+        try { localStorage.setItem(CLAVE, JSON.stringify(datos)); } catch (_e) { /* sin almacenamiento */ }
+    }
+    window.borrarBorradorTDR = function () {
+        try { localStorage.removeItem(CLAVE); } catch (_e) { /* sin almacenamiento */ }
+    };
+
+    function restaurar() {
+        var datos = leer();
+        if (!datos || !datos.campos) return;
+        var tipo = form.querySelector('input[name="tipo_documento"][value="' + datos.tipo + '"]');
+        if (tipo) tipo.checked = true;
+        campos().forEach(function (el) {
+            if (el.type === 'radio' || !(el.id in datos.campos)) return;
+            if (el.type === 'checkbox') el.checked = !!datos.campos[el.id];
+            else el.value = datos.campos[el.id];
+        });
+        if (window.actualizarTipoTDR) window.actualizarTipoTDR();
+        if (window.revisarMontoTDR) window.revisarMontoTDR();
+        var fecha = datos.guardado ? new Date(datos.guardado) : null;
+        if (fecha && !isNaN(fecha)) {
+            avisoTexto.textContent = 'Recuperamos lo que escribió en este navegador (guardado el ' +
+                fecha.toLocaleDateString('es-PE') + ' a las ' +
+                fecha.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' }) + ').';
+        }
+        aviso.hidden = false;
+    }
+
+    form.addEventListener('input', function () {
+        window.tdrCambiosSinGenerar = true;
+        clearTimeout(espera);
+        espera = setTimeout(guardar, 400);
+    });
+    form.addEventListener('change', function () {
+        window.tdrCambiosSinGenerar = true;
+        guardar();
+    });
+
+    document.querySelectorAll('[data-limpiar-formulario]').forEach(function (boton) {
+        boton.addEventListener('click', async function () {
+            var mensaje = '¿Limpiar el formulario? Se borrará todo lo escrito, también el borrador guardado en este navegador.';
+            var ok = window.AmsacConfirmar
+                ? await window.AmsacConfirmar(mensaje, { titulo: 'Limpiar el formulario', boton: 'Limpiar', peligro: true })
+                : window.confirm(mensaje);
+            if (!ok) return;
+            form.reset();
+            window.borrarBorradorTDR();
+            window.tdrCambiosSinGenerar = false;
+            aviso.hidden = true;
+            document.getElementById('siguientePaso').hidden = true;
+            document.getElementById('avisoPendientes').hidden = true;
+            if (window.actualizarTipoTDR) window.actualizarTipoTDR();
+            if (window.revisarMontoTDR) window.revisarMontoTDR();
+            document.getElementById('denominacion').focus();
+        });
+    });
+
+    // Aviso al salir con cambios que todavía no se generaron (el borrador
+    // queda guardado, pero el documento aún no existe).
+    window.addEventListener('beforeunload', function (event) {
+        if (!window.tdrCambiosSinGenerar) return;
+        event.preventDefault();
+        event.returnValue = '';
+    });
+
+    restaurar();
+})();
+
+// ============================================================
+// GENERACIÓN (fetch a /tdr/generar) Y OVERLAY DE ESPERA
+// ============================================================
+(function () {
+    var form = document.getElementById('tdrForm');
+    var btn = document.getElementById('btnGenerar');
+    var hint = document.getElementById('generarHint');
+    var overlay = document.getElementById('aiOverlay');
+    var siriLabel = document.getElementById('siriLabel');
+    var siriTiempo = document.getElementById('siriTiempo');
+    var siriBar = document.getElementById('siriBar');
+    var cancelBtn = document.getElementById('aiCancelBtn');
+    var siguientePaso = document.getElementById('siguientePaso');
+    var avisoPendientes = document.getElementById('avisoPendientes');
+    var avisoPendientesTexto = document.getElementById('avisoPendientesTexto');
+    var usarIA = document.getElementById('usarIA');
+
+    var etapasIA = [
+        'Redactando contenido técnico con IA...',
+        'Redactando contenido contractual con IA...',
+        'Redactando obligaciones y controles con IA...',
+        'Ensamblando el documento final...'
+    ];
+    // Sin IA no hay redacción: solo se arma el documento.
+    var etapasSinIA = ['Armando el documento con sus datos...'];
+    var etapas = etapasIA;
+    var etapaIndex = 0;
+    var progreso = 0;
+    var inicio = 0;
+    var etapaTimer = null;
+    var barTimer = null;
+    var relojTimer = null;
+    var controller = null;
+
+    function limpiarTimers() {
+        [etapaTimer, barTimer, relojTimer].forEach(function (t) { if (t) clearInterval(t); });
+        etapaTimer = barTimer = relojTimer = null;
+    }
+
+    function formatoTiempo(segundos) {
+        var min = Math.floor(segundos / 60);
+        var seg = segundos % 60;
+        return min ? (min + ' min ' + (seg < 10 ? '0' : '') + seg + ' s') : (seg + ' s');
+    }
+
+    function atraparFoco(event) {
+        if (event.key === 'Escape') {
+            // Esc no cancela de golpe: se pide confirmación.
+            event.preventDefault();
+            var mensaje = '¿Dejar de esperar la generación del documento? Sus datos se conservan.';
+            if (!window.AmsacConfirmar) {
+                if (window.confirm(mensaje)) cancelar();
+                else cancelBtn.focus();
+                return;
+            }
+            // Mientras el diálogo está abierto, Esc y Tab son suyos.
+            document.removeEventListener('keydown', atraparFoco);
+            window.AmsacConfirmar(mensaje, { titulo: 'Dejar de esperar', boton: 'Dejar de esperar', cancelar: 'Seguir esperando' })
+                .then(function (ok) {
+                    if (ok) { cancelar(); return; }
+                    if (overlay.classList.contains('active')) {
+                        document.addEventListener('keydown', atraparFoco);
+                        cancelBtn.focus();
+                    }
+                });
+        } else if (event.key === 'Tab') {
+            // Único control del diálogo: el foco no sale de él.
+            event.preventDefault();
+            cancelBtn.focus();
+        }
+    }
+
+    function mostrarOverlay() {
+        etapas = (usarIA && usarIA.checked) ? etapasIA : etapasSinIA;
+        etapaIndex = 0;
+        progreso = 0;
+        inicio = Date.now();
+        siriBar.style.width = '0%';
+        siriTiempo.textContent = '0 s';
+        document.getElementById('siriRing').classList.remove('done');
+        siriLabel.textContent = etapas[0];
+        overlay.classList.remove('exit');
+        overlay.classList.add('active');
+        cancelBtn.focus();
+        document.addEventListener('keydown', atraparFoco);
+
+        etapaTimer = setInterval(function () {
+            etapaIndex = Math.min(etapaIndex + 1, etapas.length - 1);
+            siriLabel.textContent = etapas[etapaIndex];
+        }, 20000);
+
+        // La barra no refleja un avance real: se acerca al 90 % y espera.
+        barTimer = setInterval(function () {
+            progreso = Math.min(progreso + (90 - progreso) * 0.02, 90);
+            siriBar.style.width = progreso.toFixed(1) + '%';
+        }, 1000);
+
+        relojTimer = setInterval(function () {
+            siriTiempo.textContent = formatoTiempo(Math.round((Date.now() - inicio) / 1000));
+        }, 1000);
+    }
+
+    function ocultarOverlay() {
+        limpiarTimers();
+        document.removeEventListener('keydown', atraparFoco);
+        overlay.classList.add('exit');
+        setTimeout(function () {
+            overlay.classList.remove('active', 'exit');
+        }, 400);
+        btn.disabled = false;
+        btn.focus();
+    }
+
+    function mostrarError(titulo, mensaje) {
+        hint.textContent = mensaje;
+        hint.className = 'hint-text state-error';
+        window.showToastTDR(titulo, mensaje, '❌');
+    }
+
+    function primerCampoInvalido() {
+        var invalidos = Array.prototype.slice.call(form.querySelectorAll('input, select, textarea'))
+            .filter(function (el) { return !el.disabled && !el.checkValidity(); });
+        return invalidos[0] || null;
+    }
+
+    form.addEventListener('submit', async function (event) {
+        event.preventDefault();
+
+        // Validación propia (el formulario es novalidate para mostrar un
+        // mensaje claro y llevar el foco al primer campo con problemas).
+        var invalido = primerCampoInvalido();
+        if (invalido) {
+            invalido.focus();
+            invalido.reportValidity();
+            hint.textContent = 'Revise los campos obligatorios marcados con * antes de generar.';
+            hint.className = 'hint-text state-error';
+            return;
+        }
+
+        window.pedirPermisoNotificacionesTDR();
+        btn.disabled = true;
+        hint.textContent = '';
+        hint.className = 'hint-text';
+        siguientePaso.hidden = true;
+        avisoPendientes.hidden = true;
+        mostrarOverlay();
+        controller = new AbortController();
+
+        var checkedTipo = document.querySelector('input[name="tipo_documento"]:checked');
+        var tipoDoc = (!checkedTipo || checkedTipo.value === 'servicios') ? 'TDR' : 'EETT';
+
+        try {
+            var formData = new FormData(form);
+            var resp;
+            try {
+                resp = await fetch('/tdr/generar', {
+                    method: 'POST',
+                    body: formData,
+                    signal: controller.signal,
+                    headers: { 'Accept': 'application/json' },
+                    credentials: 'same-origin'
+                });
+            } catch (errorRed) {
+                if (errorRed.name === 'AbortError') throw errorRed;
+                var redErr = new Error('No se pudo conectar con el servidor. Revise su conexión e intente nuevamente. Sus datos se conservan en este navegador.');
+                redErr.titulo = 'Sin conexión';
+                throw redErr;
+            }
+
+            if (!resp.ok) {
+                var detalle = '';
+                var campoConError = null;
+                try {
+                    var data = await resp.json();
+                    if (data && data.detail) detalle = typeof data.detail === 'string' ? data.detail : '';
+                    // 422 del servidor: lista de campos obligatorios con problemas.
+                    if (data && Array.isArray(data.campos) && data.campos.length) {
+                        campoConError = form.querySelector('[name="' + data.campos[0] + '"]:not([disabled])');
+                    }
+                } catch (_e) { /* respuesta sin JSON */ }
+                if (campoConError) setTimeout(function () { campoConError.focus(); }, 450);
+
+                var err;
+                if (resp.status === 401) {
+                    err = new Error('Su sesión expiró; vuelva a ingresar. Sus datos se conservan en este navegador.');
+                    err.titulo = 'Sesión expirada';
+                } else if (resp.status >= 400 && resp.status < 500) {
+                    err = new Error(detalle || 'Revise los datos del formulario e intente nuevamente.');
+                    err.titulo = 'Revise los datos';
+                } else {
+                    err = new Error(detalle || 'El servidor no pudo generar el documento. Intente nuevamente en unos minutos. Sus datos se conservan en este navegador.');
+                    err.titulo = 'Error al generar';
+                }
+                throw err;
+            }
+
+            var blob = await resp.blob();
+            var nombre = 'documento.docx';
+            var disposition = resp.headers.get('Content-Disposition') || '';
+            var match = disposition.match(/filename="?([^"]+)"?/);
+            if (match) nombre = match[1];
+
+            var url = URL.createObjectURL(blob);
+            var a = document.createElement('a');
+            a.href = url;
+            a.download = nombre;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+
+            document.getElementById('siriRing').classList.add('done');
+
+            // Resumen del servidor (app/routes/tdr.py): secciones en que la IA
+            // no respondió y campos que quedaron con [COMPLETAR MANUALMENTE].
+            var usoIA = resp.headers.get('X-TDR-Usa-IA') === '1';
+            var lotesFallidos = parseInt(resp.headers.get('X-TDR-IA-Lotes-Fallidos') || '0', 10) || 0;
+            var iaFallida = resp.headers.get('X-TDR-IA-Fallida') === '1' || lotesFallidos > 0;
+            var nPendientes = parseInt(resp.headers.get('X-TDR-Campos-Pendientes') || '0', 10) || 0;
+            var listaPendientes = [];
+            try {
+                listaPendientes = JSON.parse(decodeURIComponent(resp.headers.get('X-TDR-Campos-Pendientes-Lista') || '%5B%5D'));
+            } catch (_e) { listaPendientes = []; }
+
+            if (iaFallida || nPendientes > 0) {
+                var partes = [];
+                if (usoIA && iaFallida) {
+                    partes.push('La IA no respondió en ' + lotesFallidos + (lotesFallidos === 1 ? ' sección' : ' secciones') + '.');
+                }
+                if (nPendientes > 0) {
+                    var frase = nPendientes + (nPendientes === 1 ? ' campo quedó' : ' campos quedaron') + ' con [COMPLETAR MANUALMENTE]';
+                    if (!usoIA) frase = 'Generó el documento sin IA: ' + nPendientes + (nPendientes === 1 ? ' campo opcional quedó' : ' campos opcionales quedaron') + ' con [COMPLETAR MANUALMENTE]';
+                    partes.push(frase + (listaPendientes.length ? ': ' + listaPendientes.join(', ') + '.' : '.'));
+                }
+                partes.push('Revíselos en el documento antes de firmarlo.');
+                var textoAviso = partes.join(' ');
+                avisoPendientesTexto.textContent = ' Documento descargado: ' + nombre + '. ' + textoAviso;
+                avisoPendientes.hidden = false;
+                hint.textContent = 'Documento generado con pendientes: ' + nombre + '. Revise el aviso antes de firmarlo.';
+                hint.className = 'hint-text state-error';
+                window.showToastTDR('Documento ' + tipoDoc + ' con pendientes', textoAviso, '⚠️');
+                window.enviarNotificacionSistemaTDR('AMSAC — Documento con pendientes', 'Su ' + tipoDoc + ' se descargó, pero tiene campos por completar: ' + nombre);
+            } else {
+                hint.textContent = 'Documento generado: ' + nombre + '. Firme el documento y súbalo en Documentos TDR/EETT.';
+                hint.className = 'hint-text state-ok';
+                window.showToastTDR('Documento ' + tipoDoc + ' generado', 'Firme el documento y súbalo en Documentos TDR/EETT.', '📄');
+                window.enviarNotificacionSistemaTDR('AMSAC — Documento listo', 'Su ' + tipoDoc + ' se generó correctamente: ' + nombre);
+            }
+            siguientePaso.hidden = false;
+
+            // Generado sin pendientes: el borrador ya no hace falta. Con
+            // pendientes se conserva para poder volver a generar (p. ej. cuando
+            // la IA vuelva a responder) sin reescribir el formulario.
+            if (!iaFallida && nPendientes === 0) window.borrarBorradorTDR();
+            window.tdrCambiosSinGenerar = false;
+            document.getElementById('borradorAviso').hidden = true;
+        } catch (error) {
+            if (error.name !== 'AbortError') {
+                mostrarError(error.titulo || 'Error al generar', error.message || 'Ocurrió un error al generar el documento.');
+            }
+        } finally {
+            controller = null;
+            if (overlay.classList.contains('active')) ocultarOverlay();
+        }
+    });
+
+    function cancelar() {
+        if (controller) controller.abort();
+        ocultarOverlay();
+        hint.textContent = 'Dejó de esperar la generación. Sus datos se conservan; puede volver a generar el documento.';
+        hint.className = 'hint-text';
+        window.showToastTDR('Espera cancelada', 'Dejó de esperar la generación. Sus datos se conservan.', '⚠️');
+    }
+
+    cancelBtn.addEventListener('click', cancelar);
+})();
+
+// ============================================================
+// ÍNDICE DE SECCIONES: sección visible, en curso y completa
+// ============================================================
+(function () {
+    var indice = document.querySelector('.tdr-indice');
+    var form = document.getElementById('tdrForm');
+    if (!indice || !form) return;
+    var enlaces = Array.prototype.slice.call(indice.querySelectorAll('a[data-sec]'));
+
+    // Completa = tiene campos obligatorios (activos) y todos son válidos.
+    // Las secciones sin obligatorios no llevan marca.
+    function actualizar() {
+        enlaces.forEach(function (a) {
+            var sec = document.getElementById(a.getAttribute('data-sec'));
+            var li = a.parentElement;
+            if (!sec) return;
+            li.hidden = sec.hidden;
+            var obligatorios = Array.prototype.slice.call(sec.querySelectorAll('input[required], select[required], textarea[required]'))
+                .filter(function (el) { return !el.disabled; });
+            var esTipo = sec.id === 'sec-tipo';
+            var completa = esTipo || (obligatorios.length > 0 && obligatorios.every(function (el) { return el.value.trim() !== '' && el.checkValidity(); }));
+            a.classList.toggle('completa', completa);
+            a.classList.toggle('opcional', !esTipo && obligatorios.length === 0);
+            var estado = a.querySelector('.tdr-indice-estado');
+            if (estado) estado.textContent = completa ? ' (completa)' : '';
+        });
+    }
+    form.addEventListener('input', actualizar);
+    form.addEventListener('change', function () { setTimeout(actualizar, 0); });
+    form.addEventListener('reset', function () { setTimeout(actualizar, 0); });
+    actualizar();
+    // El borrador se restaura al cargar; se vuelve a calcular tras ello.
+    setTimeout(actualizar, 50);
+
+    // Resalta la sección que se está viendo.
+    if ('IntersectionObserver' in window) {
+        var obs = new IntersectionObserver(function (entradas) {
+            entradas.forEach(function (en) {
+                if (!en.isIntersecting) return;
+                enlaces.forEach(function (a) {
+                    var activo = a.getAttribute('data-sec') === en.target.id;
+                    a.classList.toggle('activo', activo);
+                    if (activo) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current');
+                });
+            });
+        }, { rootMargin: '-15% 0px -70% 0px' });
+        enlaces.forEach(function (a) {
+            var sec = document.getElementById(a.getAttribute('data-sec'));
+            if (sec) obs.observe(sec);
+        });
+    }
+})();
+</script>
+{% endblock %}

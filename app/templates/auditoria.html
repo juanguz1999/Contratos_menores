@@ -1,0 +1,8 @@
+﻿{% extends "base.html" %}
+{% block heading %}Auditoría{% endblock %}
+{% block subheading %}Consulte quién hizo cada acción en los expedientes, cuándo y con qué resultado.{% endblock %}
+{% block content %}
+<div id="auditoria-vue" data-state='{{ vue_state | tojson }}'></div>
+<noscript>Active JavaScript para consultar la auditoría.</noscript>
+<script type="module" src="/static/vue/auditoria.js?v={{ static_version('vue/auditoria.js') }}"></script>
+{% endblock %}

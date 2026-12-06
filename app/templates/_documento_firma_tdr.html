@@ -1,0 +1,3 @@
+{% set firma_steps = [] %}
+{% for p in firma_pasos %}{% set _ = firma_steps.append({'status': p.estado, 'role': 'Elaborador' if p.rol == 'AREA_USUARIA' else 'Jefe del área' if p.rol == 'JEFE_AREA' else 'Gerente del área' if p.rol in ('GERENTE_AREA_USUARIA', 'GERENTE') else rol_label(p.rol), 'signer': p.firmante or firmantes_previstos.get(p.rol, '')}) %}{% endfor %}
+<div id="documento-firmas-vue" data-state='{{ {"id": tdr.id, "code": codigo_visible, "type": tdr.tipo_documento, "canSign": puede_firmar, "methods": firma_metodos, "steps": firma_steps} | tojson }}'></div>
