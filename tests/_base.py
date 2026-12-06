@@ -31,7 +31,8 @@ os.chdir(RAIZ)
 sys.path.insert(0, str(RAIZ))
 
 # Antes de importar la app: archivos a una carpeta temporal.
-CARPETA_SUBIDAS = tempfile.mkdtemp(prefix="cm_pruebas_")
+_CARPETA_SUBIDAS_INICIAL = tempfile.TemporaryDirectory(prefix="cm_pruebas_import_")
+CARPETA_SUBIDAS = _CARPETA_SUBIDAS_INICIAL.name
 os.environ["UPLOAD_DIR"] = CARPETA_SUBIDAS
 
 import itsdangerous  # noqa: E402
@@ -136,6 +137,9 @@ class PruebaIntegracion(unittest.TestCase):
         # Todas las sesiones "propias" (servicios, roles, avisos) usan la
         # misma conexión de la prueba.
         self._parches: list[tuple[object, str, object]] = []
+        self._carpeta_subidas = tempfile.TemporaryDirectory(prefix="cm_pruebas_uploads_")
+        self.carpeta_subidas = Path(self._carpeta_subidas.name)
+        self._parchar(settings, "upload_dir", self.carpeta_subidas)
         self._parchar(app_db, "Session", nueva_sesion)
         import app.routes.web.comun as web_comun
 
@@ -171,8 +175,13 @@ class PruebaIntegracion(unittest.TestCase):
         try:
             self.db.close()
         finally:
-            self.transaccion.rollback()
-            self.conexion.close()
+            try:
+                self.transaccion.rollback()
+            finally:
+                try:
+                    self.conexion.close()
+                finally:
+                    self._carpeta_subidas.cleanup()
 
     # -- utilidades -------------------------------------------------------
     def _parchar(self, objeto: object, nombre: str, valor: object) -> None:

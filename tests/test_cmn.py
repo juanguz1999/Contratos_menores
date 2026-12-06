@@ -46,6 +46,7 @@ FILAS_OK = [
 class Cmn(BaseQA):
     def setUp(self):
         super().setUp()
+        self.assertEqual(Path(cmn.settings.upload_dir).resolve(), self.carpeta_subidas.resolve())
         self.analista = self.usuario("ANALISTA_COMPRAS", "Analista CMN")
         self.cl = self.cliente(self.analista.correo)
         self.cuadros_antes = self.sql("SELECT COUNT(*) FROM cm.CuadroNecesidades").scalar()
@@ -66,7 +67,7 @@ class Cmn(BaseQA):
         self.assertEqual(r.headers["location"], "/cmn#vista-previa")
         token = self.token()
         self.assertRegex(token, r"^[0-9a-f]{32}$")
-        temporal = Path(cmn.settings.upload_dir) / "cmn" / "_temporal" / f"{token}.xlsx"
+        temporal = self.carpeta_subidas / "cmn" / "_temporal" / f"{token}.xlsx"
         self.assertTrue(temporal.exists())
         # Nada guardado aún
         self.assertEqual(self.sql("SELECT COUNT(*) FROM cm.CuadroNecesidades").scalar(), self.cuadros_antes)
@@ -174,7 +175,7 @@ class Cmn(BaseQA):
     def test_cancelar(self):
         self.analizar(excel(FILAS_OK))
         token = self.token()
-        temporal = Path(cmn.settings.upload_dir) / "cmn" / "_temporal" / f"{token}.xlsx"
+        temporal = self.carpeta_subidas / "cmn" / "_temporal" / f"{token}.xlsx"
         self.cl.post("/cmn/cancelar")
         self.assertIn("Análisis descartado", self.ultimo_flash(self.cl))
         self.assertIsNone(self.token())
