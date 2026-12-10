@@ -36,7 +36,7 @@
 {% set correction_data = {'field': observacion_actual.campo, 'fieldLabel': etiquetas.get(observacion_actual.campo, 'Documento en general'), 'text': observacion_actual.observacion, 'role': rol_label(observacion_actual.rol), 'user': (observacion_actual.usuario.nombre_completo or observacion_actual.usuario.correo) if observacion_actual.usuario else none} if tdr.estado == 'OBSERVADO' and observacion_actual else none %}
 <div id="documento-acciones-vue" data-state='{{ {"id": tdr.id, "author": tdr.cargado_por.nombre_completo or tdr.cargado_por.correo, "canUnlink": puede_desvincular, "canEdit": puede_editar, "canReview": puede_revisar, "reviewRole": rol_label(turno.rol) if turno else none, "canExtend": es_admin and tdr.estado == 'PENDIENTE_VERIFICACION' and turno is not none, "edition": tdr.edicion, "version": tdr.version, "correction": correction_data, "fields": review_fields} | tojson }}'></div>
 {% if tdr.estado == 'PENDIENTE_FIRMA' %}{% include "_documento_firma_tdr.html" %}{% endif %}
-{% if pasos or tdr.estado in ('PENDIENTE_FIRMA', 'CONFORME') %}
+{% if tdr.estado == 'CONFORME' %}
 <div id="documento-seguimiento-heading-vue"></div>
 {% endif %}
 
