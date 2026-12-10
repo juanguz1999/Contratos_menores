@@ -22,7 +22,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Optional
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app import permissions
@@ -51,6 +51,18 @@ ESPECIALIDADES_REVISION = (
     permissions.PRESUPUESTO,
     permissions.SSOMA,
 )
+
+
+def hay_tdr_en_revision(db: Session) -> bool:
+    """Detecta TDR PDF pendientes que aún usan el flujo histórico por personas."""
+    return db.scalar(
+        select(TdrFirmado.id)
+        .where(
+            TdrFirmado.estado == "PENDIENTE_VERIFICACION",
+            or_(TdrFirmado.datos_json.is_(None), TdrFirmado.datos_json == ""),
+        )
+        .limit(1)
+    ) is not None
 
 
 def rol_revision_ficha(db: Session) -> str:

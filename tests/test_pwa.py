@@ -1,4 +1,5 @@
 import unittest
+import re
 
 from fastapi.testclient import TestClient
 
@@ -40,7 +41,11 @@ class RecursosPwa(unittest.TestCase):
         self.assertIn('name="apple-mobile-web-app-status-bar-style" content="default"', respuesta.text)
         self.assertIn('name="theme-color" content="#067a6b"', respuesta.text)
         self.assertIn("-mobile-brand-5", respuesta.text)
-        self.assertIn("data-pwa-install", respuesta.text)
+        script = re.search(r'<script type="module" src="([^"]*vue/login\.js[^"]*)"', respuesta.text)
+        self.assertIsNotNone(script)
+        componente = self.cliente.get(script.group(1))
+        self.assertEqual(componente.status_code, 200)
+        self.assertIn("data-pwa-install", componente.text)
 
 
 if __name__ == "__main__":

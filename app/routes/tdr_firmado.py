@@ -216,10 +216,10 @@ def _validar_firma(file: UploadFile) -> dict:
     return analisis
 
 
-def _guardar_archivo(file: UploadFile, codigo: str, version: int) -> tuple[str, str, Optional[int]]:
+def _guardar_archivo(file: UploadFile, codigo: str, version: int, fecha_creacion: datetime) -> tuple[str, str, Optional[int]]:
     """Guarda el PDF sin firmar ya validado. Devuelve (ruta, hash, tamaño)."""
     file.file.seek(0)
-    ruta, sha, _paginas = save_pdf(file, codigo, f"v{version}")
+    ruta, sha, _paginas = save_pdf(file, codigo, f"v{version}", fecha_tdr=fecha_creacion)
     saved = Path(ruta)
     return ruta, sha, (saved.stat().st_size if saved.exists() else None)
 
@@ -243,7 +243,7 @@ def _guardar_anexo(tdr: TdrFirmado, clave: str, file: UploadFile) -> None:
     prefijo, _tipo, nombre = ANEXOS[clave]
     try:
         _revisar_pdf(file)
-        ruta, sha, _paginas = save_pdf(file, tdr.codigo, f"{prefijo}_v{tdr.version}")
+        ruta, sha, _paginas = save_pdf(file, tdr.codigo, f"{prefijo}_v{tdr.version}", fecha_tdr=tdr.fecha_creacion)
     except ValueError as error:
         raise ValueError(f"{nombre}: {error}") from error
     setattr(tdr, f"{prefijo}_nombre_archivo", file.filename)
@@ -900,13 +900,15 @@ def subir(
         return _rechazar_carga(request, str(error), valores, "file")
 
     codigo = _next_codigo(db, tipo)
+    fecha_creacion = datetime.now()
     try:
-        ruta, sha, tamano = _guardar_archivo(file, codigo, 1)
+        ruta, sha, tamano = _guardar_archivo(file, codigo, 1, fecha_creacion)
     except ValueError as error:
         return _rechazar_carga(request, str(error), valores, "file")
 
     tdr = TdrFirmado(
         codigo=codigo,
+        fecha_creacion=fecha_creacion,
         tipo_documento=tipo,
         denominacion=denominacion,
         area_usuaria=area_oficial,
@@ -1651,7 +1653,7 @@ def nueva_version(
     nueva = tdr.version + 1
     try:
         analisis = _validar_firma(file)
-        ruta, sha, tamano = _guardar_archivo(file, tdr.codigo, nueva)
+        ruta, sha, tamano = _guardar_archivo(file, tdr.codigo, nueva, tdr.fecha_creacion)
         tdr.version = nueva
     except ValueError as error:
         db.rollback()

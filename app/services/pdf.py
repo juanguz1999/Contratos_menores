@@ -7,7 +7,7 @@ usuario pulsa "Evaluar cumplimiento técnico con AMSAC AI" (ver
 """
 
 import hashlib
-import re
+from datetime import date, datetime
 from pathlib import Path
 from uuid import uuid4
 
@@ -15,29 +15,23 @@ import fitz  # PyMuPDF
 from fastapi import UploadFile
 
 from app.config import cfg
-
-_NOMBRE_INVALIDO = re.compile(r"[^A-Za-z0-9_.-]+")
-
-
-def _sanitizar_nombre(nombre: str) -> str:
-    """Evita path traversal y caracteres problemáticos en nombres de archivo."""
-    base = Path(nombre or "").name
-    base = _NOMBRE_INVALIDO.sub("_", base)
-    return base or "documento.pdf"
+from app.services.storage_paths import carpeta_expediente, carpeta_tdr, sanitizar_nombre as _sanitizar_nombre
 
 
-def save_pdf(file: UploadFile, codigo: str, tipo: str) -> tuple[str, str, int]:
+def save_pdf(file: UploadFile, codigo: str, tipo: str, *, fecha_expediente: date | datetime | None = None, fecha_tdr: date | datetime | None = None) -> tuple[str, str, int]:
     """Valida y guarda un PDF cargado por el usuario.
 
     Devuelve (ruta_archivo, hash_sha256, total_paginas).
     """
-    return save_pdf_bytes(file.file.read(), codigo, tipo)
+    return save_pdf_bytes(file.file.read(), codigo, tipo, fecha_expediente=fecha_expediente, fecha_tdr=fecha_tdr)
 
 
-def save_pdf_bytes(raw: bytes, codigo: str, tipo: str) -> tuple[str, str, int]:
+def save_pdf_bytes(raw: bytes, codigo: str, tipo: str, *, fecha_expediente: date | datetime | None = None, fecha_tdr: date | datetime | None = None) -> tuple[str, str, int]:
     """Igual que save_pdf, para un PDF ya en memoria (p. ej. la orden que
     genera el sistema). Devuelve (ruta_archivo, hash_sha256, total_paginas)."""
     settings = cfg()
+    if fecha_expediente is not None and fecha_tdr is not None:
+        raise ValueError("El archivo no puede ser de un expediente y un TDR a la vez.")
 
     if not raw.startswith(b"%PDF"):
         raise ValueError("El archivo no es un PDF válido.")
@@ -56,7 +50,12 @@ def save_pdf_bytes(raw: bytes, codigo: str, tipo: str) -> tuple[str, str, int]:
 
     codigo_seguro = _sanitizar_nombre(codigo)
     tipo_seguro = _sanitizar_nombre(tipo).lower()
-    carpeta = settings.upload_dir / codigo_seguro
+    if fecha_expediente is not None:
+        carpeta = carpeta_expediente(codigo_seguro, fecha_expediente)
+    elif fecha_tdr is not None:
+        carpeta = carpeta_tdr(codigo_seguro, fecha_tdr)
+    else:
+        carpeta = settings.upload_dir / codigo_seguro
     carpeta.mkdir(parents=True, exist_ok=True)
     # Nombre único por carga (no solo por contenido): dos documentos con el
     # mismo PDF (p. ej. la misma cotización de dos proveedores, o una

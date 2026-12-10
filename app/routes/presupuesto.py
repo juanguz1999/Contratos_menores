@@ -246,7 +246,7 @@ async def preview_ficha(
 
 def _guardar_pdf_ficha(db: Session, expediente: Expediente, seleccion: SeleccionProveedor,
                        pdf: bytes, usuario: Usuario, sufijo: str = "") -> Documento:
-    ruta, huella, _ = save_pdf_bytes(pdf, expediente.codigo, "FICHA_PRESUPUESTAL")
+    ruta, huella, _ = save_pdf_bytes(pdf, expediente.codigo, "FICHA_PRESUPUESTAL", fecha_expediente=expediente.fecha_creacion)
     documento = Documento(
         expediente_id=expediente.id,
         proveedor_id=seleccion.participante.proveedor_id,
@@ -631,26 +631,10 @@ async def registrar_decision_ficha(
         return False
 
 
-async def finalizar_firmas_ficha(db: Session, request: Request, ficha: FichaPresupuestal,
-                                 firmante: Usuario) -> None:
-    """Cierra la ficha cuando todos firmaron después de la conformidad presupuestal."""
+async def avisar_firmas_completas_ficha(db: Session, request: Request, ficha: FichaPresupuestal,
+                                       firmante: Usuario) -> None:
+    """Avisa tras el commit único de la firma y el cambio de estado."""
     expediente = ficha.expediente
-    anterior = expediente.estado
-    ficha.estado = "APROBADA"
-    expediente.estado = "PENDIENTE_ORDEN"
-    expediente.modificado_por_id = firmante.id
-    expediente.fecha_modificacion = datetime.now()
-    db.add(HistorialEstado(expediente_id=expediente.id, estado_anterior=anterior,
-        estado_nuevo=expediente.estado,
-        comentario="Ficha presupuestal conforme por Presupuesto y con todas sus firmas; puede registrarse la orden.",
-        usuario_id=firmante.id))
-    db.add(Auditoria(usuario_id=firmante.id, usuario_correo=firmante.correo,
-        expediente_id=expediente.id, evento="FICHA_PRESUPUESTAL_FIRMAS_COMPLETAS",
-        entidad="FICHA_PRESUPUESTAL", entidad_id=str(ficha.id),
-        detalle="Ruta de firmas completa tras conformidad presupuestal.",
-        direccion_ip=request.client.host if request.client else None,
-        user_agent=request.headers.get("user-agent"), resultado="EXITOSO"))
-    db.commit()
     analista = expediente.analista_responsable
     if analista and analista.correo:
         url = f"{settings.app_base_url.rstrip('/')}/expedientes/{expediente.id}#tab-orden"

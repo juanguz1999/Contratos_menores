@@ -863,7 +863,7 @@ def _guardar_documentos_postor(
     try:
         for indice, archivo in enumerate(archivos):
             descripcion_archivo = descripciones[indice] if descripciones is not None else descripcion
-            ruta, sha, tamano = save_archivo(archivo, expediente.codigo, "postor")
+            ruta, sha, tamano = save_archivo(archivo, expediente.codigo, "postor", fecha_expediente=expediente.fecha_creacion)
             guardados.append(Path(ruta))
             documento = Documento(
                 expediente_id=expediente.id,
@@ -1014,7 +1014,7 @@ def _registrar_documento_pdf(
     """Guarda el PDF en disco y lo registra en cm.Documento con su evento de
     auditoría (sin confirmar la transacción). Lanza ValueError si el archivo
     no es un PDF válido o supera el tamaño máximo."""
-    file_path, file_hash, pages = save_pdf(file, expediente.codigo, tipo)
+    file_path, file_hash, pages = save_pdf(file, expediente.codigo, tipo, fecha_expediente=expediente.fecha_creacion)
     saved_path = Path(file_path)
     file_size = saved_path.stat().st_size if saved_path.exists() else None
 

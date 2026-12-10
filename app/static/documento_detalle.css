@@ -82,7 +82,7 @@
 .dv-overview-flow,.dv-overview-nav { grid-column:1/-1; border:1px solid var(--c-border); border-radius:14px; background:var(--c-surface); }
 .dv-overview-flow { padding:17px 20px; }
 .dv-overview-flow h3 { margin:0 0 13px; font-size:13px; }
-.dv-overview-flow ol { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin:0; padding:0; list-style:none; }
+.dv-overview-flow ol { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:8px; margin:0; padding:0; list-style:none; }
 .dv-overview-flow li { display:flex; align-items:center; gap:9px; padding:9px; border-radius:10px; color:var(--c-muted); font-size:12px; }
 .dv-overview-flow li>span { display:grid; place-items:center; width:26px; height:26px; flex:0 0 26px; border-radius:50%; background:var(--c-surface-2); }
 .dv-overview-flow li.current { background:var(--success-bg); color:var(--c-text); }

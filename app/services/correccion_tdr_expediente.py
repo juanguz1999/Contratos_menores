@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.models import Auditoria, Documento, Expediente, HistorialEstado, Notificacion, TdrFirmado, TdrFirmadoRevision, Usuario
 from app.services import documentos_tecnicos as dt
-from app.config import cfg
+from app.services.storage_paths import carpeta_expediente
 
 
 TIPOS = ("TDR", "EETT", "PROVEEDORES_PROPUESTOS", "INFORME_TECNICO_PREVIO")
@@ -98,7 +98,7 @@ def aplicar_si_corresponde(db: Session, nuevo: TdrFirmado, actor: Usuario) -> Ex
     if expediente is None or expediente.estado != "PENDIENTE_ENVIO_APROBACION":
         raise ValueError("El expediente ya no está pendiente de subsanación.")
 
-    carpeta = cfg().upload_dir / expediente.codigo
+    carpeta = carpeta_expediente(expediente.codigo, expediente.fecha_creacion)
     carpeta.mkdir(parents=True, exist_ok=True)
     archivos = (
         (nuevo.tipo_documento, nuevo.nombre_archivo, nuevo.url_archivo, nuevo.hash_sha256),

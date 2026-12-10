@@ -1,7 +1,9 @@
 """Exportaciones a Excel, auditoría, alertas de plazos, resumen semanal y ayuda."""
 
 import asyncio
+import html
 import io
+import json
 import re
 import unittest
 from datetime import date, datetime, timedelta
@@ -129,20 +131,17 @@ class Exportaciones(BaseQA):
         cl = self.cliente(self.admin_u.correo)
         r = cl.get("/auditoria", params={"usuario": marca})
         self.assertEqual(r.status_code, 200)
-        self.assertIn("en 3 expedientes", r.text)
-        self.assertIn("ver lista (3)", r.text)
-        for e in exps:
-            self.assertIn(e.codigo, r.text)
-        self.assertEqual(r.text.count("Estado ajustado al flujo de aprobación actual"), 1)
-        self.assertIn("de Registro de proveedores a En preparación", r.text)
-        self.assertIn("Detalle técnico", r.text)
-        self.assertIn("firma digital revalidada: Firma válida.", r.text)
-        # Los códigos solo quedan dentro del desplegable «Detalle técnico».
-        visible = re.sub(r'<details class="audit-tecnico[^"]*".*?</details>', "", r.text, flags=re.S)
-        self.assertNotIn("FIRMA_PERU_WEB", visible)
-        self.assertNotIn("PENDIENTE_REGISTRO_PROVEEDORES", visible)
-        self.assertNotIn(" hard", visible)
-        self.assertIn("FIRMA_PERU_WEB", r.text)
+        estado = json.loads(html.unescape(re.search(r"data-state='([^']+)'", r.text).group(1)))
+        grupos = estado["groups"]
+        grupo = next(g for g in grupos if g["count"] == 3)
+        self.assertEqual({c["code"] for c in grupo["cases"]}, {e.codigo for e in exps})
+        self.assertEqual(grupo["event"], "Estado corregido")
+        self.assertIn("Estado ajustado al flujo de aprobación actual", grupo["detail"])
+        self.assertIn("de Registro de proveedores a En preparación", grupo["detail"])
+        self.assertIn("PENDIENTE_REGISTRO_PROVEEDORES", grupo["technicalDetail"])
+        firma = next(g for g in grupos if g["count"] == 1)
+        self.assertIn("firma digital revalidada: Firma válida.", firma["detail"])
+        self.assertNotIn("FIRMA_PERU_WEB", firma["detail"])
         # La lógica de traducción, sin pantalla.
         v = auditoria_vista.detalle_para_usuario("ROL_USUARIO_MODIFICADO", "Roles de x@amsac.pe: ['USUARIO'] a ['GERENTE_GENERAL', 'USUARIO'].")
         self.assertEqual(v["texto"], "Roles de x@amsac.pe: antes Área usuaria; ahora Gerente General, Área usuaria.")

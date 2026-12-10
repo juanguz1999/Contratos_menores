@@ -13,7 +13,7 @@ from sqlalchemy import select, update, or_
 from sqlalchemy.orm import selectinload
 from app import areas, permissions
 from app.services import plantillas_tecnicas as pt
-from app.models import TdrFirmado, TdrDatosVersion, TdrRevisionPaso, TdrAviso, TdrFirmadoRevision, Proveedor, Usuario, Notificacion
+from app.models import TdrFirmado, TdrDatosVersion, TdrRevisionPaso, TdrAviso, TdrFirmadoRevision, Proveedor, Usuario, UsuarioRol, Notificacion
 
 logger = logging.getLogger(__name__)
 ROLES = (permissions.ANALISTA, permissions.CONTABILIDAD, permissions.PRESUPUESTO, permissions.SSOMA)
@@ -198,6 +198,20 @@ def puede_revisar(tdr, usuario):
         and usuario.id != tdr.cargado_por_id and usuario.id not in aprobadores
         and (paso.rol != permissions.ANALISTA or tdr.analista_revisor_id is None or tdr.analista_revisor_id == usuario.id)
         and paso.rol in permissions.get_role_codes(usuario))
+
+
+def responsables_actuales(db, tdr) -> str:
+    """Nombres de quienes pueden decidir el paso vigente, antes de que quede firmado."""
+    paso = actual(tdr)
+    if not paso or paso.estado != "PENDIENTE" or tdr.estado != "PENDIENTE_VERIFICACION":
+        return ""
+    usuarios = db.scalars(
+        select(Usuario).join(UsuarioRol, UsuarioRol.usuario_id == Usuario.id)
+        .where(UsuarioRol.rol == paso.rol, Usuario.activo == True)  # noqa: E712
+        .options(selectinload(Usuario.roles))
+    ).unique()
+    nombres = sorted({u.nombre_completo or u.correo for u in usuarios if puede_revisar(tdr, u)})
+    return ", ".join(nombres) if nombres else "Sin responsables activos"
 
 
 def progreso(tdr):

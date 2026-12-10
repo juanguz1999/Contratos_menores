@@ -23,7 +23,9 @@ class Humo(PruebaIntegracion):
         page = self.cliente(self.correo_con_rol("ADMINISTRADOR")).get("/expedientes/455")
         self.assertEqual(page.status_code, 200)
         context = dict(page.context)
-        context.update(puede_seleccionar_proveedor=True, cotizacion_habilitada=True, seleccion=None)
+        context.update(puede_seleccionar_proveedor=True, cotizacion_habilitada=True,
+                       seleccion=None, can_manage=True, proveedores_abiertos=True,
+                       tipo_documento="TDR")
         context["e"]["estado"] = "PENDIENTE_EVALUACION"
         context["e"]["requirement"]["tipo_documento_tecnico"] = "TDR"
         templates.env.filters.update(FILTROS)

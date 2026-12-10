@@ -1,12 +1,18 @@
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, nextTick, onMounted, ref } from 'vue';
 import Button from 'primevue/button';
 import { Check, ChevronDown, Clock3, PenLine, UserRound } from '@lucide/vue';
+import DocumentoPdf from './DocumentoPdf.vue';
 
 const props = defineProps({ state: { type: Object, required: true } });
 const signed = computed(() => props.state.steps.filter(step => step.status === 'FIRMADA').length);
 const complete = computed(() => props.state.steps.length > 0 && signed.value === props.state.steps.length);
 const expanded = ref(!complete.value);
+onMounted(async () => {
+  if (complete.value || !props.state.mobileScript) return;
+  await nextTick();
+  import(/* @vite-ignore */ props.state.mobileScript);
+});
 const progress = computed(() => props.state.steps.length ? Math.round(signed.value * 100 / props.state.steps.length) : 0);
 const documentName = computed(() => props.state.type === 'EETT' ? 'Especificaciones técnicas' : 'Términos de referencia');
 function isCurrent(index) {
@@ -35,6 +41,11 @@ function statusLabel(step, index) {
       </div>
     </div>
     <div v-if="expanded" id="dv-firma-pasos-vue" class="dv-signatures__body">
+      <div v-if="!complete && state.pdf" class="dv-signatures__document">
+        <div class="dv-signatures__document-heading"><span class="dv-eyebrow">DOCUMENTO QUE VA A FIRMAR</span><h3>Revise el PDF de esta versión</h3><p>La firma se aplicará al documento mostrado a continuación. Compruebe su contenido antes de continuar.</p></div>
+        <DocumentoPdf :state="{ code: state.code, type: state.type, pdf: state.pdf }" />
+      </div>
+      <div class="dv-signatures__route-heading"><span class="dv-eyebrow">RUTA DE FIRMA</span><h3>Quién firma el documento</h3></div>
       <ol class="dv-signatures__steps" :class="{ 'dv-signatures__steps--single': state.steps.length === 1 }" :style="{ '--dv-signature-count': Math.min(state.steps.length, 4) || 1 }">
         <li v-for="(step, index) in state.steps" :key="index" class="dv-signatures__step" :class="{ 'is-complete': step.status === 'FIRMADA', 'is-current': isCurrent(index) }" :aria-current="isCurrent(index) ? 'step' : undefined">
           <span class="dv-signatures__marker" aria-hidden="true"><Check v-if="step.status === 'FIRMADA'" :size="21" /><PenLine v-else-if="isCurrent(index)" :size="20" /><Clock3 v-else :size="19" /></span>
@@ -57,6 +68,10 @@ function statusLabel(step, index) {
 .dv-signatures__heading{min-width:0}.dv-signatures__heading h2{margin:5px 0;font-size:18px;line-height:1.3;color:var(--c-text)}.dv-signatures__heading p{margin:0;color:var(--c-muted);font-size:12px;line-height:1.45}
 .dv-signatures__header-right{display:flex;align-items:center;gap:16px;flex:none}.dv-signatures__progress{margin:0;min-width:185px}.dv-signatures__progress strong{font-size:11px}.dv-signatures__toggle.p-button{display:inline-flex;align-items:center;gap:5px;padding:8px;color:var(--c-brand-text);font-size:11px;white-space:nowrap}.dv-signatures__toggle svg{transition:transform .2s}.dv-signatures__toggle svg.rotated{transform:rotate(180deg)}
 .dv-signatures__body{border-top:1px solid var(--c-border);padding:20px 22px 18px}
+.dv-signatures__document{margin-bottom:24px;padding:18px;border:1px solid var(--c-border);border-radius:14px;background:var(--c-surface-2)}
+.dv-signatures__document-heading{margin-bottom:14px}.dv-signatures__document-heading h3,.dv-signatures__route-heading h3{margin:4px 0 5px;color:var(--c-text);font-size:17px}.dv-signatures__document-heading p{margin:0;color:var(--c-muted);font-size:12px;line-height:1.5}
+.dv-signatures__document :deep(.dv-pdf-card){padding:0;border:0;background:transparent}.dv-signatures__document :deep(.dv-section-heading){display:none}.dv-signatures__document :deep(.dv-pdf-tabs){margin-bottom:10px}.dv-signatures__document :deep(.dv-pdf-visor){height:clamp(500px,75vh,900px);min-height:0;background:var(--c-surface)}.dv-signatures__document :deep(.dv-pdf-visor.dv-pdf-expanded){height:100dvh}
+.dv-signatures__route-heading{margin:0 0 16px}.dv-signatures__route-heading h3{font-size:15px}
 .dv-documento .dv-signatures .dv-signatures__steps{display:grid;grid-template-columns:repeat(var(--dv-signature-count),minmax(0,1fr));gap:16px;margin:0;padding:0;list-style:none}
 .dv-documento .dv-signatures .dv-signatures__steps--single{grid-template-columns:minmax(0,480px);justify-content:center}
 .dv-signatures__step{position:relative;display:flex;flex-direction:column;align-items:stretch;min-width:0;gap:10px}.dv-signatures__step:not(:last-child)::after{content:'';position:absolute;top:23px;left:50%;width:calc(100% + 16px);height:2px;background:var(--c-border-strong);z-index:0}.dv-signatures__step.is-complete:not(:last-child)::after{background:var(--c-brand-text)}
@@ -66,6 +81,6 @@ function statusLabel(step, index) {
 .dv-signatures__card h3{margin:0 0 8px;color:var(--c-text);font-size:16px;line-height:1.3}.dv-signatures__person{display:flex;align-items:center;gap:7px;min-width:0;color:var(--c-text-2);font-size:12px;font-weight:650}.dv-signatures__person span{overflow-wrap:anywhere}.dv-signatures__card p{margin:9px 0 0;color:var(--c-muted);font-size:11px;line-height:1.4}
 .dv-signatures__footer{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:18px;padding-top:16px;border-top:1px solid var(--c-border)}.dv-signatures__footer>p{margin:0;color:var(--c-muted);font-size:11px;line-height:1.45}.dv-signatures__actions{display:flex;align-items:center;gap:8px;flex:none}
 @media(max-width:950px){.dv-signatures__header{align-items:flex-start;flex-direction:column}.dv-signatures__header-right{width:100%;justify-content:space-between}.dv-documento .dv-signatures .dv-signatures__steps{gap:10px}.dv-signatures__card{padding-inline:12px}.dv-signatures__card-top{margin-inline:-12px;padding-inline:12px}}
-@media(max-width:700px){.dv-signatures__header,.dv-signatures__body{padding:16px}.dv-documento .dv-signatures .dv-signatures__steps,.dv-documento .dv-signatures .dv-signatures__steps--single{grid-template-columns:1fr;gap:12px}.dv-signatures__step{display:grid;grid-template-columns:42px minmax(0,1fr);align-items:center;gap:10px}.dv-signatures__step:not(:last-child)::after{top:42px;left:20px;width:2px;height:calc(100% + 12px)}.dv-signatures__marker{width:42px;height:42px;margin:0}.dv-signatures__card{min-height:0}.dv-signatures__footer{align-items:stretch;flex-direction:column}.dv-signatures__actions{justify-content:flex-start}}
+@media(max-width:700px){.dv-signatures__header,.dv-signatures__body{padding:16px}.dv-signatures__document{padding:12px}.dv-signatures__document :deep(.dv-pdf-visor){height:70vh;min-height:400px}.dv-documento .dv-signatures .dv-signatures__steps,.dv-documento .dv-signatures .dv-signatures__steps--single{grid-template-columns:1fr;gap:12px}.dv-signatures__step{display:grid;grid-template-columns:42px minmax(0,1fr);align-items:center;gap:10px}.dv-signatures__step:not(:last-child)::after{top:42px;left:20px;width:2px;height:calc(100% + 12px)}.dv-signatures__marker{width:42px;height:42px;margin:0}.dv-signatures__card{min-height:0}.dv-signatures__footer{align-items:stretch;flex-direction:column}.dv-signatures__actions{justify-content:flex-start}}
 @media(max-width:420px){.dv-signatures__header-right{align-items:flex-start;flex-direction:column;gap:5px}.dv-signatures__progress{min-width:0}}
 </style>
