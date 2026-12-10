@@ -8,6 +8,7 @@ que apunta. Todo dentro de la transacción de la prueba (nada queda guardado).
 from __future__ import annotations
 
 import html
+import json
 import re
 import unittest
 from datetime import datetime, timedelta
@@ -50,7 +51,15 @@ class PruebaMiTrabajo(BaseQA):
         r = self.cliente(correo).get(ruta)
         self.assertEqual(r.status_code, 200, f"{url}: {r.text[:300]}")
         if ancla:
-            self.assertIn(f'id="{ancla}"', r.text, f"{ruta} no tiene el ancla #{ancla}")
+            if ruta.startswith("/admin/asignaciones") and ancla.startswith("exp-"):
+                estado = json.loads(html.unescape(re.search(r'id="asignaciones-vue" data-state=\'([^\']+)\'', r.text).group(1)))
+                self.assertIn(int(ancla[4:]), [caso["id"] for caso in estado["cases"]])
+            elif ancla == "seccion-documentos" and "expediente-resumen-gestion-vue" in r.text:
+                self.assertIn('id="expediente-resumen-gestion-vue"', r.text)
+            elif ancla == "seccion-aprobacion" and "expediente-aprobacion-vue" in r.text:
+                self.assertIn('id="expediente-aprobacion-vue"', r.text)
+            else:
+                self.assertIn(f'id="{ancla}"', r.text, f"{ruta} no tiene el ancla #{ancla}")
 
     def panel(self, correo: str) -> str:
         r = self.cliente(correo).get("/")
@@ -96,8 +105,8 @@ class PruebaMiTrabajo(BaseQA):
         self.assertEqual(t["accion"], "Cargar el documento técnico")
         self.assertTrue(t["url"].endswith("#seccion-documentos"))
         t = self.una(tareas, falta_proveedores.codigo)
-        self.assertIn("proveedores propuestos", t["accion"])
-        self.assertTrue(t["url"].endswith("#anexos-aprobacion"))
+        self.assertEqual(t["accion"], "Enviar a aprobación")
+        self.assertTrue(t["url"].endswith("#seccion-aprobacion"))
         t = self.una(tareas, devuelto.codigo)
         self.assertEqual(t["urgencia"], "devuelto")
         self.assertEqual(t["boton"], "Corregir")
@@ -150,6 +159,7 @@ class PruebaMiTrabajo(BaseQA):
         a = self.usuario("ANALISTA_COMPRAS")
         s1 = self.usuario("GERENTE_GENERAL", "Gerente General Uno")
         s2 = self.usuario("GERENTE_GENERAL", "Gerente General Dos")
+        self.sql("DELETE FROM cm.ConfiguracionAprobacionPaso")
         self.sql("DELETE FROM cm.AprobadorFlujo WHERE Flujo = 'EXPEDIENTE'")
         for orden, u in enumerate((s1, s2), 1):
             self.db.add(AprobadorFlujo(flujo="EXPEDIENTE", orden=orden, usuario_id=u.id))
@@ -188,6 +198,7 @@ class PruebaMiTrabajo(BaseQA):
         s1 = self.usuario("GERENTE_GENERAL", "Gerente General Uno")
         s2 = self.usuario("GERENTE_GENERAL", "Gerente General Dos")
         fuera = self.usuario("GERENTE_GENERAL", "Gerente General Sin Turno")
+        self.sql("DELETE FROM cm.ConfiguracionAprobacionPaso")
         self.sql("DELETE FROM cm.AprobadorFlujo WHERE Flujo = 'EXPEDIENTE'")
         for orden, u in enumerate((s1, s2), 1):
             self.db.add(AprobadorFlujo(flujo="EXPEDIENTE", orden=orden, usuario_id=u.id))
@@ -236,8 +247,10 @@ class PruebaMiTrabajo(BaseQA):
         # la lista lo dice en vez de mostrar «Todos los estados».
         r = self.cliente(s1.correo).get("/expedientes?anio=1999&estado=PENDIENTE_APROBACION")
         self.assertEqual(r.status_code, 200)
-        self.assertIn("No hay expedientes en aprobación", r.text)
-        self.assertRegex(r.text, r'<option value="PENDIENTE_APROBACION" selected>En aprobación</option>')
+        estado = json.loads(html.unescape(re.search(r'id="exp-vue-root" data-state=\'([^\']+)\'', r.text).group(1)))
+        self.assertEqual(estado["items"], [])
+        self.assertEqual(estado["status"], "PENDIENTE_APROBACION")
+        self.assertIn({"value": "PENDIENTE_APROBACION", "label": "En aprobación"}, estado["statuses"])
         r = self.cliente(s1.correo).get("/expedientes?anio=todos&estado=PENDIENTE_APROBACION")
         self.assertIn(en_nivel_1.codigo, r.text)
 
@@ -258,7 +271,6 @@ class PruebaMiTrabajo(BaseQA):
         la misma redacción en los listados, la cabecera y la pestaña Aprobación."""
         a = self.usuario("ANALISTA_COMPRAS", "Analista Preparación")
         incompleto = self.expediente(a, "PENDIENTE_ENVIO_APROBACION", a)
-        self.documento(incompleto, "TDR", a)
         listo = self.expediente(a, "PENDIENTE_ENVIO_APROBACION", a)
         self.documento(listo, "TDR", a)
         self.documento(listo, "PROVEEDORES_PROPUESTOS", a)
@@ -266,20 +278,25 @@ class PruebaMiTrabajo(BaseQA):
         tareas = self.tareas(a)
         self.assertEqual(self.una(tareas, listo.codigo)["etiqueta"], "Listo para enviar a aprobación")
         self.assertEqual(self.una(tareas, listo.codigo)["boton"], "Enviar")
-        self.assertEqual(self.una(tareas, incompleto.codigo)["etiqueta"], "Faltan los proveedores propuestos")
+        self.assertEqual(self.una(tareas, incompleto.codigo)["etiqueta"], "Falta el documento técnico")
 
         cl = self.cliente(a.correo)
         for ruta in ("/mis-expedientes", f"/expedientes?anio=todos&q={listo.codigo}", f"/expedientes/{listo.id}"):
             r = cl.get(ruta)
             self.assertEqual(r.status_code, 200, ruta)
-            self.assertIn("Listo para enviar a aprobación", r.text, ruta)
+            if ruta.startswith("/expedientes?"):
+                estado = json.loads(html.unescape(re.search(r'id="exp-vue-root" data-state=\'([^\']+)\'', r.text).group(1)))
+                self.assertEqual(next(item for item in estado["items"] if item["codigo"] == listo.codigo)["estado_texto"], "Listo para enviar a aprobación")
+            else:
+                self.assertIn("Listo para enviar a aprobación", r.text, ruta)
             self.assertNotIn("Pendiente de envío a aprobación", r.text, ruta)
             self.assertNotIn("Pendiente de enviar a aprobación", r.text, ruta)
         r = cl.get(f"/expedientes/{incompleto.id}")
         self.assertIn("En preparación", r.text)
         self.assertNotIn("Listo para enviar a aprobación", r.text)
-        # Cabecera y pestaña Aprobación con la misma redacción (chip + h3).
-        self.assertGreaterEqual(r.text.count(">En preparación<"), 2)
+        # Cabecera y estado entregado al componente de aprobación.
+        self.assertGreaterEqual(r.text.count(">En preparación<"), 1)
+        self.assertIn('id="expediente-aprobacion-vue"', r.text)
         r = cl.get("/mis-expedientes")
         self.assertRegex(r.text, r'<span class="status[^"]*">En preparación</span>')
 

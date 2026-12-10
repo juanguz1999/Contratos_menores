@@ -156,12 +156,22 @@ _RE_CANCELADOS = re.compile(r'aria-label="Cancelados o rechazados: (\d+) expedie
 
 
 def conteos_barra(html: str) -> dict[int, int]:
-    return {int(n): int(c) for n, _, c in _RE_PASO.findall(html_mod.unescape(html))}
+    estado = estado_vue(html)
+    barra = estado.get("process") or estado["barra"]
+    return {etapa["n"]: etapa["cantidad"] for etapa in barra["etapas"]}
 
 
 def cancelados_barra(html: str) -> int:
-    m = _RE_CANCELADOS.search(html_mod.unescape(html))
-    return int(m.group(1)) if m else -1
+    estado = estado_vue(html)
+    barra = estado.get("process") or estado["barra"]
+    return barra["cancelados"]["cantidad"]
+
+
+def estado_vue(html: str) -> dict:
+    match = re.search(r'id="(?:exp|mx)-vue-root"[^>]*data-state=\'([^\']+)\'', html)
+    if match is None:
+        raise AssertionError("Falta el estado Vue del listado de expedientes")
+    return json.loads(html_mod.unescape(match.group(1)))
 
 
 class PantallasBarra(BaseQA):
@@ -208,7 +218,7 @@ class PantallasBarra(BaseQA):
     def test_conteos_por_etapa_respetan_anio_y_visibilidad(self):
         r = self.cliente(self.admin.correo).get(f"/expedientes?anio={self.anio}")
         self.assertEqual(r.status_code, 200)
-        self.assertIn('class="pb-barra"', r.text)
+        self.assertIn('id="exp-vue-root"', r.text)
         self.assertEqual(conteos_barra(r.text), {1: 2, 2: 2, 3: 1, 4: 0, 5: 0, 6: 1, 7: 1})
         self.assertEqual(cancelados_barra(r.text), 1)
         # El analista restringido solo cuenta lo suyo (y del año elegido).
@@ -230,14 +240,15 @@ class PantallasBarra(BaseQA):
             {"apr_ana": True, "apr_otro": True, "prep1": False, "culm": False, "apr_ana_viejo": False},
         )
         texto = html_mod.unescape(r.text)
-        self.assertIn('aria-label="Paso 2, Aprobación: 2 expedientes (filtro aplicado)"', texto)
-        self.assertRegex(texto, r'aria-current="true"\s+aria-label="Paso 2,')
+        barra = estado_vue(r.text)["process"]
+        self.assertEqual(barra["etapa_sel"], "aprobacion")
+        self.assertEqual(barra["etapas"][1]["cantidad"], 2)
+        self.assertTrue(barra["etapas"][1]["activa"])
         # "Todas las etapas" quita el filtro y conserva el año.
-        self.assertIn(f'href="/expedientes?anio={self.anio}">Todas las etapas', texto)
+        self.assertEqual(barra["url_todas"], f"/expedientes?anio={self.anio}")
         # Cada bloque conserva el año; la exportación lleva la etapa.
-        self.assertIn(f'href="/expedientes?anio={self.anio}&etapa=preparacion"', texto)
-        self.assertIn(f"/exportar/expedientes.xlsx?anio={self.anio}&etapa=aprobacion", texto)
-        self.assertIn('<input type="hidden" name="etapa" value="aprobacion">', r.text)
+        self.assertEqual(barra["etapas"][0]["url"], f"/expedientes?anio={self.anio}&etapa=preparacion")
+        self.assertIn(f"/exportar/expedientes.xlsx?anio={self.anio}&etapa=aprobacion", estado_vue(r.text)["exportUrl"])
 
         # Cancelados aparte.
         r = cl.get(f"/expedientes?anio={self.anio}&etapa=cancelados")
@@ -264,12 +275,12 @@ class PantallasBarra(BaseQA):
             self.nuevo("PENDIENTE_ORDEN", self.otro)
         cl = self.cliente(self.admin.correo)
         r = cl.get(f"/expedientes?anio={self.anio}&etapa=orden")
-        texto = html_mod.unescape(r.text)
-        self.assertEqual(conteos_barra(texto)[5], 26)
-        self.assertRegex(texto, r'href="[^"]*page=2[^"]*"')
-        enlaces = re.findall(r'href="([^"]*page=2[^"]*)"', texto)
-        self.assertTrue(enlaces and all("etapa=orden" in e for e in enlaces), enlaces)
-        r2 = cl.get(enlaces[0])
+        estado = estado_vue(r.text)
+        self.assertEqual(conteos_barra(r.text)[5], 26)
+        enlace = estado["pagination"]["next_url"]
+        self.assertIn("page=2", enlace)
+        self.assertIn("etapa=orden", enlace)
+        r2 = cl.get(enlace)
         self.assertEqual(r2.status_code, 200)
         self.assertNotIn(self.exp["prep1"].codigo, r2.text)
 
@@ -305,8 +316,8 @@ class PantallasBarra(BaseQA):
         # Todos los suyos (sin filtro de año), también los cerrados.
         self.assertEqual(conteos_barra(r.text), {1: 2, 2: 2, 3: 1, 4: 0, 5: 0, 6: 0, 7: 1})
         self.assertEqual(cancelados_barra(r.text), 1)
-        self.assertIn('class="pb-rapidos"', r.text)
-        self.assertIn("/mis-expedientes?vista=me_toca", r.text)
+        self.assertIn('id="mx-vue-root"', r.text)
+        self.assertGreaterEqual(estado_vue(r.text)["summary"]["me_toca"], 1)
         # Ya no están los indicadores redundantes con la barra.
         self.assertNotIn("kpi-grid lt-kpis", r.text)
 
@@ -315,7 +326,8 @@ class PantallasBarra(BaseQA):
             self.codigos(r.text, "prep1", "prep2", "apr_ana", "culm"),
             {"prep1": True, "prep2": True, "apr_ana": False, "culm": False},
         )
-        self.assertIn('aria-label="Paso 1, Preparación: 2 expedientes (filtro aplicado)"', html_mod.unescape(r.text))
+        self.assertEqual(estado_vue(r.text)["barra"]["etapa_sel"], "preparacion")
+        self.assertEqual(estado_vue(r.text)["barra"]["etapas"][0]["cantidad"], 2)
         # Una etapa de cerrados muestra los cerrados aunque estén ocultos por defecto.
         r = cl.get("/mis-expedientes?etapa=culminado")
         self.assertEqual(self.codigos(r.text, "culm", "prep1"), {"culm": True, "prep1": False})
@@ -335,7 +347,7 @@ class PantallasBarra(BaseQA):
         respuesta = self.cliente(self.ana.correo).get(f"/expedientes/{expediente.id}")
         self.assertEqual(respuesta.status_code, 200)
         self.assertIn('id="seace-sug"', respuesta.text)
-        self.assertIn('id="provider-form"', respuesta.text)
+        self.assertIn('id="expediente-proveedor-registro-vue"', respuesta.text)
 
     def test_proveedores_escritos_en_tdr_aparecen_aunque_copia_sea_anterior(self):
         expediente = self.exp["prov"]

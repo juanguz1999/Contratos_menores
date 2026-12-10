@@ -1014,7 +1014,6 @@
             {# Sugerencias: proveedores con contratos en procesos similares en el OECE
                (búsqueda en línea en la API OCDS del OECE, en segundo plano).
                Se consultan antes de fijar el plazo o al cerrar la recepción. #}
-            {% if not recepcion.fecha_limite or recepcion.cerrada %}
             <div class="seace-sug" id="seace-sug" data-eid="{{ e.id }}">
                 <div class="seace-sug-cab">
                     <div>
@@ -1224,10 +1223,9 @@
                         .finally(function () { rebuscarBtn.disabled = false; });
                 });
 
-                consultar(true);
+                consultar({{ 'true' if not recepcion.fecha_limite or recepcion.cerrada else 'false' }});
             })();
             </script>
-            {% endif %}
             {% set fpp = fp if fp.formulario == "proveedor" else {} %}
             {% set fppv = fpp.valores or {} %}
             {% set provider_register_state = {

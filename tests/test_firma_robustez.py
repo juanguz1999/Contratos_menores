@@ -127,8 +127,8 @@ class TokenAtomico(unittest.TestCase):
 class RegistroYEstado(unittest.IsolatedAsyncioTestCase):
     async def test_firma_y_aprobacion_se_confirman_juntas(self):
         from app.routes import firma_orden as rutas
-        expediente = SimpleNamespace(id=1, codigo="QA", estado="PENDIENTE_FICHA", analista_responsable=None)
-        ficha = SimpleNamespace(id=2, estado="PENDIENTE", expediente=expediente)
+        expediente = SimpleNamespace(id=1, codigo="QA", estado="PENDIENTE_FICHA", analista_responsable=None, fecha_creacion=datetime(2026, 12, 1))
+        ficha = SimpleNamespace(id=2, estado="PENDIENTE", expediente=expediente, fecha_revision=datetime.now())
         paso = SimpleNamespace(id=3, es_tdr=False, es_ficha=True, paso=3, ficha=ficha, ficha_id=2)
         usuario = SimpleNamespace(id=7, nombre_completo="Ana Pérez", correo="ana@entidad.pe")
         request = SimpleNamespace(client=None, headers={})

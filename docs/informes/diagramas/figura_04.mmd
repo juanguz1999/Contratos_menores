@@ -1,0 +1,370 @@
+erDiagram
+    Rol {
+        string Codigo PK
+        string Nombre 
+        string Activo 
+        string FechaCreacion 
+    }
+    CargoFirma {
+        string Rol PK
+        string Cargo 
+        string FirmantesEntra 
+        string FechaModificacion 
+        string ModificadoPor 
+    }
+    Rol ||--o{ CargoFirma : referencia
+    ConfiguracionRevisionPaso {
+        string ConfiguracionRevisionPasoId PK
+        string Tipo 
+        string Orden 
+        string Rol 
+        string Dias 
+        string ModificadoPorId 
+        string FechaModificacion 
+    }
+    Rol ||--o{ ConfiguracionRevisionPaso : referencia
+    Usuario ||--o{ ConfiguracionRevisionPaso : referencia
+    ConfiguracionFirmaPaso {
+        string ConfiguracionFirmaPasoId PK
+        string Tipo 
+        string Orden 
+        string Rol 
+        string ModificadoPorId 
+        string FechaModificacion 
+    }
+    Usuario ||--o{ ConfiguracionFirmaPaso : referencia
+    TipoDocumento {
+        string Codigo PK
+        string Nombre 
+        string AplicaA 
+        string PermiteTdrFirmado 
+        string Orden 
+        string Activo 
+        string FechaCreacion 
+    }
+    Usuario {
+        string UsuarioId PK
+        string EntraObjectId 
+        string Correo 
+        string NombreCompleto 
+        string Activo 
+        string FechaCreacion 
+        string FechaModificacion 
+        string VersionFila 
+    }
+    UsuarioRol {
+        string UsuarioRolId PK
+        string UsuarioId 
+        string Rol 
+        string FechaAsignacion 
+    }
+    Usuario ||--o{ UsuarioRol : referencia
+    Rol ||--o{ UsuarioRol : referencia
+    Expediente {
+        string ExpedienteId PK
+        string CodigoExpediente 
+        string CompaniaSocio 
+        string DatosTecnicosJson 
+        string CopiaSsoma 
+        string RequisicionNumero 
+        string Estado 
+        string AnalistaResponsableId 
+    }
+    Usuario ||--o{ Expediente : referencia
+    Usuario ||--o{ Expediente : referencia
+    Usuario ||--o{ Expediente : referencia
+    HistorialEstado {
+        string HistorialEstadoId PK
+        string ExpedienteId 
+        string EstadoAnterior 
+        string EstadoNuevo 
+        string Comentario 
+        string UsuarioId 
+        string FechaCambio 
+    }
+    Expediente ||--o{ HistorialEstado : referencia
+    Usuario ||--o{ HistorialEstado : referencia
+    Documento {
+        string DocumentoId PK
+        string ExpedienteId 
+        string ProveedorId 
+        string TipoDocumento 
+        string NombreArchivo 
+        string UrlArchivo 
+        string SharePointItemId 
+        string HashSHA256 
+    }
+    Expediente ||--o{ Documento : referencia
+    Proveedor ||--o{ Documento : referencia
+    TipoDocumento ||--o{ Documento : referencia
+    Usuario ||--o{ Documento : referencia
+    Auditoria {
+        string AuditoriaId PK
+        string UsuarioId 
+        string UsuarioCorreo 
+        string ExpedienteId 
+        string Evento 
+        string Entidad 
+        string EntidadId 
+        string Detalle 
+    }
+    Usuario ||--o{ Auditoria : referencia
+    Expediente ||--o{ Auditoria : referencia
+    TdrDatosVersion {
+        string TdrDatosVersionId PK
+        string TdrFirmadoId 
+        string Edicion 
+        string Version 
+        string DatosJson 
+        string CambiosJson 
+        string UsuarioId 
+        string Fecha 
+    }
+    TdrFirmado ||--o{ TdrDatosVersion : referencia
+    Usuario ||--o{ TdrDatosVersion : referencia
+    TdrRevisionPaso {
+        string TdrRevisionPasoId PK
+        string TdrFirmadoId 
+        string Version 
+        string RutaVersion 
+        string Orden 
+        string Rol 
+        string Dias 
+        string Inicio 
+    }
+    TdrFirmado ||--o{ TdrRevisionPaso : referencia
+    Rol ||--o{ TdrRevisionPaso : referencia
+    Usuario ||--o{ TdrRevisionPaso : referencia
+    TdrAviso {
+        string TdrAvisoId PK
+        string Clave 
+        string TdrFirmadoId 
+        string Destinatarios 
+        string Asunto 
+        string Cuerpo 
+        string Estado 
+        string Intentos 
+    }
+    TdrFirmado ||--o{ TdrAviso : referencia
+    Proveedor {
+        string ProveedorId PK
+        string RazonSocial 
+        string NumeroDocumento 
+        string TipoDocumento 
+        string Correo 
+        string Telefono 
+        string Activo 
+        string FechaCreacion 
+    }
+    ParticipanteExpediente {
+        string ParticipanteExpedienteId PK
+        string ExpedienteId 
+        string ProveedorId 
+        string Estado 
+        string RegistradoPorId 
+        string FechaRegistro 
+        string MontoCotizado 
+        string MonedaCotizacion 
+    }
+    Expediente ||--o{ ParticipanteExpediente : referencia
+    Proveedor ||--o{ ParticipanteExpediente : referencia
+    Usuario ||--o{ ParticipanteExpediente : referencia
+    CriterioEvaluacion {
+        string CriterioEvaluacionId PK
+        string ExpedienteId 
+        string ParticipanteExpedienteId 
+        string AuditoriaOrigenId 
+        string Requisito 
+        string Resultado 
+        string JustificacionIA 
+        string Fuente 
+    }
+    Expediente ||--o{ CriterioEvaluacion : referencia
+    ParticipanteExpediente ||--o{ CriterioEvaluacion : referencia
+    Auditoria ||--o{ CriterioEvaluacion : referencia
+    Usuario ||--o{ CriterioEvaluacion : referencia
+    Subsanacion {
+        string SubsanacionId PK
+        string CriterioEvaluacionId 
+        string DocumentoObservadoId 
+        string Observacion 
+        string FechaSolicitud 
+        string PlazoSubsanacion 
+        string DocumentoSubsanadoId 
+        string ResultadoRevision 
+    }
+    CriterioEvaluacion ||--o{ Subsanacion : referencia
+    Documento ||--o{ Subsanacion : referencia
+    Documento ||--o{ Subsanacion : referencia
+    Usuario ||--o{ Subsanacion : referencia
+    Usuario ||--o{ Subsanacion : referencia
+    RevisionAprobador {
+        string RevisionAprobadorId PK
+        string ExpedienteId 
+        string Decision 
+        string Etapa 
+        string Nivel 
+        string Observaciones 
+        string EstadoExpedienteAnterior 
+        string AprobadorId 
+    }
+    Expediente ||--o{ RevisionAprobador : referencia
+    Usuario ||--o{ RevisionAprobador : referencia
+    SeleccionProveedor {
+        string SeleccionProveedorId PK
+        string ExpedienteId 
+        string ParticipanteExpedienteId 
+        string MontoSeleccionado 
+        string Moneda 
+        string FechaSeleccion 
+        string AnalistaResponsableId 
+        string AprobadorExpedienteId 
+    }
+    Expediente ||--o{ SeleccionProveedor : referencia
+    ParticipanteExpediente ||--o{ SeleccionProveedor : referencia
+    Usuario ||--o{ SeleccionProveedor : referencia
+    Usuario ||--o{ SeleccionProveedor : referencia
+    RevisionAprobador ||--o{ SeleccionProveedor : referencia
+    OrdenExpediente {
+        string OrdenExpedienteId PK
+        string ExpedienteId 
+        string ProveedorId 
+        string TipoOrden 
+        string NumeroOrden 
+        string FechaEmision 
+        string Monto 
+        string Moneda 
+    }
+    Expediente ||--o{ OrdenExpediente : referencia
+    Proveedor ||--o{ OrdenExpediente : referencia
+    Usuario ||--o{ OrdenExpediente : referencia
+    FirmaOrden {
+        string FirmaOrdenId PK
+        string OrdenExpedienteId 
+        string FichaPresupuestalId 
+        string TdrFirmadoId 
+        string Paso 
+        string Rol 
+        string Estado 
+        string UsuarioId 
+    }
+    OrdenExpediente ||--o{ FirmaOrden : referencia
+    FichaPresupuestal ||--o{ FirmaOrden : referencia
+    TdrFirmado ||--o{ FirmaOrden : referencia
+    Usuario ||--o{ FirmaOrden : referencia
+    Documento ||--o{ FirmaOrden : referencia
+    Usuario ||--o{ FirmaOrden : referencia
+    SelloFirma {
+        string UsuarioId PK
+        string ImagenRuta 
+        string Nombre 
+        string Cargo 
+        string FechaModificacion 
+    }
+    Usuario ||--o{ SelloFirma : referencia
+    FichaPresupuestal {
+        string FichaPresupuestalId PK
+        string ExpedienteId 
+        string Fecha 
+        string PlazoDias 
+        string Monto 
+        string Moneda 
+        string Observaciones 
+        string CalendarioJson 
+    }
+    Expediente ||--o{ FichaPresupuestal : referencia
+    Documento ||--o{ FichaPresupuestal : referencia
+    Usuario ||--o{ FichaPresupuestal : referencia
+    Usuario ||--o{ FichaPresupuestal : referencia
+    SugerenciaSeace {
+        string SugerenciaSeaceId PK
+        string ExpedienteId 
+        string Estado 
+        string Terminos 
+        string ResultadoJson 
+        string Mensaje 
+        string FechaInicio 
+        string FechaFin 
+    }
+    Expediente ||--o{ SugerenciaSeace : referencia
+    TdrFirmado {
+        string TdrFirmadoId PK
+        string CorreccionDeTdrId 
+        string Codigo 
+        string TipoDocumento 
+        string ClaveCreacion 
+        string DatosJson 
+        string Edicion 
+        string Denominacion 
+    }
+    TipoDocumento ||--o{ TdrFirmado : referencia
+    Usuario ||--o{ TdrFirmado : referencia
+    Usuario ||--o{ TdrFirmado : referencia
+    Usuario ||--o{ TdrFirmado : referencia
+    Usuario ||--o{ TdrFirmado : referencia
+    Usuario ||--o{ TdrFirmado : referencia
+    Expediente ||--o{ TdrFirmado : referencia
+    TdrFirmadoRevision {
+        string TdrFirmadoRevisionId PK
+        string TdrFirmadoId 
+        string Version 
+        string Accion 
+        string Comentario 
+        string NombreArchivo 
+        string UrlArchivo 
+        string HashSHA256 
+    }
+    TdrFirmado ||--o{ TdrFirmadoRevision : referencia
+    Usuario ||--o{ TdrFirmadoRevision : referencia
+    AprobadorFlujo {
+        string AprobadorFlujoId PK
+        string Flujo 
+        string Orden 
+        string UsuarioId 
+        string CreadoPorId 
+        string FechaCreacion 
+    }
+    Usuario ||--o{ AprobadorFlujo : referencia
+    Usuario ||--o{ AprobadorFlujo : referencia
+    ConfiguracionAprobacionPaso {
+        string ConfiguracionAprobacionPasoId PK
+        string Orden 
+        string Rol 
+        string ModificadoPorId 
+        string FechaModificacion 
+    }
+    Rol ||--o{ ConfiguracionAprobacionPaso : referencia
+    Usuario ||--o{ ConfiguracionAprobacionPaso : referencia
+    CuadroNecesidades {
+        string CuadroNecesidadesId PK
+        string Periodo 
+        string Entidad 
+        string NombreArchivo 
+        string UrlArchivo 
+        string HashSHA256 
+        string CantidadItems 
+        string MontoTotal 
+    }
+    Usuario ||--o{ CuadroNecesidades : referencia
+    CuadroNecesidadesItem {
+        string CuadroNecesidadesItemId PK
+        string CuadroNecesidadesId 
+        string NumeroOrden 
+        string CodigoFF 
+        string FuenteFinanciamiento 
+        string CodigoProyecto 
+        string Proyecto 
+        string CodigoCentroGestor 
+    }
+    CuadroNecesidades ||--o{ CuadroNecesidadesItem : referencia
+    Notificacion {
+        string NotificacionId PK
+        string UsuarioId 
+        string Titulo 
+        string Mensaje 
+        string Url 
+        string Tipo 
+        string Leida 
+        string FechaCreacion 
+    }
+    Usuario ||--o{ Notificacion : referencia

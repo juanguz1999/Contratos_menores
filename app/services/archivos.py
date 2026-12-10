@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import mimetypes
+from datetime import date, datetime
 from pathlib import Path
 from uuid import uuid4
 
@@ -17,6 +18,7 @@ from fastapi import UploadFile
 
 from app.config import cfg
 from app.services.pdf import _sanitizar_nombre
+from app.services.storage_paths import carpeta_expediente
 
 # Extensión -> (firmas binarias válidas, tipo MIME, etiqueta corta para la vista)
 FORMATOS_POSTOR: dict[str, tuple[tuple[bytes, ...], str, str]] = {
@@ -52,7 +54,7 @@ def tipo_mime(nombre: str) -> str:
     return mimetypes.guess_type(nombre or "")[0] or "application/octet-stream"
 
 
-def save_archivo(file: UploadFile, codigo: str, tipo: str) -> tuple[str, str, int]:
+def save_archivo(file: UploadFile, codigo: str, tipo: str, *, fecha_expediente: date | datetime | None = None) -> tuple[str, str, int]:
     """Valida y guarda un archivo del postor. Devuelve (ruta, sha256, bytes).
     Lanza ValueError con un mensaje para el usuario si no es válido."""
     settings = cfg()
@@ -78,7 +80,7 @@ def save_archivo(file: UploadFile, codigo: str, tipo: str) -> tuple[str, str, in
         )
 
     sha = hashlib.sha256(raw).hexdigest()
-    carpeta = settings.upload_dir / _sanitizar_nombre(codigo)
+    carpeta = carpeta_expediente(codigo, fecha_expediente) if fecha_expediente else settings.upload_dir / _sanitizar_nombre(codigo)
     carpeta.mkdir(parents=True, exist_ok=True)
     ruta = carpeta / f"{_sanitizar_nombre(tipo).lower()}_{sha[:10]}_{uuid4().hex[:8]}{extension}"
     ruta.write_bytes(raw)

@@ -151,7 +151,7 @@ async def subir(token: str, request: Request, signed_file: UploadFile = File(...
         esperado = tdr.proveedores_hash_sha256
         if hashlib.sha256(anterior).hexdigest() != esperado:
             raise fo.FirmaError("El documento de proveedores cambió. Actualice la página.")
-        ruta, huella, _ = save_pdf_bytes(firmado, tdr.codigo, f"proveedores_v{tdr.version}_firmado")
+        ruta, huella, _ = save_pdf_bytes(firmado, tdr.codigo, f"proveedores_v{tdr.version}_firmado", fecha_tdr=tdr.fecha_creacion)
         tomado = db.execute(update(TdrFirmado).where(TdrFirmado.id == tdr.id,
             TdrFirmado.proveedores_firma_token_hash == hashlib.sha256(token.encode()).hexdigest(),
             TdrFirmado.proveedores_hash_sha256 == esperado, TdrFirmado.proveedores_firmado == False)

@@ -27,6 +27,7 @@ from app.services import plantillas_tecnicas as pt
 from fastapi.responses import FileResponse
 from starlette.datastructures import UploadFile, FormData
 from app.services.pdf import _sanitizar_nombre
+from app.services.storage_paths import carpeta_expediente
 from app.config import cfg
 from app.integrations import graph_directory
 
@@ -375,7 +376,7 @@ def _guardar(request, background_tasks, db, usuario, form):
         if enviar:
             word = pt.generar_docx(datos)
             pdf = pt.pdf_desde_docx(word, codigo_publico, version_publica)
-            ruta, huella, _ = save_pdf_bytes(pdf, tdr.codigo, f"v{tdr.version}_revision")
+            ruta, huella, _ = save_pdf_bytes(pdf, tdr.codigo, f"v{tdr.version}_revision", fecha_tdr=tdr.fecha_creacion)
             archivos.append(Path(ruta))
             tdr.nombre_archivo = f"{codigo_publico}_v{version_publica}.pdf"
             tdr.url_archivo = str(ruta)
@@ -458,6 +459,7 @@ def detalle(tid: int, request: Request, db: Session = Depends(get_db)):
     version_visible = correccion_tdr_expediente.version_visible(db, tdr)
     datos = dt.cargar(tdr.datos_json)
     pasos = dt.pasos_vigentes(tdr)
+    responsables_turno = dt.responsables_actuales(db, tdr)
     historial = [{"fila": v, "cambios": _cambios_legibles(json.loads(v.cambios_json)), "enviada": dt.cargar(v.datos_json).get("_envio"), "posterior":dt.cargar(v.datos_json).get("_posterior_aprobacion"), "proveedores":dt.cargar(v.datos_json).get("_proveedores_url")} for v in reversed(tdr.datos_versiones)]
     firma_pasos = fo.pasos_tdr(db, tdr.id) if tdr.estado in ("PENDIENTE_FIRMA", "CONFORME") else []
     firma_actual = fo.paso_actual(firma_pasos) if tdr.estado == "PENDIENTE_FIRMA" else None
@@ -489,7 +491,7 @@ def detalle(tid: int, request: Request, db: Session = Depends(get_db)):
         codigo_visible=codigo_visible,
         version_visible=version_visible,
         secciones_lectura=secciones_lectura, campos_cortos=pt.CORTOS,
-        campos=dt.campos_para(datos), etiquetas=dt.ETIQUETAS, tablas=pt.TABLAS, columnas_tablas={k:pt.columnas(k,tdr.tipo_documento) for k in pt.TABLAS}, tablas_fijas_lectura=pt.tablas_fijas_por_seccion(tdr.tipo_documento), pasos=pasos, turno=dt.actual(tdr), historial=historial,
+        campos=dt.campos_para(datos), etiquetas=dt.ETIQUETAS, tablas=pt.TABLAS, columnas_tablas={k:pt.columnas(k,tdr.tipo_documento) for k in pt.TABLAS}, tablas_fijas_lectura=pt.tablas_fijas_por_seccion(tdr.tipo_documento), pasos=pasos, turno=dt.actual(tdr), responsables_turno=responsables_turno, historial=historial,
         puede_editar=puede_editar(tdr, usuario), puede_revisar=dt.puede_revisar(tdr, usuario),
         puede_revisar_ia=(tdr.cargado_por_id == usuario.id or permissions.ADMIN in permissions.get_role_codes(usuario)
                           or dt.puede_revisar(tdr, usuario)),
@@ -599,7 +601,7 @@ async def guardar_documentos_posteriores(tid: int, request: Request, db: Session
                 codigo = correccion_tdr_expediente.codigo_visible(db, tdr)
                 version = correccion_tdr_expediente.version_visible(db, tdr)
                 raw = dt.generar_pdf(datos, codigo, version, anexo=True)
-                ruta, huella, _ = save_pdf_bytes(raw, tdr.codigo, f"proveedores_v{tdr.version}_e{tdr.edicion}")
+                ruta, huella, _ = save_pdf_bytes(raw, tdr.codigo, f"proveedores_v{tdr.version}_e{tdr.edicion}", fecha_tdr=tdr.fecha_creacion)
                 tdr.proveedores_url_archivo = str(ruta)
                 tdr.proveedores_hash_sha256 = huella
                 tdr.proveedores_nombre_archivo = f"{codigo}_v{version}_referidos.pdf"
@@ -633,7 +635,7 @@ async def guardar_documentos_posteriores(tid: int, request: Request, db: Session
                 expediente = db.get(Expediente, tdr.expediente_id)
                 if expediente is None or expediente.estado != "PENDIENTE_ENVIO_APROBACION":
                     raise dt.ErrorDocumento("El expediente cambió de etapa. Actualice la página.")
-                carpeta = cfg().upload_dir / expediente.codigo
+                carpeta = carpeta_expediente(expediente.codigo, expediente.fecha_creacion)
                 carpeta.mkdir(parents=True, exist_ok=True)
                 for tipo, nombre, url, sha in (
                     ("PROVEEDORES_PROPUESTOS", tdr.proveedores_nombre_archivo, tdr.proveedores_url_archivo, tdr.proveedores_hash_sha256),

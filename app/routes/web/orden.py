@@ -499,11 +499,11 @@ async def register_order(
 
     try:
         if pdf_generado is not None:
-            file_path, file_hash, _pages = save_pdf_bytes(pdf_generado, expediente.codigo, tipo_orden)
+            file_path, file_hash, _pages = save_pdf_bytes(pdf_generado, expediente.codigo, tipo_orden, fecha_expediente=expediente.fecha_creacion)
             nombre_archivo = f"{etiqueta_orden} {numero_orden}.pdf"
             mime = "application/pdf"
         else:
-            file_path, file_hash, _pages = save_pdf(file, expediente.codigo, tipo_orden)
+            file_path, file_hash, _pages = save_pdf(file, expediente.codigo, tipo_orden, fecha_expediente=expediente.fecha_creacion)
             nombre_archivo = file.filename
             mime = file.content_type or "application/pdf"
         saved_path = Path(file_path)

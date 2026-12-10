@@ -1,0 +1,9 @@
+# 27. Anexo de verificación de cobertura
+
+**[VERIFICADO]** El inventario final registra 3.877 archivos locales elegibles, y la sección 04 contiene una fila por cada uno de esos 3.877 caminos; la comparación de rutas no encontró faltantes (`docs/arquitectura/00_inventario.md:1`, `docs/arquitectura/04_estructura_repositorio.md:1`). **[NO DETERMINADO]** El contenido de los artefactos temporales, logs y certificados no se examinó por privacidad y seguridad; para ellos solo se documenta ruta, tipo, longitud o función inferida (`docs/arquitectura/00_inventario.md:1`). Las carpetas de respaldo se excluyeron sin leerlas (`docs/arquitectura/00_inventario.md:7`).
+
+**[VERIFICADO]** Los módulos funcionales se amplían en las secciones 05 a 26: configuración, autenticación, roles, rutas, modelos, migraciones, estados, procesos, correos, integraciones, documentos, trabajos, plantillas, frontend, seguridad, observabilidad, rendimiento, pruebas, duplicaciones, riesgos, arquitectura objetivo y glosario (`docs/arquitectura_actual.md:1`).
+
+**[VERIFICADO]** Se generaron seis imágenes PNG distintas que cubren 20 apariciones de diagramas Mermaid en los Markdown; las fuentes `.mmd` y su índice están en `docs/informes/diagramas/` (`docs/informes/diagramas/indice.txt:1`). El Word se genera con `docs/informes/generar_word.py:1` y contiene el texto de las secciones 00–27. La conversión de validación con LibreOffice produjo `docs/informes/validacion2/Informe_Arquitectura_Contratos_Menores.pdf`; se verificaron portada, índice visible y contenido final del anexo. La paginación final se consigna en `_progreso.md` (`docs/informes/generar_word.py:147-196`).
+
+**[NO DETERMINADO]** La cobertura de rutas de archivo no demuestra exactitud funcional de cada explicación: varios artefactos temporales solo tienen una descripción inferida, y las relaciones dinámicas o datos de producción no se inspeccionaron (`docs/arquitectura/04_estructura_repositorio.md:1`).

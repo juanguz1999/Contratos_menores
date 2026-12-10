@@ -2,6 +2,9 @@
 
 from _qa_datos import BaseQA
 from pathlib import Path
+import html
+import json
+import re
 
 from app.config import cfg
 from app.models import Documento, RevisionAprobador, TdrFirmado
@@ -42,14 +45,14 @@ class SubsanacionExpedienteTest(BaseQA):
         self.assertEqual(original.expediente_id, expediente.id)
         listado = self.cliente(area.correo).get("/tdr-eett")
         self.assertEqual(listado.status_code, 200)
-        self.assertIn("Mis documentos", listado.text)
-        self.assertIn("Corrección en curso", listado.text)
-        self.assertEqual(listado.text.count('class="dt-my-card"'), 1)
+        estado = json.loads(html.unescape(re.search(r"data-state='([^']+)'", listado.text).group(1)))
+        self.assertEqual(len(estado["lists"]["mis"]), 1)
+        self.assertEqual(estado["lists"]["mis"][0]["originLabel"], "Corrección en curso")
+        self.assertEqual(estado["lists"]["mis"][0]["id"], nuevo.id)
         bandeja = self.cliente(analista.correo).get("/tdr-eett")
         self.assertEqual(bandeja.status_code, 200)
-        import re
-        tarjetas = re.findall(r'<li class="dt-my-card">.*?</li>', bandeja.text, re.S)
-        self.assertEqual(sum(original.codigo in tarjeta for tarjeta in tarjetas), 1)
+        estado = json.loads(html.unescape(re.search(r"data-state='([^']+)'", bandeja.text).group(1)))
+        self.assertEqual(sum(item["code"] == original.codigo for item in estado["lists"]["bandeja"]), 1)
         repetido = cliente.post(f"/expedientes/{expediente.id}/corregir-tdr")
         self.assertEqual(repetido.status_code, 303)
         self.assertEqual(correccion_tdr.pendiente(self.db, original).id, nuevo.id)

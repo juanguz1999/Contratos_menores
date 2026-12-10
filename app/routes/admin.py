@@ -1341,6 +1341,9 @@ def approval_flow_remove(pid: int, request: Request, db: Session = Depends(get_d
     if fila.flujo == "EXPEDIENTE" and flujos.ruta_aprobacion_roles(db):
         flash(request, "La aprobación del expediente se configura por roles.", "warning")
         return _volver_flujos(fila.flujo)
+    if fila.flujo == "TDR" and flujos.hay_tdr_en_revision(db):
+        flash(request, "Hay TDR en revisión. Complete sus pasos pendientes antes de quitar este paso del flujo.", "warning")
+        return _volver_flujos(fila.flujo)
     flujo, correo = fila.flujo, fila.usuario.correo if fila.usuario else str(fila.usuario_id)
     db.delete(fila)
     db.flush()

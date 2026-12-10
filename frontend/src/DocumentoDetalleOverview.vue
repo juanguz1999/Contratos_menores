@@ -5,8 +5,13 @@ import Tag from 'primevue/tag';
 import { ArrowLeft, ArrowRight, FileText, History, PenLine } from '@lucide/vue';
 
 const props = defineProps({ state: { type: Object, required: true } });
-const steps = ['Elaboración', 'Revisión', 'Aprobaciones', 'Generar expediente'];
-const phase = computed(() => props.state.status === 'CONFORME' ? 4 : props.state.status === 'PENDIENTE_FIRMA' ? 3 : props.state.status === 'PENDIENTE_VERIFICACION' ? 2 : 1);
+const steps = ['Elaboración', 'Revisión', 'Firmas', 'Confirmar documentos opcionales', 'Generar expediente'];
+const phase = computed(() => {
+  const state = props.state;
+  if (state.status === 'CONFORME') return state.annexesConfirmed ? 5 : 4;
+  if (state.status === 'PENDIENTE_FIRMA') return 3;
+  return state.status === 'PENDIENTE_VERIFICACION' ? 2 : 1;
+});
 const headline = computed(() => {
   const s = props.state;
   if (s.status === 'CONFORME' && s.candidate && s.canLink && !s.expedienteId) return 'Listo para generar expediente';
@@ -42,7 +47,7 @@ const priority = computed(() => {
 });
 const navigation = computed(() => [
   ...(props.state.hasTracking ? [{ label: 'Seguimiento', href: props.state.hasReviews ? '#documento-revision-vue' : '#seguimiento-documento', icon: PenLine }] : []),
-  { label: 'Documento', href: '#documento-consulta', icon: FileText },
+  { label: 'Documento', href: props.state.status === 'PENDIENTE_FIRMA' ? '#documentos-version' : '#documento-consulta', icon: FileText },
   { label: 'Historial', href: '#historial-documento', icon: History },
 ]);
 function navigate(event, href) {
@@ -98,7 +103,7 @@ onMounted(() => {
     <nav class="dv-overview-nav" aria-label="Secciones del documento"><a v-for="item in navigation" :key="item.href" :href="item.href" @click="navigate($event, item.href)"><component :is="item.icon" :size="17" />{{ item.label }}</a></nav>
     <section class="dv-overview-flow" aria-label="Etapas del documento">
       <h3>Avance del proceso</h3>
-      <ol><li v-for="(step, index) in steps" :key="step" :class="{ current: index + 1 === phase, done: index + 1 < phase || (index === 3 && state.expedienteId) }" :aria-current="index + 1 === phase ? 'step' : undefined"><span>{{ index + 1 < phase || (index === 3 && state.expedienteId) ? '✓' : index + 1 }}</span><strong>{{ step }}</strong></li></ol>
+      <ol><li v-for="(step, index) in steps" :key="step" :class="{ current: index + 1 === phase && !state.expedienteId, done: index + 1 < phase || (index === 4 && state.expedienteId) }" :aria-current="index + 1 === phase && !state.expedienteId ? 'step' : undefined"><span>{{ index + 1 < phase || (index === 4 && state.expedienteId) ? '✓' : index + 1 }}</span><strong>{{ step }}</strong></li></ol>
     </section>
   </div>
 </template>

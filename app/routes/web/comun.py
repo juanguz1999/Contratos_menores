@@ -36,6 +36,7 @@ from app.models import (
     UsuarioRol,
 )
 from app.services import flujos
+from app.services.storage_paths import carpeta_expediente
 from app.template_filters import LISTO_ENVIO_LABEL, estado_clase, estado_label
 
 
@@ -828,7 +829,7 @@ def _vincular_tdr_conforme(
         )
     )
 
-    carpeta = settings.upload_dir / expediente.codigo
+    carpeta = carpeta_expediente(expediente.codigo, expediente.fecha_creacion)
     carpeta.mkdir(parents=True, exist_ok=True)
 
     # El documento técnico y sus anexos (proveedores propuestos, informe

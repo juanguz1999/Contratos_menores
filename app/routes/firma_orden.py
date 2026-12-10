@@ -38,6 +38,7 @@ from app.models import (
 from app.routes.web import _correo_aviso_html, _enviar_aviso_registrado, ctx, templates
 from app.routes.web.comun import _cabeceras_erp
 from app.services import firma_orden as fo
+from app.services.cierre_ficha import marcar_lista_para_orden
 from app.services.ficha_presupuestal import ficha_desde_spring, motivo_ficha_no_respaldada
 from app.services.formato_requerimiento import LOGO
 from app.services.pdf import save_pdf_bytes
@@ -441,7 +442,10 @@ async def subir(token: str, request: Request, signed_file: UploadFile = File(...
         logger.warning("Firma digital (subida, token ...%s): %s", token[-6:], error)
         return PlainTextResponse(str(error), status_code=400)
 
-    await _registrar_firma(db, request, paso, firmante_usuario, anterior_doc, firmado, resultado)
+    try:
+        await _registrar_firma(db, request, paso, firmante_usuario, anterior_doc, firmado, resultado)
+    except fo.FirmaError as error:
+        return PlainTextResponse(str(error), status_code=400)
     return PlainTextResponse("OK")
 
 
@@ -449,6 +453,19 @@ async def subir(token: str, request: Request, signed_file: UploadFile = File(...
 # Registro de la firma y avisos
 # ------------------------------------------------------------------
 async def _registrar_firma(
+    db: Session, request: Request, paso: FirmaOrden, firmante_usuario: Usuario,
+    anterior_doc: Optional[Documento], firmado: bytes, resultado: dict,
+) -> None:
+    """Reserva el token y revierte la transacción completa si falla el registro."""
+    try:
+        fo.consumir_token(db, paso)
+        await _registrar_firma_impl(db, request, paso, firmante_usuario, anterior_doc, firmado, resultado)
+    except Exception:
+        db.rollback()
+        raise
+
+
+async def _registrar_firma_impl(
     db: Session, request: Request, paso: FirmaOrden, firmante_usuario: Usuario,
     anterior_doc: Optional[Documento], firmado: bytes, resultado: dict,
 ) -> None:
@@ -472,7 +489,7 @@ async def _registrar_firma(
         nombre = f"{etiqueta_orden} {orden.numero_orden} (firmada {paso.paso} de {total}).pdf"
         titulo = f"{etiqueta_orden} N.° {orden.numero_orden}"
         entidad, entidad_id = "ORDEN_EXPEDIENTE", str(orden.id)
-    ruta, huella, _ = save_pdf_bytes(firmado, expediente.codigo, tipo_doc)
+    ruta, huella, _ = save_pdf_bytes(firmado, expediente.codigo, tipo_doc, fecha_expediente=expediente.fecha_creacion)
     nuevo = Documento(
         expediente_id=expediente.id,
         proveedor_id=anterior_doc.proveedor_id,
@@ -509,13 +526,23 @@ async def _registrar_firma(
         direccion_ip=request.client.host if request.client else None,
         user_agent=request.headers.get("user-agent"), resultado="EXITOSO",
     ))
+    firmas_completas = bool(
+        paso.es_ficha and paso.ficha.fecha_revision
+        and fo.paso_actual(fo.pasos_del_documento(db, paso)) is None
+    )
+    if firmas_completas:
+        marcar_lista_para_orden(
+            db, paso.ficha, firmante_usuario,
+            request.client.host if request.client else None,
+            request.headers.get("user-agent"),
+        )
     db.commit()
 
     try:
-        if paso.es_ficha and fo.paso_actual(fo.pasos_del_documento(db, paso)) is None and paso.ficha.fecha_revision:
-            from app.routes.presupuesto import finalizar_firmas_ficha
+        if firmas_completas:
+            from app.routes.presupuesto import avisar_firmas_completas_ficha
 
-            await finalizar_firmas_ficha(db, request, paso.ficha, firmante_usuario)
+            await avisar_firmas_completas_ficha(db, request, paso.ficha, firmante_usuario)
         elif paso.es_ficha and fo.paso_actual(fo.pasos_del_documento(db, paso)) is None:
             presupuesto = db.scalars(
                 select(Usuario).join(UsuarioRol, UsuarioRol.usuario_id == Usuario.id)
@@ -558,7 +585,7 @@ async def _registrar_firma_tdr(
     from app.services import correccion_tdr_expediente
     codigo_publico = correccion_tdr_expediente.codigo_visible(db, tdr)
     version_publica = correccion_tdr_expediente.version_visible(db, tdr)
-    ruta, huella, _ = save_pdf_bytes(firmado, tdr.codigo, f"v{tdr.version}_firma{paso.paso}")
+    ruta, huella, _ = save_pdf_bytes(firmado, tdr.codigo, f"v{tdr.version}_firma{paso.paso}", fecha_tdr=tdr.fecha_creacion)
     nombre = f"{codigo_publico} v{version_publica} (firmado {paso.paso} de {total}).pdf"
     tdr.url_archivo = str(ruta)
     tdr.hash_sha256 = huella

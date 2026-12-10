@@ -455,7 +455,7 @@ def resolve_subsanacion(
                 proveedor_id_observado = participation_observada.proveedor_id
 
         if hay_archivo:
-            file_path, file_hash, pages = save_pdf(file, expediente.codigo, "SUBSANACION")
+            file_path, file_hash, pages = save_pdf(file, expediente.codigo, "SUBSANACION", fecha_expediente=expediente.fecha_creacion)
             saved_path = Path(file_path)
             documento_subsanado = Documento(
                 expediente_id=eid,
@@ -689,7 +689,7 @@ async def send_to_approval(
             return RedirectResponse(f"/expedientes/{eid}#seccion-aprobacion", status_code=303)
         contenido_formato = construir_pdf_formato_requerimiento(formato)
         ruta_formato, hash_formato, _ = save_pdf_bytes(
-            contenido_formato, expediente.codigo, "formato_requerimiento"
+            contenido_formato, expediente.codigo, "formato_requerimiento", fecha_expediente=expediente.fecha_creacion
         )
     except (ERPConnectionError, ERPQueryError) as error:
         flash(

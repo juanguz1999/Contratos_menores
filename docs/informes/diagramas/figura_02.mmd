@@ -1,0 +1,7 @@
+flowchart LR
+    L[run.py: desarrollo local] --> U[Uvicorn]
+    I[IIS] --> R[run_iis.py] --> U
+    U --> A[app.main:app]
+    A --> M[Middlewares]
+    M --> T[Enrutadores]
+    T --> S[Servicios y datos]

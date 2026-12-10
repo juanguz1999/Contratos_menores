@@ -394,7 +394,7 @@ def agregar_hoja_firmas(tdr: TdrFirmado, pasos_ruta=None) -> None:
                 pagina.insert_textbox(fitz.Rect(x0, y0 + 110, x0 + ancho_caja, y0 + 126), "Firma digital", fontsize=8, fontname="helv", align=fitz.TEXT_ALIGN_CENTER)
                 pagina.insert_textbox(fitz.Rect(x0, y0 + 128, x0 + ancho_caja, y0 + 153), etiqueta_paso, fontsize=8, fontname="helv", align=fitz.TEXT_ALIGN_CENTER)
         nuevo = pdf.tobytes(deflate=True)
-    ruta_nueva, sha, _ = save_pdf_bytes(nuevo, tdr.codigo, f"v{tdr.version}_para_firma")
+    ruta_nueva, sha, _ = save_pdf_bytes(nuevo, tdr.codigo, f"v{tdr.version}_para_firma", fecha_tdr=tdr.fecha_creacion)
     tdr.url_archivo = ruta_nueva
     tdr.hash_sha256 = sha
     tdr.tamano_bytes = Path(ruta_nueva).stat().st_size

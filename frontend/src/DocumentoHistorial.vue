@@ -11,14 +11,14 @@ const activeEvents = ref(false);
 const editionsLabel = computed(() => `${props.state.editions.length} ${props.state.editions.length === 1 ? 'edición registrada' : 'ediciones registradas'}`);
 function toggleEdition(index) { activeEdition.value = activeEdition.value === index ? null : index; }
 function onNavigate(event) { if (event.detail?.href === '#historial-documento') open.value = true; }
-onMounted(() => { if (location.hash === '#historial-documento') open.value = true; window.addEventListener('documento:navigate', onNavigate); });
+onMounted(() => window.addEventListener('documento:navigate', onNavigate));
 onBeforeUnmount(() => window.removeEventListener('documento:navigate', onNavigate));
 </script>
 
 <template>
   <section id="historial-documento" class="dv-secondary-disclosure dv-secondary-vue">
     <Button type="button" severity="secondary" text class="dv-secondary-vue__toggle" :aria-expanded="open" aria-controls="dv-secondary-vue-body" @click="open = !open">
-      <span class="dv-secondary-disclosure__icon" aria-hidden="true"><Clock3 :size="19" /></span><span><strong>Herramientas e historial</strong><small>Revisión opcional con IA, cambios y eventos del documento.</small></span><span class="dv-secondary-disclosure__action">{{ open ? 'Ocultar opciones' : 'Ver opciones' }}</span>
+      <span class="dv-secondary-disclosure__icon" aria-hidden="true"><Clock3 :size="19" /></span><span><strong>Historial y herramientas</strong><small>Consulte los cambios, eventos y la revisión opcional con IA cuando los necesite.</small></span><span class="dv-secondary-disclosure__action">{{ open ? 'Ocultar' : 'Mostrar' }}</span><ChevronDown :size="17" class="dv-secondary-vue__chevron" :class="{ 'is-open': open }" aria-hidden="true" />
     </Button>
     <div v-if="open" id="dv-secondary-vue-body" class="dv-secondary-disclosure__body">
       <DocumentoRevisionIA :state="{ id: state.id, type: state.type, canReview: state.canReviewIA, available: state.iaAvailable }" />
@@ -31,3 +31,10 @@ onBeforeUnmount(() => window.removeEventListener('documento:navigate', onNavigat
     </div>
   </section>
 </template>
+
+<style scoped>
+.dv-secondary-vue__chevron{flex:none;color:var(--c-muted);transition:transform .2s}
+.dv-secondary-vue__chevron.is-open{transform:rotate(180deg)}
+.dv-secondary-vue__toggle:hover{background:var(--c-surface-2)}
+@media(max-width:600px){.dv-secondary-disclosure__action{display:none}}
+</style>

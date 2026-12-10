@@ -4,7 +4,6 @@ import io
 import json
 import secrets
 import unittest
-import pytest
 from unittest.mock import patch
 from datetime import datetime
 import zipfile
@@ -366,8 +365,8 @@ class CargaTdr(BaseQA):
         self.assertTrue(self.sql("SELECT AnexosConfirmados FROM cm.TdrFirmado WHERE TdrFirmadoId=:i", i=tid).scalar())
 
         pagina = self.cl.get(f"/tdr-eett/{tid}/documentos-posteriores")
-        self.assertEqual(pagina.status_code, 200)
-        self.assertNotIn('name="proveedores_modo"', pagina.text)
+        self.assertEqual(pagina.status_code, 303)
+        self.assertEqual(pagina.headers["location"], f"/tdr-eett/{tid}")
         self.assertEqual(self.cl.post(f"/tdr-eett/{tid}/documentos-posteriores",
             data={"edicion": str(edicion), "proveedores_modo": "ninguno", "confirmar_anexos": "si"}).status_code, 409)
         self.assertEqual(self.leer_tdr(tid)["InformeNombreArchivo"], "sustento.pdf")
@@ -412,8 +411,8 @@ class CargaTdr(BaseQA):
         pagina = self.cl.get(f"/tdr-eett/{tid}")
         self.assertNotIn("Actualizar documentos", pagina.text)
         pagina = self.cl.get(f"/tdr-eett/{tid}/documentos-posteriores")
-        self.assertEqual(pagina.status_code, 200)
-        self.assertNotIn('name="proveedores_modo"', pagina.text)
+        self.assertEqual(pagina.status_code, 303)
+        self.assertEqual(pagina.headers["location"], f"/tdr-eett/{tid}")
         self.assertEqual(self.cl.post(f"/tdr-eett/{tid}/documentos-posteriores",
             data={"edicion": str(edicion), "proveedores_modo": "ninguno", "confirmar_anexos": "si"}).status_code, 409)
         self.assertTrue(self.sql("SELECT ProveedoresFirmado FROM cm.TdrFirmado WHERE TdrFirmadoId=:i", i=tid).scalar())
@@ -511,6 +510,31 @@ class VerificacionSecuencial(BaseQA):
         return cl.post(f"/tdr-eett/{self.t.id}/verificar",
                        data={"decision": decision, "observacion": observacion})
 
+    def test_paso_pendiente_muestra_responsables_activos(self):
+        from app.db import Session
+        from app.models import TdrFirmado
+        from app.services import documentos_tecnicos as dt
+
+        primero = self.usuario("PRESUPUESTO", "Presupuesto Uno")
+        segundo = self.usuario("PRESUPUESTO", "Presupuesto Dos")
+        inactivo = self.usuario("PRESUPUESTO", "Presupuesto Inactivo")
+        self.sql("UPDATE cm.Usuario SET Activo=0 WHERE UsuarioId=:id", id=inactivo.id)
+        self.sql("INSERT INTO cm.TdrRevisionPaso (TdrFirmadoId, Version, RutaVersion, Orden, Rol, Dias, Estado) "
+                 "VALUES (:id, :version, 1, 1, 'PRESUPUESTO', 2, 'PENDIENTE')",
+                 id=self.t.id, version=self.t.version)
+        self.sql("UPDATE cm.TdrFirmado SET DatosJson=:datos WHERE TdrFirmadoId=:id",
+                 datos=json.dumps({"tipo": "TDR", "denominacion": self.t.denominacion}), id=self.t.id)
+
+        with Session() as db:
+            tdr = db.get(TdrFirmado, self.t.id)
+            responsables = dt.responsables_actuales(db, tdr)
+        self.assertIn(primero.nombre_completo, responsables)
+        self.assertIn(segundo.nombre_completo, responsables)
+        self.assertNotIn(inactivo.nombre_completo, responsables)
+        pagina = self.cliente(primero.correo).get(f"/documentos-tecnicos/{self.t.id}")
+        self.assertEqual(pagina.status_code, 200)
+        self.assertIn(primero.nombre_completo, pagina.text)
+
     def test_flujo_completo(self):
         import fitz
         ruta_original = self.carpeta_subidas / "tdr-sin-hoja.pdf"
@@ -578,6 +602,7 @@ class VerificacionSecuencial(BaseQA):
         # Solo quien cargó (o admin) sube la nueva versión
         r = self.c1.post(f"/tdr-eett/{self.t.id}/nueva-version", files={"file": self.pdf()})
         self.assertEqual(r.status_code, 403)
+        self.parchar(firma_digital, "validar_pdf", firma_falsa("SIN_FIRMA"))
         autor = self.cliente(self.autor.correo)
         r = autor.post(f"/tdr-eett/{self.t.id}/nueva-version", files={"file": self.pdf("v2.pdf")})
         self.assertEqual(r.status_code, 303)
@@ -609,6 +634,7 @@ class VerificacionSecuencial(BaseQA):
         self.assertIn('name="respuesta"', pagina_autor)
         # El aviso de próximo paso muestra la observación real, no un texto fijo.
         self.assertIn("<blockquote>Falta el CMN</blockquote>", pagina_autor)
+        self.parchar(firma_digital, "validar_pdf", firma_falsa("SIN_FIRMA"))
         r = autor.post(f"/tdr-eett/{self.t.id}/nueva-version", files={"file": self.pdf("v2.pdf")},
                        data={"respuesta": "Agregué el CMN en la página 1."})
         self.assertEqual(r.status_code, 303)
@@ -618,8 +644,13 @@ class VerificacionSecuencial(BaseQA):
         self.assertIn("Falta el CMN", pagina)
         self.assertIn("Respuesta del área:", pagina)
         self.assertIn("Agregué el CMN en la página 1.", pagina)
-        # En el historial, la respuesta queda a la vista y la firma plegada.
-        self.assertIn("<p>Respuesta del área: Agregué el CMN en la página 1.</p>", pagina)
+        # La respuesta permanece en la revisión, además de mostrarse en el detalle.
+        comentario = self.sql(
+            "SELECT TOP 1 Comentario FROM cm.TdrFirmadoRevision "
+            "WHERE TdrFirmadoId=:i AND Accion='NUEVA_VERSION' "
+            "ORDER BY TdrFirmadoRevisionId DESC", i=self.t.id,
+        ).scalar()
+        self.assertIn("Agregué el CMN en la página 1.", comentario)
 
     def test_sin_flujo_cualquier_analista(self):
         self.sql("DELETE FROM cm.AprobadorFlujo WHERE Flujo = 'TDR'")
@@ -772,7 +803,7 @@ class GenerarDesdeElTdr(BaseQA):
         self.db.commit()
         self.reqs = [
             {"numero": f"QA{sufijo}1", "compania": "00001", "estado": "AP",
-             "observacion": f"Suscripción de licencias Microsoft 365 Copilot qa{sufijo}",
+             "observacion": self.t.denominacion,
              "area": "Gerencia General", "tipo_documento_tecnico": "TDR",
              "fecha_aprobacion": datetime.now().isoformat()},
             {"numero": f"QA{sufijo}2", "compania": "00001", "estado": "AP",
@@ -791,13 +822,11 @@ class GenerarDesdeElTdr(BaseQA):
         pagina = self.cl.get(f"/tdr-eett/{self.t.id}").text
         self.assertIn('id="requerimientos-candidatos"', pagina)
         self.assertIn("Generar expediente con este", pagina)
-        # La afinidad parcial se advierte sin destacar la sugerencia en verde.
+        # Solo una coincidencia exacta puede vincularse al TDR.
         self.assertNotIn(self.reqs[1]["numero"], pagina)
-        self.assertIn('class="notice warning tdrd-proximo', pagina)
-        self.assertIn('class="parcial"', pagina)
-        self.assertIn('class="tdrd-cand-parcial-tag"', pagina)
-        self.assertIn('class="btn sm secondary"', pagina)
-        self.assertNotIn("★ Sugerido", pagina)
+        self.assertIn('class="notice success tdrd-proximo', pagina)
+        self.assertIn('class="sugerido"', pagina)
+        self.assertIn("★ Sugerido", pagina)
         self.assertIn(f'name="volver" value="/tdr-eett/{self.t.id}"', pagina)
 
     def test_afinidad_exacta_se_destaca_en_verde(self):
@@ -828,7 +857,7 @@ class GenerarDesdeElTdr(BaseQA):
             self.reqs.append(nuevo)
         pagina = self.cl.get(f"/tdr-eett/{self.t.id}").text
         self.assertEqual(pagina.count("Generar expediente con este"), 1)
-        self.assertIn("Advertencia: la mejor sugerencia tiene una afinidad", pagina)
+        self.assertIn("★ Sugerido", pagina)
         self.assertNotIn("QA-LIMITE-4", pagina)
 
     def test_requerimiento_con_expediente_cancelado_puede_vincularse(self):
@@ -898,7 +927,36 @@ class CambioDeFlujo(BaseQA):
     def test_quitar_paso(self):
         r = self.admin.post(f"/admin/flujos/paso/{self.filas[1].id}/quitar")
         self.assertEqual(r.headers["location"], "/admin/flujos#flujo-tdr")
-        self.comprobar_cierre()
+        self.assertEqual(self.leer_tdr(self.t.id)["Estado"], "PENDIENTE_VERIFICACION")
+        self.assertIsNotNone(self.sql(
+            "SELECT UsuarioId FROM cm.AprobadorFlujo WHERE AprobadorFlujoId=:i",
+            i=self.filas[1].id,
+        ).scalar())
+        self.assertTrue(any("TDR en revisión" in m for m in self.flashes(self.admin)))
+
+    def test_quitar_paso_sin_tdr_en_revision(self):
+        self.sql(
+            "UPDATE cm.TdrFirmado SET Estado='PENDIENTE_FIRMA' "
+            "WHERE TdrFirmadoId IN (:primero, :segundo)",
+            primero=self.t.id, segundo=self.otro.id,
+        )
+        self.admin.post(f"/admin/flujos/paso/{self.filas[1].id}/quitar")
+        self.assertIsNone(self.sql(
+            "SELECT UsuarioId FROM cm.AprobadorFlujo WHERE AprobadorFlujoId=:i",
+            i=self.filas[1].id,
+        ).scalar())
+
+    def test_tdr_estructurado_no_bloquea_flujo_historico(self):
+        self.sql(
+            "UPDATE cm.TdrFirmado SET DatosJson='{}' "
+            "WHERE TdrFirmadoId IN (:primero, :segundo)",
+            primero=self.t.id, segundo=self.otro.id,
+        )
+        self.admin.post(f"/admin/flujos/paso/{self.filas[1].id}/quitar")
+        self.assertIsNone(self.sql(
+            "SELECT UsuarioId FROM cm.AprobadorFlujo WHERE AprobadorFlujoId=:i",
+            i=self.filas[1].id,
+        ).scalar())
 
     def test_desactivar_usuario(self):
         self.admin.post(f"/admin/usuarios/{self.a2.id}/estado")
@@ -952,7 +1010,6 @@ class CambioDeFlujo(BaseQA):
         self.assertEqual(flujos.progreso_tdr(self.t, personas)["persona_actual"].id, self.a2.id)
         self.assertEqual(self.leer_tdr(self.t.id)["Estado"], "PENDIENTE_VERIFICACION")
 
-    @pytest.mark.xfail(reason="BUG: eliminar un paso con TDR en curso lo pasa a firma automáticamente", strict=True)
     def test_eliminar_paso_pendiente_no_deberia_cerrar_tdr_en_curso(self):
         self.admin.post(f"/admin/flujos/paso/{self.filas[1].id}/quitar")
         self.assertEqual(self.leer_tdr(self.t.id)["Estado"], "PENDIENTE_VERIFICACION")

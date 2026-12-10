@@ -1,0 +1,10 @@
+sequenceDiagram
+    actor A as Actor
+    participant UI as Pantalla
+    participant API as Ruta HTTP
+    participant DB as Persistencia/ERP
+    A->>UI: Abre el paso
+    UI->>API: Solicitud
+    API->>DB: Consulta o cambio (si aplica)
+    DB-->>API: Resultado
+    API-->>UI: Respuesta o redirección

@@ -1,0 +1,10 @@
+sequenceDiagram
+    actor Interno
+    participant CM as Contratos Menores
+    participant Entra as Microsoft Entra
+    Interno->>CM: GET /login
+    CM->>Entra: Solicitud de autorización con estado
+    Entra-->>CM: GET /callback con código
+    CM->>Entra: Intercambio de código
+    CM->>CM: Guardar identidad en sesión y verificar roles
+    CM-->>Interno: Redirección a ruta interna
