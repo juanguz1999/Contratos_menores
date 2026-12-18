@@ -39,6 +39,18 @@ router = APIRouter()
 logger = logging.getLogger(__name__)
 
 
+@router.get('/tdr-eett/recursos-financieros')
+def recursos_financieros(request: Request, db: Session = Depends(get_db)):
+    from app.services.recursos_financieros import catalogo, CatalogoNoDisponible
+    usuario = permissions.require_login(request, db)
+    if not permissions.puede_cargar_tdr(usuario):
+        raise HTTPException(403, 'Su rol no permite elaborar documentos técnicos.')
+    try:
+        return catalogo()
+    except CatalogoNoDisponible as error:
+        raise HTTPException(503, str(error)) from error
+
+
 @router.get("/tdr-eett/plantilla/{tipo}/vista-previa")
 async def vista_previa_plantilla(tipo: str, request: Request, db: Session = Depends(get_db)):
     """Muestra el Word institucional vigente, con sus textos fijos y marcadores."""
@@ -328,6 +340,7 @@ def _guardar(request, background_tasks, db, usuario, form):
         valores = [(k,v) for k,v in form.multi_items() if k not in ("dias","revisar_ssoma","copia_ssoma")]
         valores.extend((("dias",str(reglas["dias"])),("revisar_ssoma","1" if reglas["revisar_ssoma"] else "")))
         datos = dt.recoger(FormData(valores), completo=enviar)
+        dt.validar_recursos_financieros(datos, tdr, completo=enviar)
         # La propuesta de proveedores pertenece a la etapa posterior a la firma.
         # En una corrección se conserva cualquier anexo histórico sin modificarlo.
         if tdr:

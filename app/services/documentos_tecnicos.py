@@ -72,6 +72,17 @@ def serializar(valor):
     return json.dumps(valor, ensure_ascii=False, sort_keys=True)
 
 
+def validar_recursos_financieros(datos, tdr=None, *, completo=False):
+    from app.services import recursos_financieros as rf
+    anteriores = cargar(tdr.datos_json) if tdr else {}
+    nuevos = tuple(str(datos.get(key) or '').strip() for key in rf.CAMPOS)
+    previos = tuple(str(anteriores.get(key) or '').strip() for key in rf.CAMPOS)
+    try:
+        rf.validar(nuevos, previos, completo=completo)
+    except ValueError as error:
+        raise ErrorDocumento(str(error), 'centro_costo') from error
+
+
 def recoger(form, *, completo=False):
     from app.services.tdr.text_safety import entero_en_rango, texto_xml_valido
     tipo = str(form.get("tipo") or "TDR").strip().upper()
