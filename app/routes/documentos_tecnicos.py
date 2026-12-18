@@ -39,7 +39,7 @@ router = APIRouter()
 logger = logging.getLogger(__name__)
 
 
-@router.get('/tdr-eett/recursos-financieros')
+@router.get('/tdr-eett/catalogos/recursos-financieros')
 def recursos_financieros(request: Request, db: Session = Depends(get_db)):
     from app.services.recursos_financieros import catalogo, CatalogoNoDisponible
     usuario = permissions.require_login(request, db)

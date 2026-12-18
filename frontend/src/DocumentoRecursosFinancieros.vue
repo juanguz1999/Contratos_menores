@@ -38,7 +38,7 @@ async function load() {
   request = new AbortController();
   const timeout = setTimeout(() => request.abort(), 15000);
   try {
-    const response = await fetch('/tdr-eett/recursos-financieros', { credentials: 'same-origin', signal: request.signal });
+    const response = await fetch('/tdr-eett/catalogos/recursos-financieros', { credentials: 'same-origin', signal: request.signal });
     if (!response.ok) throw new Error(response.status === 403 ? 'Su rol no permite consultar este catálogo.' : 'No se pudo consultar SPRING. Vuelva a intentar.');
     const data = await response.json();
     if (!Array.isArray(data.recursos) || !data.recursos.length) throw new Error('No hay presupuesto aprobado disponible.');

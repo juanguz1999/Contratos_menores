@@ -12,7 +12,7 @@ def run(browser, width):
                  clasificador_nombre='Clasificador QA', fuente_financiamiento='F1',
                  fuente_nombre='Fuente QA', cuenta_contable='A1', cuenta_nombre='Cuenta QA')
             for c, k in [('C1', 'K1'), ('C2', 'K2')]]
-    page.route('**/tdr-eett/recursos-financieros', lambda route: route.fulfill(json={'anio': 2026, 'recursos': rows}))
+    page.route('**/tdr-eett/catalogos/recursos-financieros', lambda route: route.fulfill(json={'anio': 2026, 'recursos': rows}))
     mount(page, full_config('TDR'))
     page.get_by_role('navigation', name='Pasos de elaboración').get_by_role('button').nth(3).click()
     centro = page.locator('#finance-centro_costo')
@@ -47,7 +47,7 @@ def historical_failure(browser):
         requests.append(route)
         route.fulfill(status=503, json={'detail': 'No disponible'})
 
-    page.route('**/tdr-eett/recursos-financieros', unavailable)
+    page.route('**/tdr-eett/catalogos/recursos-financieros', unavailable)
     mount(page, data)
     page.get_by_role('navigation', name='Pasos de elaboración').get_by_role('button').nth(3).click()
     expect(page.get_by_role('button', name='Actualizar desde SPRING')).to_be_visible()

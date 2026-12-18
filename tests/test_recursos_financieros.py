@@ -9,6 +9,17 @@ from app.services import recursos_financieros as rf
 ROW = RecursoFinanciero('C1', 'Centro QA', 'K1', 'Clasificador QA', 'F1', 'Fuente QA', 'A1', 'Cuenta QA')
 
 
+def test_ruta_catalogo_no_es_interceptada_por_detalle_documento():
+    from starlette.routing import Match
+    from app.routes import documentos_tecnicos, tdr_firmado
+    ruta = next(route for route in documentos_tecnicos.router.routes
+                if route.endpoint == documentos_tecnicos.recursos_financieros)
+    scope = {'type': 'http', 'path': ruta.path, 'method': 'GET', 'root_path': ''}
+    rutas = [*tdr_firmado.router.routes, *documentos_tecnicos.router.routes]
+    primera = next(route for route in rutas if route.matches(scope)[0] == Match.FULL)
+    assert primera.endpoint == documentos_tecnicos.recursos_financieros
+
+
 def test_combinacion_relacionada_y_no_mezclada():
     with patch.object(rf, 'catalogo', return_value=CatalogoFinanciero(2026, (ROW,))):
         rf.validar(('C1', 'K1', 'F1', 'A1'))
