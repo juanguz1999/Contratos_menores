@@ -6,6 +6,7 @@ import html
 import io
 import re
 import unicodedata
+from functools import lru_cache
 from copy import deepcopy
 from pathlib import Path
 from threading import RLock
@@ -19,6 +20,8 @@ from jinja2 import Environment, StrictUndefined
 from lxml import etree
 from app.services.tdr.text_safety import texto_xml_valido
 from app.services.tdr.template_metadata_cache import metadatos_plantilla
+from app.integrations.docx_serialization import guardar_documento, guardar_plantilla, clonar_plantilla_publica
+from app.services.tdr.render_capacity import limitar_generacion
 
 RAIZ = Path(__file__).resolve().parents[2]
 ARCHIVOS = {"TDR": "plantilla_servicios.docx", "EETT": "plantilla_bienes.docx"}
@@ -577,7 +580,22 @@ _HUELLA_PLANTILLAS = tuple((tipo, ruta_plantilla(tipo).stat().st_mtime_ns, ruta_
                            for tipo in SECCIONES)
 
 
+_RENDER_LOCK = RLock()
+
+
 def _plantilla_para_render(tipo, campos_richtext=()):
+    from app.services.tdr.docx_builder import CAMPOS_RICHTEXT
+    path = ruta_plantilla(tipo)
+    stat = path.stat()
+    schema = repr((CLAVES_POR_TIPO[tipo], MARCADORES_CON_ESPACIO[tipo], MARCADORES_RICH_LUGAR[tipo], sorted(CAMPOS_RICHTEXT)))
+    signature = (str(path), stat.st_mtime_ns, stat.st_size, schema)
+    with _RENDER_LOCK:
+        raw = _plantilla_preparada(tipo, tuple(sorted(set(campos_richtext) - CAMPOS_RICHTEXT)), signature)
+    return io.BytesIO(raw)
+
+
+@lru_cache(maxsize=4)
+def _plantilla_preparada(tipo, campos_richtext, signature):
     """Corrige en memoria marcadores mal escritos; el archivo Word queda intacto."""
     from app.services.tdr.docx_builder import CAMPOS_RICHTEXT
     ricos = {campo: "r " + campo for campo in CAMPOS_RICHTEXT | set(campos_richtext)
@@ -585,7 +603,7 @@ def _plantilla_para_render(tipo, campos_richtext=()):
     reparaciones = {**ricos, **MARCADORES_CON_ESPACIO[tipo],
                     **{campo: "r " + campo for campo in MARCADORES_RICH_LUGAR[tipo]}}
     if not reparaciones:
-        return str(ruta_plantilla(tipo))
+        return ruta_plantilla(tipo).read_bytes()
     documento = Document(ruta_plantilla(tipo))
     from app.services.tdr.editorial_notes import limpiar_notas_elaboracion
     from app.services.tdr.template_layout import normalizar_disposicion
@@ -614,11 +632,11 @@ def _plantilla_para_render(tipo, campos_richtext=()):
             for i in range(primero + 1, ultimo + 1):
                 nodos[i].text = sufijo if i == ultimo else ""
     buffer = io.BytesIO()
-    documento.save(buffer)
-    buffer.seek(0)
-    return buffer
+    guardar_documento(documento, buffer)
+    return buffer.getvalue()
 
 
+@limitar_generacion
 def generar_docx(datos, *, borrador=False):
     from app.services.tdr.docx_builder import CAMPOS_RICHTEXT, _preparar_contexto, _llenar_tabla_recursiva, _aplicar_formatos_parrafo
     tipo = datos["tipo"]
@@ -633,7 +651,9 @@ def generar_docx(datos, *, borrador=False):
         params["plazo_ejecucion_detalle"] = f'{params["plazo_ejecucion_detalle"]} días calendario'
     campos_editor = {campo for campo, valor in params.items() if isinstance(valor, str)
                     and ("[[p:" in valor or "**" in valor or "\n" in valor)}
-    doc = DocxTemplate(_plantilla_para_render(tipo, campos_editor))
+    preparada = _plantilla_para_render(tipo, campos_editor)
+    doc = DocxTemplate(preparada)
+    doc.docx = clonar_plantilla_publica(preparada.getvalue())
     with ZipFile(ruta_plantilla(tipo)) as plantilla_zip:
         xml_plantilla = etree.fromstring(plantilla_zip.read("word/document.xml"))
     texto_plantilla = "".join(xml_plantilla.itertext())
@@ -643,8 +663,8 @@ def generar_docx(datos, *, borrador=False):
     campos_richtext.update(campos_editor)
     marcadores = marcadores_para_tipo(tipo)
     doc.render(_preparar_contexto(params, marcadores, campos_richtext), jinja_env=Environment(undefined=StrictUndefined), autoescape=True)
-    from app.services.tdr.template_layout import normalizar_disposicion, restaurar_grids
-    restaurar_grids(Document(ruta_plantilla(tipo)), doc.docx)
+    from app.services.tdr.template_layout import normalizar_disposicion, restaurar_grids_xml
+    restaurar_grids_xml(xml_plantilla.find(qn('w:body')), doc.docx)
     for marcador, campo in marcadores.items():
         if campo not in CLAVES_POR_TIPO[tipo]:
             continue
@@ -669,15 +689,19 @@ def generar_docx(datos, *, borrador=False):
     for rpr in doc.docx._element.iter(qn("w:rPr")):
         rpr[:] = sorted(rpr, key=lambda elemento: posiciones.get(elemento.tag, len(posiciones)))
     buffer = io.BytesIO()
-    doc.save(buffer)
+    guardar_plantilla(doc, buffer)
     raw = buffer.getvalue()
+    _validar_marcadores_resueltos(raw)
+    return raw
+
+
+def _validar_marcadores_resueltos(raw: bytes) -> None:
     with ZipFile(io.BytesIO(raw)) as z:
         for nombre in z.namelist():
             if nombre.startswith("word/") and nombre.endswith(".xml"):
                 texto = "".join(etree.fromstring(z.read(nombre)).itertext())
                 if re.search(r"{{|___[A-Z_0-9]+___|\[\[p:[^\]]*\]\]", texto):
                     raise ValueError("El documento contiene un marcador sin resolver.")
-    return raw
 
 
 def pdf_desde_docx(raw, codigo, version):

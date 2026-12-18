@@ -6,11 +6,17 @@ import unicodedata
 from docx import Document
 from docx.document import Document as WordDocument
 from docx.oxml.ns import qn
+from app.integrations.docx_serialization import guardar_documento
 
 
 def restaurar_grids(reference: WordDocument, target: WordDocument) -> None:
     """docxtpl puede ampliar el grid al contar celdas de tablas anidadas."""
-    for source, destination in zip(reference.element.body.iter(qn("w:tbl")), target.element.body.iter(qn("w:tbl"))):
+    restaurar_grids_xml(reference.element.body, target)
+
+
+def restaurar_grids_xml(reference, target: WordDocument) -> None:
+    """Usa el XML original ya leído, sin volver a cargar fuentes e imágenes."""
+    for source, destination in zip(reference.iter(qn("w:tbl")), target.element.body.iter(qn("w:tbl"))):
         original, rendered = source.find(qn("w:tblGrid")), destination.find(qn("w:tblGrid"))
         if original is not None and rendered is not None:
             destination.replace(rendered, deepcopy(original))
@@ -68,5 +74,5 @@ def corregir_copia(raw: bytes) -> bytes:
     if not normalizar_disposicion(document):
         return raw
     buffer = BytesIO()
-    document.save(buffer)
+    guardar_documento(document, buffer)
     return buffer.getvalue()

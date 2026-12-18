@@ -66,6 +66,19 @@ class EditorWordReal(BaseQA):
         page = self.cl.get(second.headers['location'].split('#')[0])
         self.assertEqual(page.context['editor_vue_config']['datos']['objetivo'], data['objetivo'])
 
+    def test_cache_de_disposicion_no_omite_integridad_del_archivo(self):
+        from pathlib import Path
+        bootstrap = self.abrir()
+        self.db.expire_all()
+        data = dt.cargar(self.db.get(TdrFirmado, self.t.id).datos_json)
+        state = editor_word.sesion(data)
+        path = Path(state.origen)
+        path.write_bytes(path.read_bytes() + b'alteracion-sintetica')
+        response = self.cl.post(f'/documentos-tecnicos/{self.t.id}/word/abrir',
+                                data={'edicion': bootstrap['edicion']})
+        self.assertEqual(response.status_code, 409)
+        self.assertIn('integridad', response.text)
+
     def guardar(self, bootstrap, raw, status=6):
         config = bootstrap["config"]
         url = config["editorConfig"]["callbackUrl"]

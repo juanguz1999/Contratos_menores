@@ -14,6 +14,7 @@ from app.models import TdrFirmado, TdrFirmadoRevision, Usuario
 from app.repositories import word_sesiones
 from app.services import documentos_tecnicos as dt, plantillas_tecnicas as pt, word_archivos
 from app.services.tdr.template_layout import corregir_copia
+from app.services.tdr import word_layout_checks
 
 
 def disponible() -> bool:
@@ -102,6 +103,7 @@ def _iniciar(db, tdr, usuario, datos: dict, edicion: int) -> SesionWord:
             db.add(TdrFirmadoRevision(tdr_id=tdr.id, version=tdr.version, accion="WORD_EDITADO",
                                      comentario="Disposición de la plantilla corregida sin cambiar el texto.", usuario_id=usuario.id))
         db.commit()
+        word_layout_checks.registrar(state.huella)
         return state
     except Exception:
         db.rollback()
@@ -122,7 +124,7 @@ def abrir(db, tid: int, usuario: Usuario, edicion: int) -> dict:
     except ErrorWord:
         state = _iniciar(db, tdr, usuario, datos, edicion)
     source = word_archivos.leer_seguro(state.origen, state.huella)
-    if corregir_copia(source) != source:
+    if not word_layout_checks.compatible(source, state.huella):
         if not engine.puede_renovar(state.clave):
             raise ErrorWord("Guarde y cierre las ventanas de Word abiertas para aplicar la corrección de formato sin perder cambios. Después vuelva a abrir Editar Word.")
         state = _iniciar(db, tdr, usuario, datos, state.edicion)
