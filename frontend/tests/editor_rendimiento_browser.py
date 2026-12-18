@@ -88,6 +88,7 @@ def check_manual(browser):
 def check_navigation(browser, kind):
     page = browser.new_page(viewport={'width': 390 if kind == 'EETT' else 1440, 'height': 1000})
     mount(page, full_config(kind))
+    assert page.locator('.de-live-preview').count() == page.locator('.de-live-preview:visible').count()
     field = page.locator('[data-field-key="finalidad_publica"] .de-rich__content')
     field.click()
     expect(field).to_be_focused()

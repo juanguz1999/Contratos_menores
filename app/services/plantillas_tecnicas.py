@@ -18,6 +18,7 @@ from docxtpl import DocxTemplate
 from jinja2 import Environment, StrictUndefined
 from lxml import etree
 from app.services.tdr.text_safety import texto_xml_valido
+from app.services.tdr.template_metadata_cache import metadatos_plantilla
 
 RAIZ = Path(__file__).resolve().parents[2]
 ARCHIVOS = {"TDR": "plantilla_servicios.docx", "EETT": "plantilla_bienes.docx"}
@@ -135,6 +136,7 @@ def ruta_plantilla(tipo):
     return ruta
 
 
+@metadatos_plantilla
 def variables_plantilla(tipo):
     ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
     textos = []
@@ -183,6 +185,7 @@ def _columnas_tabla_marcador(campo, tipo):
     return None
 
 
+@metadatos_plantilla
 def columnas(campo, tipo):
     extraidas = _columnas_tabla_marcador(campo, tipo)
     if extraidas:
@@ -313,6 +316,7 @@ def normalizar(datos):
     return resultado
 
 
+@metadatos_plantilla
 def clausulas(tipo):
     doc = Document(ruta_plantilla(tipo))
     textos = []
@@ -326,6 +330,7 @@ def clausulas(tipo):
     return textos
 
 
+@metadatos_plantilla
 def textos_fijos_por_seccion(tipo):
     """Extrae el texto institucional visible del Word, agrupado como el editor."""
     doc = Document(ruta_plantilla(tipo))
@@ -384,6 +389,7 @@ def _titulos_vista_editor(tipo):
     return titulos
 
 
+@metadatos_plantilla
 def vista_editor_por_seccion(tipo):
     """Párrafos del Word en orden, para señalar dónde entra cada dato."""
     from app.services.tdr.editorial_notes import limpiar_notas_elaboracion
@@ -432,6 +438,7 @@ def vista_editor_por_seccion(tipo):
     return resultado
 
 
+@metadatos_plantilla
 def tablas_fijas_por_seccion(tipo):
     """Cuadros de una fila editable definidos por la propia plantilla Word."""
     doc = Document(ruta_plantilla(tipo))
