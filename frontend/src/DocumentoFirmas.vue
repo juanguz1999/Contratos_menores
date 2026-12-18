@@ -95,8 +95,8 @@ function statusLabel(step, index) {
 .dv-signatures__header {
   padding: clamp(14px, 2vw, 22px);
   border-radius: 12px;
-  background: #c6e5e2;
-  color: #19374a;
+  background: var(--c-surface-2);
+  color: var(--c-text);
 }
-.dv-signatures__header :is(h2, p, .dv-eyebrow, .dv-final-files__eyebrow) { color: #19374a; }
+.dv-signatures__header :is(h2, p, .dv-eyebrow, .dv-final-files__eyebrow) { color: var(--c-text); }
 </style>

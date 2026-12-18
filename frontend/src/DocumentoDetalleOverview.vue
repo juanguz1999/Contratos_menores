@@ -91,7 +91,7 @@ onMounted(() => {
         <Button v-if="action" as="a" :href="action.href" :class="{ 'btn-signature': action.signing }" @click="navigate($event, action.href)">{{ action.label }} <ArrowRight :size="17" /></Button>
       </div>
     </section>
-    <section v-if="!state.expedienteId" class="dv-overview-priority" aria-label="Información para continuar">
+    <section v-if="!state.expedienteId" class="dv-overview-priority" :class="{ 'needs-attention': state.status === 'OBSERVADO' }" aria-label="Información para continuar">
       <span class="dv-overview-priority__eyebrow">PARA CONTINUAR</span>
       <h3>{{ priority.title }}</h3>
       <strong v-if="priority.code" class="dv-overview-priority__code">{{ priority.code }} <span>{{ priority.score }}</span></strong>
@@ -129,8 +129,7 @@ onMounted(() => {
 
 <style scoped>
 .dv-overview-flow {
-  background: #203e54;
-  border-color: #203e54;
+  background: var(--c-surface);
   padding: clamp(16px, 2vw, 26px);
 }
 .flow-heading {
@@ -141,30 +140,24 @@ onMounted(() => {
   gap: 6px 16px;
   margin-bottom: 16px;
 }
-.flow-heading h3 { margin: 0; font-size: 20px; color: #fff; }
-.flow-heading > strong { color: #deedf5; font-size: 13px; }
+.flow-heading h3 { margin: 0; font-size: 20px; color: var(--c-text); }
+.flow-heading > strong { color: var(--c-text-2); font-size: 13px; }
 .dv-overview-flow li {
-  background: #dae4eb;
-  color: #243d50;
+  background: var(--c-surface-2);
+  color: var(--c-text-2);
   border: 1px solid transparent;
   align-items: flex-start;
   padding: 12px;
 }
-.dv-overview-flow li.current { background: #ffcf70; color: #412c06; border-color: #ffcf70; }
-.dv-overview-flow li.current > span { background: #533909; color: #fff; }
-.dv-overview-flow li.done { background: #b4dfcf; color: #104938; }
+.dv-overview-flow li.current { background: var(--c-brand-text); color: var(--c-surface); border-color: var(--c-brand-text); }
+.dv-overview-flow li.current > span { background: var(--c-surface); color: var(--c-brand-text); }
+.dv-overview-flow li.done > span { background: var(--success-bg); color: var(--success-fg); }
 .dv-overview-flow li small { display: block; margin-bottom: 3px; font-size: 12px; }
 .dv-overview-flow li strong { font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
-.dv-overview-priority { background: #0e615d; border-color: #0e615d; }
-.dv-overview-priority :is(h3, p, strong, .dv-overview-priority__eyebrow) { color: #fff; }
+.dv-overview-priority { background: var(--c-surface-2); }
+.dv-overview-priority.needs-attention { background: var(--warning-bg); border-color: var(--warning-bd); }
+.dv-overview-priority.needs-attention .dv-overview-priority__eyebrow { color: var(--warning-fg); }
 .dv-overview-priority p { font-size: 14px; }
-.dv-overview-facts > div, .dv-overview .dv-overview-creator { background: #dbe8f0; color: #183449; }
-.dv-overview-creator :deep(:is(dt, p, .creator-origin__label, .creator-origin__missing)) { color: #345267; }
-.dv-overview-creator :deep(:is(strong, dd)), .dv-overview-facts strong { color: #183449; }
-.dv-overview-facts span { color: #345267; }
-.dv-overview-nav { background: #314d62; border-color: #314d62; }
-.dv-overview-nav a { color: #fff; }
-.dv-overview-nav a:is(:hover, :focus-visible) { background: #dcebf3; color: #183449; }
 @media (max-width: 980px) {
   .dv-overview-flow ol { grid-template-columns: 1fr; }
   .dv-overview-flow li { align-items: center; }
@@ -172,9 +165,9 @@ onMounted(() => {
 
 .dv-overview-creator{grid-column:1/-1}
 .dv-overview-facts{grid-template-columns:1fr}
-.dv-overview-complete{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:14px;border:1px solid var(--c-border);border-radius:14px;background:#205448}
-.dv-overview-complete>div{display:flex;align-items:center;gap:10px;min-width:0;padding:12px 14px;border-radius:10px;background:#b4dfcf;color:#104938;font-size:13px}
-.dv-overview-complete svg{flex:none}.dv-overview-complete strong{line-height:1.3}
+.dv-overview-complete{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:14px;border:1px solid var(--c-border);border-radius:14px;background:var(--c-surface)}
+.dv-overview-complete>div{display:flex;align-items:center;gap:10px;min-width:0;padding:12px 14px;border-radius:10px;background:var(--c-surface-2);color:var(--c-text);font-size:13px}
+.dv-overview-complete svg{flex:none;color:var(--success-fg)}.dv-overview-complete strong{line-height:1.3}
 .dv-overview--linked .dv-overview-main{grid-column:1/-1}
 .dv-overview--linked .dv-overview-main{min-height:0}
 .dv-overview--linked .dv-overview-facts{margin-top:0}

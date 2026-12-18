@@ -82,8 +82,8 @@ function statusLabel(step) { return step.current ? 'Por revisar' : step.status =
 .dv-tracking-header {
   padding: clamp(14px, 2vw, 22px);
   border-radius: 12px;
-  background: #d5e4f1;
-  color: #19374a;
+  background: var(--c-surface-2);
+  color: var(--c-text);
 }
-.dv-tracking-header :is(h2, p, .dv-eyebrow, .dv-final-files__eyebrow) { color: #19374a; }
+.dv-tracking-header :is(h2, p, .dv-eyebrow, .dv-final-files__eyebrow) { color: var(--c-text); }
 </style>

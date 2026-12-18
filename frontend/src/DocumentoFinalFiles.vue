@@ -49,8 +49,8 @@ onBeforeUnmount(() => window.removeEventListener('documento:navigate', onNavigat
 .dv-final-files__heading {
   padding: clamp(14px, 2vw, 22px);
   border-radius: 12px;
-  background: #c6e5e2;
-  color: #19374a;
+  background: var(--c-surface-2);
+  color: var(--c-text);
 }
-.dv-final-files__heading :is(h2, p, .dv-eyebrow, .dv-final-files__eyebrow) { color: #19374a; }
+.dv-final-files__heading :is(h2, p, .dv-eyebrow, .dv-final-files__eyebrow) { color: var(--c-text); }
 </style>
