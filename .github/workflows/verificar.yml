@@ -25,7 +25,6 @@ jobs:
       ENTRA_ENABLED: "false"
       AUTO_MIGRAR: "false"
       GROQ_ENABLED: "false"
-      UPLOAD_DIR: ${{ runner.temp }}/uploads
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -47,6 +46,8 @@ jobs:
           python -m pip check
           python scripts/auditar_dependencias.py
       - name: Pruebas completas con SQL exclusivo
+        env:
+          UPLOAD_DIR: ${{ runner.temp }}/uploads
         run: python -m pytest -q --tb=short
       - name: Frontend
         working-directory: frontend
