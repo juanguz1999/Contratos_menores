@@ -116,27 +116,18 @@ app = FastAPI(
 
 @app.on_event("startup")
 def aplicar_migraciones() -> None:
-    """Actualiza BD_CONTRATOS_MENORES al arrancar (db/migrations). Un error
-    se registra en el log pero no impide que la aplicación arranque."""
+    """No se abre el servicio con una migración obligatoria fallida."""
     if not settings.auto_migrar or not settings.app_database_enabled:
         return
     from app.db import create_database_engine
     from app.migraciones import aplicar_pendientes
 
+    from app.services.disponibilidad import preparar_esquema
+    engine = create_database_engine()
     try:
-        resultado = aplicar_pendientes(create_database_engine())
-    except Exception:
-        logging.getLogger("app.migraciones").exception(
-            "[MIGRACIONES] No se pudieron revisar las migraciones pendientes."
-        )
-        return
-    if resultado["ejecutadas"] or resultado["ya_presentes"] or resultado["fallidas"]:
-        print(
-            "[MIGRACIONES] ejecutadas: {e} | ya presentes: {y} | fallidas: {f}".format(
-                e=len(resultado["ejecutadas"]), y=len(resultado["ya_presentes"]),
-                f=len(resultado["fallidas"]),
-            )
-        )
+        preparar_esquema(engine, aplicar_pendientes)
+    finally:
+        engine.dispose()
 
 
 @app.on_event("startup")
@@ -279,12 +270,18 @@ for _modulo in (web_routes, admin_routes, tdr_routes, tdr_firmado_routes, cmn_ro
 
 app.include_router(auth_router)
 app.include_router(admin_router)
+from app.routes import avisos_ssoma as avisos_ssoma_routes
+app.include_router(avisos_ssoma_routes.router)
 app.include_router(ayuda_routes.router)
 app.include_router(cmn_router)
 app.include_router(tdr_router)
 app.include_router(tdr_firmado_router)
 from app.routes import documentos_tecnicos, directorio_proveedores
 app.include_router(documentos_tecnicos.router)
+from app.routes import editor_word
+app.include_router(editor_word.router)
+from app.routes import borradores as borradores_routes
+app.include_router(borradores_routes.router)
 app.include_router(directorio_proveedores.router)
 app.include_router(notificaciones_routes.router)
 # Portal del postor (acceso externo por enlace: /postor/<token>).
@@ -634,6 +631,17 @@ app.add_middleware(PortalPrivateHeadersMiddleware)
 # ESTADO DE LA APLICACIÓN
 # ============================================================
 
+@app.get("/api/ready")
+def ready():
+    from app.services.disponibilidad import comprobar
+    from app.migraciones import CARPETA
+    resultado = comprobar(settings.upload_dir, CARPETA)
+    return JSONResponse({"ready": resultado.ready, "checks": {
+        "database": resultado.database, "migrations": resultado.migrations,
+        "storage": resultado.storage,
+    }}, status_code=200 if resultado.ready else 503)
+
+
 @app.get("/api/health")
 def health() -> dict[str, object]:
     """
@@ -663,10 +671,12 @@ async def iniciar_avisos_documentos_tecnicos():
     import asyncio
     from fastapi.concurrency import run_in_threadpool
     from app.services.documentos_tecnicos import procesar_avisos
+    from app.services.borradores import procesar_limpiezas
 
     async def atender():
         while True:
             try:
+                await run_in_threadpool(procesar_limpiezas)
                 await run_in_threadpool(procesar_avisos)
             except Exception:
                 logging.getLogger(__name__).exception("No se pudo procesar la cola de documentos técnicos")

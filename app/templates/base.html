@@ -239,7 +239,7 @@
                     <div class="riel-grupo">
                         <p class="riel-seccion" id="riel-sec-contratacion">Contratación</p>
                         <ul class="riel-lista" aria-labelledby="riel-sec-contratacion">
-                            {% if nav_general | default(false) %}
+                            {% if nav_requerimientos | default(false) %}
                             <li>
                                 <a class="riel-link" href="/requerimientos" data-descripcion="Aprobados en el ERP Spring; desde aquí se generan los expedientes" {% if section == 'requerimientos' %}aria-current="page"{% endif %}>
                                     <span class="riel-pastilla" aria-hidden="true"></span>
@@ -1649,6 +1649,7 @@
     </script>
     {# Después de los scripts anteriores: su envío con barra de progreso
        debe correr tras el bloqueo de doble envío. #}
+    <script src="/static/session_activity.js?v={{ static_version('session_activity.js') }}"></script>
     <script src="/static/ui.js?v={{ static_version('ui.js') }}"></script>
     <script src="/static/ui-refinada.js?v={{ static_version('ui-refinada.js') }}" defer></script>
     <script src="/static/pwa.js?v={{ static_version('pwa.js') }}"></script>

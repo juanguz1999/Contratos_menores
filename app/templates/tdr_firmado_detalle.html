@@ -21,10 +21,14 @@
 {% block page_styles %}
 <link rel="stylesheet" href="/static/documento_detalle.css?v={{ static_version('documento_detalle.css') }}">
 <link rel="stylesheet" href="/static/tdr_detalle_unificado.css?v={{ static_version('tdr_detalle_unificado.css') }}">
+<link rel="stylesheet" href="/static/vue/documento_detalle.css?v={{ static_version('vue/documento_detalle.css') }}">
+<link rel="stylesheet" href="/static/vue/DocumentoHallazgos.css?v={{ static_version('vue/DocumentoHallazgos.css') }}">
+<link rel="stylesheet" href="/static/vue/OrganizacionCreador.css?v={{ static_version('vue/OrganizacionCreador.css') }}">
 {% endblock %}
 {% block content %}
 <script src="/static/documento_detalle.js?v={{ static_version('documento_detalle.js') }}" defer></script>
 <script type="module" src="/static/pdf_mobile.mjs?v={{ static_version('pdf_mobile.mjs') }}"></script>
+<script type="module" src="/static/vue/documento_detalle.js?v={{ static_version('vue/documento_detalle.js') }}"></script>
 {% set max_mb = max_pdf_mb | default(25) %}
 {% set pendiente_no_mio = tdr.estado == "PENDIENTE_VERIFICACION" and not puede_verificar %}
 {% set persona_turno = progreso.persona_actual if progreso and progreso.persona_actual else none %}
@@ -55,6 +59,7 @@
             <span>Expediente <a href="/expedientes/{{ tdr.expediente.id }}">{{ tdr.expediente.codigo }}</a></span>
             {% endif %}
         </p>
+        <div id="tdr-creador-vue" data-state="{{ creador_vista | tojson | forceescape }}" style="margin-top:14px"></div>
     </div>
 </section>
 
@@ -82,7 +87,7 @@
     <div>
         {% if persona_turno %}
         <strong>Próximo paso: la validación del documento.</strong>
-        <span class="tdrd-proximo-quien">Le corresponde a {{ persona_turno.nombre_completo or persona_turno.correo }}{% if progreso.total %} (paso {{ progreso.paso_actual }} de {{ progreso.total }}){% endif %}.</span>
+        <span class="tdrd-proximo-quien">Las especialidades pendientes pueden revisar en paralelo.</span>
         Cuando todos lo validen sin observaciones, pasará a la firma del área usuaria y de su jefe.
         {% elif progreso and progreso.secuencial and progreso.paso_actual %}
         {% set turno_rol = progreso.pasos | selectattr('orden', 'equalto', progreso.paso_actual) | first %}
@@ -145,7 +150,7 @@
         Ya fue validado sin observaciones; quedará conforme al completar la ruta de firmas.
         {% endif %}
     </div>
-    {% if puede_firmar_tdr %}<a class="btn sm tdrd-proximo-btn" href="#firma-tdr">Ir a firmar</a>{% endif %}
+    {% if puede_firmar_tdr %}<a class="btn btn-signature sm tdrd-proximo-btn" href="#firma-tdr">Ir a firmar</a>{% endif %}
 </div>
 {% elif tdr.estado == "CONFORME" and not tdr.expediente_id and not tdr.anexos_confirmados %}
 <div class="notice tdrd-proximo tdrd-proximo-posteriores{{ ' es-mio' if puede_registrar_posteriores else '' }}" role="status">
@@ -234,20 +239,20 @@
 
 <div class="tdrd-layout">
     <div>
-        {# Verificación secuencial: quién verifica y en qué paso va. #}
-        {% if progreso and progreso.secuencial and tdr.estado in ["PENDIENTE_VERIFICACION", "PENDIENTE_FIRMA", "CONFORME"] %}
+        {# Cada especialidad revisa en paralelo; el orden solo organiza la vista. #}
+        {% if progreso and progreso.total and tdr.estado in ["PENDIENTE_VERIFICACION", "PENDIENTE_FIRMA", "CONFORME"] %}
         <div class="card">
-            <span class="eyebrow">Secuencia de validación</span>
+            <span class="eyebrow">Revisiones en paralelo</span>
             <ol class="tdrd-secuencia aprob-timeline" data-tour="td-secuencia">
                 {% for p in progreso.pasos %}
-                {% set es_actual = tdr.estado == "PENDIENTE_VERIFICACION" and p.orden == progreso.paso_actual %}
+                {% set es_actual = tdr.estado == "PENDIENTE_VERIFICACION" and not p.resuelto %}
                 {% set hecho = p.aprobado or tdr.estado in ["PENDIENTE_FIRMA", "CONFORME"] %}
                 <li class="aprob-nivel {{ 'aprobado' if hecho else ('actual' if es_actual else 'en_espera') }}">
                     <span class="aprob-marca" aria-hidden="true">{{ "✓" if hecho else p.orden }}</span>
                     <div class="aprob-cuerpo">
                         <div class="aprob-cabecera">
-                            <b>Paso {{ p.orden }} · {% if p.rol %}{{ p.rol | rol_label }}{% elif p.usuario %}{{ p.usuario.nombre_completo or p.usuario.correo }}{% endif %}</b>
-                            <span class="status {{ 'ok' if hecho else ('info' if es_actual else 'neutral') }}">{% if hecho %}Conforme{% elif es_actual %}Le toca ahora{% else %}En espera{% endif %}</span>
+                            <b>Especialidad {{ p.orden }} · {% if p.rol %}{{ p.rol | rol_label }}{% elif p.usuario %}{{ p.usuario.nombre_completo or p.usuario.correo }}{% endif %}</b>
+                            <span class="status {{ 'error' if p.observado else 'ok' if hecho else ('info' if es_actual else 'neutral') }}">{% if p.observado %}Observado{% elif hecho %}Conforme{% elif es_actual %}Por revisar{% else %}En espera{% endif %}</span>
                         </div>
                     </div>
                 </li>
@@ -384,53 +389,9 @@
 
     <div>
         {% if puede_verificar %}
-        <div class="card tdrd-decision-card">
-            <h2 class="tdrd-h2">¿El documento está conforme?</h2>
-            <p class="hint-text u-mb-12">Revise el contenido del PDF (aún sin firmar). Si lo observa, indique qué debe corregir el área. Las firmas del área usuaria y de su jefe se ponen en el aplicativo cuando todos lo validen.</p>
-            <form class="tdrd-decision" action="/tdr-eett/{{ tdr.id }}/verificar" method="post" id="form-verificar" data-tour="td-verificar" novalidate>
-                <label for="tdrd-observacion">Observaciones (obligatorias para observar el documento)</label>
-                <textarea name="observacion" id="tdrd-observacion" rows="4" aria-describedby="tdrd-observacion-error" placeholder="Indique qué debe corregir el área"></textarea>
-                <p class="tdrd-error" id="tdrd-observacion-error" role="alert" hidden>Escriba la observación para el área antes de observar el documento.</p>
-                <div class="tdrd-decision-btns">
-                    {# Intermedio = queda otra persona sin aprobar además del paso en curso
-                       (no basta paso_actual < total: si se reordenó el flujo, los pasos
-                       siguientes pueden estar ya aprobados). #}
-                    {% set pendientes_despues = (progreso.pasos | rejectattr('aprobado') | rejectattr('orden', 'equalto', progreso.paso_actual) | list) if progreso and progreso.secuencial else [] %}
-                    {% set paso_intermedio = pendientes_despues | length > 0 %}
-                    {% if paso_intermedio %}{% set siguiente_p = pendientes_despues[0] %}{% endif %}
-                    <button class="btn" type="submit" name="decision" value="CONFORME"
-                            data-confirm="{% if paso_intermedio %}¿Dar su conformidad a {{ tdr.codigo }} (paso {{ progreso.paso_actual }} de {{ progreso.total }})? Pasará a {{ (siguiente_p.rol | rol_label) if siguiente_p.rol else (siguiente_p.usuario.nombre_completo or siguiente_p.usuario.correo) }} para el siguiente paso.{% else %}¿Marcar {{ tdr.codigo }} como conforme? Con su conformidad termina la validación y pasa a la firma del área usuaria y de su jefe.{% endif %}"
-                            data-busy-text="Guardando…">Marcar conforme</button>
-                    <button class="btn danger ghost" type="submit" name="decision" value="OBSERVADO" id="tdrd-btn-observar"
-                            data-confirm="¿Observar {{ tdr.codigo }}? El área deberá subir una versión corregida."
-                            data-busy-text="Guardando…">Observar</button>
-                </div>
-            </form>
+        <div id="form-verificar" class="dv-documento">
+        <div id="documento-acciones-vue" data-state='{{ {"id": tdr.id, "canReview": true, "reviewRole": "especialidad asignada", "edition": tdr.edicion, "version": tdr.version, "reviewUrl": "/tdr-eett/" ~ tdr.id ~ "/verificar", "ssomaNotificationOption": opcion_aviso_ssoma | default(false), "fields": [{"value": "general", "label": "Documento en general"}]} | tojson }}'></div>
         </div>
-        <script>
-        (function () {
-            var obs = document.getElementById("tdrd-observacion");
-            var error = document.getElementById("tdrd-observacion-error");
-            var observar = document.getElementById("tdrd-btn-observar");
-            function marcar(invalido) {
-                error.hidden = !invalido;
-                if (invalido) obs.setAttribute("aria-invalid", "true");
-                else obs.removeAttribute("aria-invalid");
-            }
-            // Se valida en el clic (antes del envío) para que no aparezca
-            // la confirmación cuando falta la observación.
-            observar.addEventListener("click", function (event) {
-                if (!obs.value.trim()) {
-                    event.preventDefault();
-                    marcar(true);
-                    obs.focus();
-                }
-            });
-            obs.addEventListener("input", function () {
-                if (obs.value.trim()) marcar(false);
-            });
-        })();
-        </script>
         {% endif %}
 
         {# ---- Versión corregida (área usuaria): un solo formulario, que lleva

@@ -68,6 +68,7 @@ def crear(db: Session, original: TdrFirmado, actor: Usuario, revision_id: int, o
         hash_sha256=original.hash_sha256, tamano_bytes=original.tamano_bytes,
         firma_estado="SIN_FIRMA", datos_json=original.datos_json,
         cargado_por_id=original.cargado_por_id, jefe_area_id=original.jefe_area_id,
+        creador_gerencia=original.creador_gerencia, creador_area=original.creador_area,
         proveedores_nombre_archivo=original.proveedores_nombre_archivo,
         proveedores_url_archivo=original.proveedores_url_archivo,
         proveedores_hash_sha256=original.proveedores_hash_sha256,

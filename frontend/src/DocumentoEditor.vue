@@ -1,23 +1,39 @@
 <script setup>
-import { computed, nextTick, onMounted, onBeforeUnmount, reactive, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, nextTick, onMounted, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import Button from 'primevue/button';
 import Dialog from 'primevue/dialog';
 import InputText from 'primevue/inputtext';
 import Textarea from 'primevue/textarea';
 import ProgressBar from 'primevue/progressbar';
-import { AlertCircle, ArrowLeft, ArrowRight, FileDown, FileText, MessageSquareWarning, Plus, Save, Send, Sparkles } from '@lucide/vue';
+import { AlertCircle, ArrowLeft, ArrowRight, FileDown, FileText, MessageSquareWarning, Save, Send, Sparkles } from '@lucide/vue';
 import DocumentoRichField from './DocumentoRichField.vue';
 import DocumentoFormattedText from './DocumentoFormattedText.vue';
 import DocumentoPreviewTable from './DocumentoPreviewTable.vue';
+import DocumentoEditableTable from './DocumentoEditableTable.vue';
 import DocumentoReviewSections from './DocumentoReviewSections.vue';
 import DocumentoEditorIntro from './DocumentoEditorIntro.vue';
+import DocumentoWordActions from './DocumentoWordActions.vue';
+const DocumentoWordEditor = defineAsyncComponent(() => import('./DocumentoWordEditor.vue'));
 import { richFields } from './documentRichFields.js';
+import { inlineRichText } from './documentRichCodec.js';
+import { requestCurrentProposal } from './documentAiProposal.js';
+import { EditorDraftStore, verifyEditorSession } from './documentDraft.js';
+import { saveWordDraft } from './documentWordNavigation.js';
 
 const props = defineProps({ config: { type: Object, required: true } });
 const c = props.config;
+let recoveryStorage = null;
+try { recoveryStorage = window.sessionStorage; } catch { /* Se muestra un aviso si no se puede guardar. */ }
+const draftStore = new EditorDraftStore({ storage: recoveryStorage, userId: c.autor_id, documentId: c.tid, edition: c.edicion });
+const recovery = ref(null), recoveryStatus = ref('');
+const creationKey = ref(c.clave);
+let draftTimer = null, draftReady = false;
+const completionEnabled = c.completado_ia_habilitado === true;
 const values = reactive({ ...c.datos });
 const tipo = ref(c.datos.tipo || 'TDR');
-const step = ref(0), allSections = ref(false), preview = ref(false), reviewed = ref(false);
+const stepIds = ['inicio', 'objeto', 'entrega', 'condiciones', 'envio'];
+const initialStep = stepIds.indexOf(location.hash.replace(/^#paso-/, ''));
+const step = ref(Math.max(0, initialStep)), allSections = ref(false), preview = ref(false), reviewed = ref(false);
 const responsePrompt = 'Explique cómo atendió la observación';
 const responseDialog = ref(!!c.observado && c.error === responsePrompt);
 const responseError = ref(false);
@@ -37,6 +53,26 @@ let reviewPoll = null;
 const highlightedField = ref('');
 let highlightTimer = null;
 const form = ref(null);
+const wordOpen = ref(false), discardWord = ref(false), confirmWordReset = ref(false);
+const wordDocument = ref({ tid: c.tid, edition: Number(c.edicion) });
+const protectWord = computed(() => c.word_editado && !discardWord.value);
+function openWord() {
+  if (!c.word_editor_disponible || busy.value || aiBusy.value) return;
+  if (dirty.value || discardWord.value || !c.tid) {
+    submit('guardar', true);
+  } else showWord();
+}
+function showWord() {
+  const url = new URL(`/documentos-tecnicos/${wordDocument.value.tid}/editar`, location.origin);
+  url.searchParams.set('word', '1');
+  url.hash = 'paso-envio';
+  history.replaceState(history.state, '', url);
+  wordOpen.value = true;
+}
+function closeWord() {
+  wordOpen.value = false;
+  window.location.replace(`/documentos-tecnicos/${wordDocument.value.tid}/editar?word_guardado=${Date.now()}#paso-envio`);
+}
 const steps = [
   { name: 'Datos generales', detail: 'Necesidad y propósito', keys: ['generales', 'finalidad', 'objetivo'] },
   { name: 'Descripción y alcance', detail: 'Objeto y condiciones técnicas', keys: ['alcance', 'bienes', 'proveedor', 'normas', 'seguros', 'accesorias', 'instalacion', 'garantia', 'muestras'] },
@@ -44,7 +80,6 @@ const steps = [
   { name: 'Requisitos y condiciones', detail: 'Recursos y ejecución', keys: ['recursos', 'consideraciones'] },
   { name: 'Revisar y enviar', detail: 'Última comprobación', keys: [] },
 ];
-const stepIds = ['inicio', 'objeto', 'entrega', 'condiciones', 'envio'];
 const tableFields = new Set(c.tablas);
 const shortFields = new Set(c.cortos);
 const numericFields = new Set(c.numericos);
@@ -66,7 +101,7 @@ function cellError(key, rowIndex, columnIndex) {
     if (values[key].some((other, index) => index !== rowIndex && String(other[0] ?? '').trim() === value)) return 'Este número de ítem ya se usó.';
   }
   if (['descripcion_servicio_items', 'descripcion_bienes_items', 'entregables_descripcion'].includes(key) && /cantidad/i.test(columns[columnIndex] || '') && (!/^\d+(?:\.\d{1,3})?$/.test(value) || Number(value) <= 0 || Number(value) > 999999999)) return 'Ingrese una cantidad positiva con hasta tres decimales.';
-  if (key === 'entregables_descripcion' && /plazo/i.test(columns[columnIndex] || '') && (!/^\d+$/.test(value) || Number(value) < 1)) return 'Ingrese el plazo en días enteros y positivos.';
+  if (key === 'entregables_descripcion' && /plazo/i.test(columns[columnIndex] || '') && /^[+-]?[0-9]+(?:[.,][0-9]+)?$/.test(value) && !/^[1-9][0-9]*$/.test(value)) return 'Indique días enteros positivos o describa la condición del plazo.';
   return '';
 }
 const firstInputError = computed(() => {
@@ -93,8 +128,38 @@ const completion = computed(() => Math.round(filled.value * 100 / Math.max(1, al
 const dirty = ref(false);
 const saved = computed(() => !!c.tid);
 const canAi = computed(() => ['actividad_poi','denominacion','numero_cmn','finalidad_publica','objetivo',tipo.value === 'TDR' ? 'plazo_ejecucion_detalle' : 'plazo'].every(key => String(values[key] || '').trim()));
-watch(values, () => { dirty.value = true; }, { deep: true });
-watch([chief, response, tipo], () => { dirty.value = true; });
+watch(values, changed, { deep: true });
+watch([chief, response, tipo], changed);
+watch(step, index => {
+  const url = new URL(location.href);
+  url.hash = `paso-${stepIds[index]}`;
+  history.replaceState(history.state, '', url);
+  if (dirty.value) changed();
+});
+function changed() {
+  dirty.value = true;
+  if (!draftReady) return;
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(saveRecovery, 300);
+}
+function saveRecovery() {
+  if (!draftReady || !dirty.value) return;
+  const saved = draftStore.save({ values, chief: chief.value, response: response.value,
+    tipo: tipo.value, step: step.value, creationKey: creationKey.value });
+  recoveryStatus.value = saved ? 'Copia de recuperación actualizada en esta pestaña.'
+    : 'No se pudo conservar una copia en este navegador. Guarde el borrador para proteger sus cambios.';
+}
+function restoreRecovery() {
+  const saved = recovery.value;
+  if (!saved || (c.tid && saved.tipo !== c.datos.tipo)) return;
+  tipo.value = saved.tipo;
+  for (const key of Object.keys(c.datos)) if (Object.hasOwn(saved.values, key)) values[key] = saved.values[key];
+  chief.value = saved.chief || ''; response.value = saved.response || '';
+  creationKey.value = saved.creationKey || c.clave;
+  nextTick(() => { step.value = saved.step; });
+  recovery.value = null; dirty.value = true; saveRecovery();
+}
+function discardRecovery() { draftStore.discard(); recovery.value = null; recoveryStatus.value = ''; }
 watch(tipo, next => { values.tipo = next; step.value = 0; allSections.value = false; });
 function rows(key) {
   if (!Array.isArray(values[key]) || !values[key].length) values[key] = [Array(c.columnas[tipo.value][key].length).fill('')];
@@ -119,6 +184,7 @@ function fixedValues(table) { return table.campos.map(key => String(values[key] 
 function fixedTableStyle(table) { return { gridTemplateColumns: `repeat(${table.campos.length}, minmax(125px, 1fr))`, minWidth: `${table.campos.length * 125}px` }; }
 function formatHint(key) {
   if (numericFields.has(key)) return 'Solo números enteros del 1 al 3650.';
+  if (key === 'entregables_descripcion') return 'Complete cada celda y use números de entregable enteros positivos. El plazo admite texto: días, periodicidad o condición de entrega.';
   if (tableFields.has(key)) return ['descripcion_servicio_items', 'descripcion_bienes_items'].includes(key)
     ? 'Complete cada columna: ítem entero, cantidad positiva con hasta tres decimales y descripción en texto.'
     : c.tablas_numeradas?.[tipo.value]?.includes(key)
@@ -139,8 +205,15 @@ function previewParts(line) {
       ? (Array.isArray(values[key]) ? values[key].filter(row => row.some(cell => String(cell || '').trim())).map(row => row.filter(Boolean).join(' · ')).join('; ') : '')
       : String(values[key] || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
     const raw = String(values[key] || '');
-    return { field: key, text: value || c.etiquetas[key] || 'Dato por completar', empty: !value, rich: richFields.has(key), table: tableFields.has(key), inline: !!line.replace(/\{\{[^}]+\}\}/g, '').trim() && !/[\r\n]/.test(raw) && !/^(?:\[\[p:|\s*(?:## |\d+[.)]\s|[-•]\s))/.test(raw) };
+    const fragment = inlineRichText(raw);
+    return { field: key, text: value || c.etiquetas[key] || 'Dato por completar', empty: !value,
+      rich: richFields.has(key), table: tableFields.has(key),
+      inline: !!line.replace(/\{\{[^}]+\}\}/g, '').trim() && !!fragment, alignment: fragment?.alignment };
   });
+}
+function previewLineStyle(line) {
+  const part = previewParts(line).find(part => part.rich && !part.empty && part.inline && part.alignment);
+  return part ? { textAlign: part.alignment } : undefined;
 }
 function previewRows(section) {
   let lines = [...(c.vista_editor?.[tipo.value]?.[section] || [])];
@@ -213,7 +286,7 @@ function validate() {
   if (c.observado && !response.value.trim()) errors.push('Explique cómo atendió la observación');
   return errors;
 }
-function submit(action) {
+function submit(action, openAfterSave = false) {
   message.value = '';
   if (firstInputError.value) { message.value = firstInputError.value.message; focusField(firstInputError.value.key); return; }
   if (action === 'enviar') {
@@ -222,7 +295,7 @@ function submit(action) {
     if (errors.length) { message.value = errors[0]; step.value = 4; window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
     reviewed.value = false; preview.value = true; return;
   }
-  post('guardar');
+  post('guardar', openAfterSave);
 }
 function continueWithResponse() {
   if (!response.value.trim()) { responseError.value = true; return; }
@@ -230,15 +303,31 @@ function continueWithResponse() {
   responseDialog.value = false;
   submit('enviar');
 }
-function post(action) {
+async function post(action, openAfterSave = false) {
+  if (busy.value) return;
+  saveRecovery();
   busy.value = true;
-  const field = form.value.querySelector('[name="accion"]'); field.value = action;
-  form.value.querySelector('[name="revision_confirmada"]').value = action === 'enviar' ? '1' : '';
-  dirty.value = false;
-  HTMLFormElement.prototype.submit.call(form.value);
+  try {
+    await verifyEditorSession(c.autor_id);
+    form.value.querySelector('[name="accion"]').value = action;
+    form.value.querySelector('[name="revision_confirmada"]').value = action === 'enviar' ? '1' : '';
+    if (openAfterSave) {
+      wordDocument.value = await saveWordDraft(new FormData(form.value), { userId: c.autor_id, documentId: c.tid });
+      dirty.value = false; busy.value = false; showWord();
+      return;
+    }
+    dirty.value = false;
+    HTMLFormElement.prototype.submit.call(form.value);
+  } catch (error) {
+    busy.value = false; message.value = error.message;
+    if (openAfterSave) {
+      await nextTick();
+      form.value?.closest('.de-app')?.querySelector('.de-alert')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
+  }
 }
 async function suggest() {
-  if (!canAi.value || aiBusy.value) return;
+  if (!completionEnabled || !c.ia_disponible || !canAi.value || aiBusy.value) return;
   aiBusy.value = true; aiMessage.value = 'Preparando la propuesta…';
   let applied = 0;
   try {
@@ -247,9 +336,7 @@ async function suggest() {
     let pending = [];
     for (let attempt = 0; attempt < 3; attempt++) {
       if (attempt) aiMessage.value = `Se completaron ${applied} campos. Revisando los pendientes…`;
-      const responseAi = await fetch('/documentos-tecnicos/ia/completar', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tipo: requestedType, paso: stepIds[requestedStep], tid: c.tid || '', datos: { ...values, tipo: requestedType } }) });
-      const result = await responseAi.json();
-      if (!responseAi.ok) throw new Error(result.detail || 'No se pudo obtener la propuesta.');
+      const result = await requestCurrentProposal({ tipo: requestedType, paso: stepIds[requestedStep], tid: c.tid || '', datos: { ...values, tipo: requestedType } }, () => ({ ...values, tipo: tipo.value }));
       let added = 0;
       Object.entries(result.campos || {}).forEach(([key, value]) => {
         const belongs = groups.value[requestedStep].sections.some(section => section[2].includes(key));
@@ -266,7 +353,7 @@ async function suggest() {
   } catch (error) { aiMessage.value = applied ? `${applied} campos completados. No se pudo continuar con los restantes: ${error.message || 'error de conexión'}` : error.message || 'No se pudo consultar la asistencia.'; }
   finally { aiBusy.value = false; }
 }
-function unload(event) { if (dirty.value && !busy.value) { event.preventDefault(); event.returnValue = ''; } }
+function unload(event) { saveRecovery(); if (dirty.value && !busy.value) { event.preventDefault(); event.returnValue = ''; } }
 async function loadReviewAi() {
   if (!reviewToken.value && !c.tid) return;
   try {
@@ -333,21 +420,35 @@ async function startReviewAi() {
   } catch (error) { reviewAiError.value = error.message; }
   finally { aiBusy.value = false; }
 }
-onMounted(() => {
+onMounted(async () => {
+  await nextTick();
   dirty.value = false;
+  recovery.value = draftStore.read();
+  draftReady = true;
   window.addEventListener('beforeunload', unload);
+  window.addEventListener('pagehide', saveRecovery);
   loadReviewAi();
   const hash = decodeURIComponent(location.hash.slice(1));
   const index = stepIds.indexOf(hash.replace(/^paso-/, ''));
   if (index >= 0) step.value = index;
   else if (hash && (allKeys.value.includes(hash) || hash === 'dt-respuesta')) focusField(hash);
   else if (c.observado && c.campo_observado) focusField(c.campo_observado);
+  if (c.word_editor_disponible && c.tid && new URLSearchParams(location.search).get('word') === '1') {
+    step.value = 4;
+    wordOpen.value = true;
+  }
 });
-onBeforeUnmount(() => { window.removeEventListener('beforeunload', unload); clearTimeout(reviewPoll); clearTimeout(highlightTimer); });
+onBeforeUnmount(() => { saveRecovery(); window.removeEventListener('beforeunload', unload); window.removeEventListener('pagehide', saveRecovery); clearTimeout(draftTimer); clearTimeout(reviewPoll); clearTimeout(highlightTimer); });
 </script>
 
 <template>
   <div class="de-app" :data-document-type="tipo">
+    <section v-if="recovery" class="de-recovery" role="status">
+      <div><strong>Hay una copia de recuperación de este documento</strong><p>Puede recuperar lo escrito en esta pestaña. Reemplazará los datos visibles del formulario; no se enviará a revisión.</p></div>
+      <Button type="button" label="Recuperar lo escrito" @click="restoreRecovery" />
+      <Button type="button" label="Descartar copia" severity="secondary" outlined @click="discardRecovery" />
+    </section>
+    <p v-if="recoveryStatus" class="de-recovery-status" role="status">{{ recoveryStatus }}</p>
     <DocumentoEditorIntro mode="editor" :editing="!!c.tid" :back-url="c.tid ? `/documentos-tecnicos/${c.tid}` : '/tdr-eett'" :filled="filled" :total="allKeys.length" :completion="completion" />
     <div v-if="message" class="de-alert" role="alert">{{ message }}<Button text severity="secondary" label="Cerrar" size="small" @click="message = ''" /></div>
     <section v-if="c.observado" class="de-correction-banner" aria-labelledby="de-correction-title">
@@ -360,26 +461,30 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', unload); clea
       </div>
       <Button v-if="c.campo_observado && c.campo_observado !== 'general'" type="button" class="de-correction-banner__action" severity="secondary" outlined @click="focusField(c.campo_observado)"><span>Ir al campo observado</span><ArrowRight :size="16" aria-hidden="true" /></Button>
     </section>
-    <form ref="form" action="/documentos-tecnicos/guardar" method="post" novalidate @submit.prevent="submit('guardar')">
-      <input type="hidden" name="accion" value="guardar"><input type="hidden" name="revision_previa" value="1"><input type="hidden" name="revision_confirmada" value=""><input type="hidden" name="paso_ui" :value="stepIds[step]"><input type="hidden" name="tid" :value="c.tid || ''"><input type="hidden" name="edicion" :value="c.edicion"><input type="hidden" name="clave" :value="c.clave"><input type="hidden" name="dias" :value="c.revision[tipo].dias"><input type="hidden" name="revisar_ssoma" :value="c.revision[tipo].revisar_ssoma ? '1' : '0'"><input type="hidden" name="jefe_area_id" :value="chief"><input type="hidden" name="respuesta" :value="response">
+    <form ref="form" action="/documentos-tecnicos/guardar" method="post" :inert="busy" :aria-busy="busy" novalidate @submit.prevent="submit('guardar')">
+      <input type="hidden" name="abrir_word" value=""><input type="hidden" name="descartar_word" :value="discardWord ? '1' : ''">
+      <input type="hidden" name="accion" value="guardar"><input type="hidden" name="revision_previa" value="1"><input type="hidden" name="revision_confirmada" value=""><input type="hidden" name="paso_ui" :value="stepIds[step]"><input type="hidden" name="tid" :value="c.tid || ''"><input type="hidden" name="edicion" :value="c.edicion"><input type="hidden" name="clave" :value="creationKey"><input type="hidden" name="dias" :value="c.revision[tipo].dias"><input type="hidden" name="revisar_ssoma" :value="c.revision[tipo].revisar_ssoma ? '1' : '0'"><input type="hidden" name="jefe_area_id" :value="chief"><input type="hidden" name="respuesta" :value="response">
       <div class="de-type"><div><strong>Tipo de documento</strong><span>Elija según el objeto de contratación.</span></div><div class="de-type__choices"><button type="button" :class="{active: tipo === 'TDR'}" :disabled="!!c.tid" @click="tipo = 'TDR'"><b>TDR</b><small>Servicios</small></button><button type="button" :class="{active: tipo === 'EETT'}" :disabled="!!c.tid" @click="tipo = 'EETT'"><b>EETT</b><small>Bienes</small></button></div><input type="hidden" name="tipo" :value="tipo"></div>
-      <div class="de-template-guide"><div><strong>Vea dónde queda cada dato</strong><p>Al escribir, la vista del apartado muestra el dato resaltado en su lugar dentro de la plantilla.</p></div></div>
+      <div v-if="step < 4 && !protectWord" class="de-template-guide"><div><strong>Vea dónde queda cada dato</strong><p>Al escribir, la vista del apartado muestra el dato resaltado en su lugar dentro de la plantilla.</p></div></div>
       <div class="de-progress" aria-label="Avance del documento"><div class="de-progress__copy"><span class="de-progress__icon" aria-hidden="true">✓</span><div><span class="de-eyebrow">AVANCE DEL DOCUMENTO</span><strong>{{ filled }} de {{ allKeys.length }} apartados con información</strong></div></div><div class="de-progress__status"><span>{{ completion }} %</span><ProgressBar :value="completion" :showValue="false" aria-label="Porcentaje de apartados con información" /></div><a v-if="saved && !dirty" :href="`/documentos-tecnicos/${c.tid}/vista-previa`" target="_blank" rel="noopener">Ver PDF guardado ↗</a></div>
       <nav class="de-steps" aria-label="Pasos de elaboración"><button v-for="(item, index) in steps" :key="item.name" type="button" :class="{active: step === index}" :aria-current="step === index ? 'step' : undefined" @click="go(index)"><span>{{ index + 1 }}</span><strong>{{ item.name }}</strong><small>{{ item.detail }}</small></button></nav>
       <div class="de-layout">
         <main class="de-panel">
           <div class="de-panel__head"><div><span class="de-eyebrow">{{ step < 4 ? `PASO ${step + 1} DE 4` : 'COMPROBACIÓN FINAL' }}</span><h2>{{ steps[step].name }}</h2><p>{{ steps[step].detail }}</p></div><Button v-if="step < 4" :label="allSections ? 'Ver por pasos' : 'Ver todo'" severity="secondary" outlined size="small" @click="allSections = !allSections" /></div>
-          <div v-show="step < 4"><div v-if="step > 0 && !allSections" class="de-assist"><div><strong>Asistencia para este paso</strong><p>La IA propone contenido para campos vacíos. Revíselo antes de guardar.</p></div><Button type="button" label="Completar con IA" :disabled="!canAi || !c.ia_disponible || aiBusy" :loading="aiBusy" @click="suggest" /></div><p v-if="aiMessage" class="de-ai-message" role="status">{{ aiMessage }}</p>
+          <DocumentoWordActions v-if="step === 4 && (protectWord || c.word_editor_disponible)"
+            :manual="protectWord" :available="!!c.word_editor_disponible" :busy="busy || aiBusy || !!exportBusy"
+            @edit="openWord" @reset="confirmWordReset = true" />
+          <div v-show="step < 4" :inert="protectWord" :aria-disabled="protectWord || undefined"><div v-if="completionEnabled && step > 0 && !allSections" class="de-assist"><div><strong>Asistencia para este paso</strong><p>La IA propone contenido para campos vacíos. Revíselo antes de guardar.</p></div><Button type="button" label="Completar con IA" :disabled="!canAi || !c.ia_disponible || aiBusy" :loading="aiBusy" @click="suggest" /></div><p v-if="completionEnabled && aiMessage" class="de-ai-message" role="status">{{ aiMessage }}</p>
             <div v-for="group in groups" v-show="allSections || group.index === step" :key="group.name"><section v-for="section in group.sections" :key="section[0]" class="de-section" :id="`sec-${section[0]}`"><h3 v-if="!duplicateTitle(section) && section[0] !== 'generales'">{{ cleanTitle(section[1]) }}</h3><div class="de-section__workspace" :class="{ 'de-section__workspace--guided': c.vista_editor?.[tipo]?.[section[0]]?.length, 'de-section__workspace--table': !!fixedTables[section[0]]?.length || section[2].some(key => tableFields.has(key)) }"><div class="de-section__inputs"><p v-if="c.vista_editor?.[tipo]?.[section[0]]?.length" class="de-section__column-label">Escriba los datos de este apartado</p><p v-if="section[0] === 'consideraciones'" class="de-section__note">Complete solo los datos que correspondan a su contratación.</p>
               <div v-for="table in fixedTables[section[0]] || []" :key="table.id" class="de-field de-field--financial"><label>{{ table.titulo }}</label><div class="de-fin-table__scroll"><div class="de-fin-table de-fin-table--edit" role="table" :aria-label="table.titulo" :style="fixedTableStyle(table)"><div v-for="(column, index) in table.columnas" :key="`head-${index}`" class="de-fin-table__head" role="columnheader">{{ column }}</div><div v-for="(key, index) in table.campos" :key="key" :data-field-key="key" class="de-fin-table__cell" :class="{ 'de-field--flash': highlightedField === key }" role="cell"><Textarea :id="key" v-model="values[key]" :name="key" :aria-label="table.columnas[index]" rows="2" maxlength="500" autoResize /></div></div></div></div>
               <div class="de-fields" :class="{'de-fields--general': section[0] === 'generales'}"><div v-for="key in section[2].filter(key => !fixedKeys(section[0]).has(key))" :key="key" :data-field-key="key" class="de-field" :class="{'de-field--wide': !shortFields.has(key) || tableFields.has(key), 'de-field--rich': richFields.has(key), 'de-field--flash': highlightedField === key, 'de-field--invalid': fieldError(key) || (tableFields.has(key) && rows(key).some((row, ri) => row.some((_, ci) => cellError(key, ri, ci))))}"><label :for="key">{{ c.etiquetas[key] }}</label>
-                <template v-if="tableFields.has(key)"><div class="de-table-wrap"><table :aria-label="c.etiquetas[key]"><thead><tr><th v-for="column in c.columnas[tipo][key]" :key="column">{{ column }}</th><th>Acción</th></tr></thead><tbody><tr v-for="(row, rowIndex) in rows(key)" :key="rowIndex"><td v-for="(column, columnIndex) in c.columnas[tipo][key]" :key="columnIndex"><Textarea v-model="row[columnIndex]" :name="`${key}__${columnIndex}`" :aria-label="`${column}, fila ${rowIndex + 1}`" :aria-invalid="!!cellError(key, rowIndex, columnIndex)" :class="{ 'de-input-invalid': cellError(key, rowIndex, columnIndex) }" rows="2" maxlength="1500" autoResize /><small v-if="cellError(key, rowIndex, columnIndex)" class="de-field__error" role="alert">{{ cellError(key, rowIndex, columnIndex) }}</small></td><td><Button type="button" label="Quitar" severity="secondary" text size="small" @click="removeRow(key, rowIndex)" /></td></tr></tbody></table></div><Button type="button" severity="secondary" outlined size="small" @click="addRow(key)"><Plus :size="16" aria-hidden="true" /> Añadir fila</Button></template>
+                <DocumentoEditableTable v-if="tableFields.has(key)" :field="key" :label="c.etiquetas[key]" :columns="c.columnas[tipo][key]" :rows="rows(key)" :numbered="!!c.tablas_numeradas?.[tipo]?.includes(key)" :can-add="rows(key).length < 150" :cell-error="(ri, ci) => cellError(key, ri, ci)" @update-cell="(ri, ci, value) => values[key][ri][ci] = value" @add="addRow(key)" @remove="removeRow(key, $event)" />
                 <template v-else-if="key === 'area_usuaria'"><select :id="key" v-model="values[key]" :name="key"><option value="">Seleccione un área</option><option v-for="area in c.areas" :key="area.valor" :value="area.valor">{{ area.etiqueta }}</option></select></template>
                 <template v-else-if="richFields.has(key)"><DocumentoRichField :id="key" v-model="values[key]" :label="c.etiquetas[key]" /><input type="hidden" :name="key" :value="values[key] || ''"></template>
                 <InputText v-else-if="shortFields.has(key) || numericFields.has(key)" :id="key" v-model="values[key]" :name="key" :type="'text'" :maxlength="numericFields.has(key) ? undefined : 500" :min="numericFields.has(key) ? 1 : undefined" :max="numericFields.has(key) ? 3650 : undefined" :step="numericFields.has(key) ? 1 : undefined" :inputmode="numericFields.has(key) ? 'numeric' : key === 'monto' ? 'decimal' : undefined" :aria-invalid="!!fieldError(key)" :aria-describedby="fieldError(key) ? `${key}-error` : undefined" :class="{ 'de-input-invalid': fieldError(key) }" />
                 <Textarea v-else :id="key" v-model="values[key]" :name="key" rows="4" maxlength="12000" autoResize />
                 <small v-if="fieldError(key)" :id="`${key}-error`" class="de-field__error" role="alert">{{ fieldError(key) }}</small><small v-else-if="key !== 'area_usuaria'" class="de-field__format">{{ formatHint(key) }}</small>
-              </div></div></div><aside v-if="c.vista_editor?.[tipo]?.[section[0]]?.length" class="de-fixed de-live-preview" :aria-label="`Ubicación de datos en ${section[1]}`"><div class="de-fixed__heading"><span>Así queda en el documento</span><small>Vea cada dato en su lugar. Los títulos, las negritas y las listas conservan su formato.</small></div><div class="de-live-preview__paper"><div v-for="(line, index) in previewRows(section[0])" :key="index" class="de-live-preview__line" :class="{ 'de-live-preview__line--bullet': line.startsWith('- '), 'de-live-preview__line--disc': line.startsWith('* '), 'de-live-preview__line--heading': line.startsWith('## ') }"><template v-for="(part, partIndex) in previewParts(line.startsWith('- ') || line.startsWith('* ') || line.startsWith('## ') ? line.slice(2) : line)" :key="partIndex"><div v-if="part.fixedTable" class="de-fin-preview"><strong>{{ part.fixedTable.titulo }}</strong><div class="de-fin-table__scroll"><div class="de-fin-table" role="table" :aria-label="part.fixedTable.titulo" :style="fixedTableStyle(part.fixedTable)"><div v-for="(column, index) in part.fixedTable.columnas" :key="`head-${index}`" class="de-fin-table__head" role="columnheader">{{ column }}</div><div v-if="!fixedValues(part.fixedTable).some(value => value.trim())" class="de-fin-table__empty" role="row">Complete los campos para ver el cuadro.</div><div v-for="(value, index) in fixedValues(part.fixedTable).some(value => value.trim()) ? fixedValues(part.fixedTable) : []" :key="index" class="de-fin-table__cell" role="cell">{{ value || '\u2014' }}</div></div></div></div><DocumentoPreviewTable v-else-if="part.table" :label="c.etiquetas[part.field] || part.field" :show-title="previewTableTitle(section[0], index)" :columns="c.columnas[tipo][part.field]" :rows="values[part.field] || []" /><span v-else-if="part.rich && !part.empty && part.inline" class="de-live-preview__inline"><DocumentoFormattedText :text="String(values[part.field] || '')" inline-mode /></span><div v-else-if="part.rich && !part.empty" class="de-live-preview__entry" :class="{ 'de-live-preview__entry--list': part.field === 'documentacion_pago' }"><DocumentoFormattedText :text="String(values[part.field] || '')" /></div><span v-else-if="part.rich" class="de-live-preview__placeholder">{{ part.text }}</span><mark v-else-if="part.field" :class="{ 'is-empty': part.empty }" :title="c.etiquetas[part.field] || part.field">{{ part.text }}</mark><span v-else>{{ part.text }}</span></template></div></div></aside></div>
+              </div></div></div><aside v-if="c.vista_editor?.[tipo]?.[section[0]]?.length" class="de-fixed de-live-preview" :aria-label="`Ubicación de datos en ${section[1]}`"><div class="de-fixed__heading"><span>Así queda en el documento</span><small>Vea cada dato en su lugar. Los títulos, las negritas y las listas conservan su formato.</small></div><div class="de-live-preview__paper"><h4 v-if="section[0] !== 'generales'" class="de-live-preview__title">{{ section[2].length === 1 ? c.etiquetas[section[2][0]] || cleanTitle(section[1]) : cleanTitle(section[1]) }}</h4><div v-for="(line, index) in previewRows(section[0])" :key="index" class="de-live-preview__line" :style="previewLineStyle(line)" :class="{ 'de-live-preview__line--bullet': line.startsWith('- '), 'de-live-preview__line--disc': line.startsWith('* '), 'de-live-preview__line--heading': line.startsWith('## ') }"><template v-for="(part, partIndex) in previewParts(line.startsWith('- ') || line.startsWith('* ') || line.startsWith('## ') ? line.slice(2) : line)" :key="partIndex"><div v-if="part.fixedTable" class="de-fin-preview"><strong>{{ part.fixedTable.titulo }}</strong><div class="de-fin-table__scroll"><div class="de-fin-table" role="table" :aria-label="part.fixedTable.titulo" :style="fixedTableStyle(part.fixedTable)"><div v-for="(column, index) in part.fixedTable.columnas" :key="`head-${index}`" class="de-fin-table__head" role="columnheader">{{ column }}</div><div v-if="!fixedValues(part.fixedTable).some(value => value.trim())" class="de-fin-table__empty" role="row">Complete los campos para ver el cuadro.</div><div v-for="(value, index) in fixedValues(part.fixedTable).some(value => value.trim()) ? fixedValues(part.fixedTable) : []" :key="index" class="de-fin-table__cell" role="cell">{{ value || '\u2014' }}</div></div></div></div><DocumentoPreviewTable v-else-if="part.table" :label="c.etiquetas[part.field] || part.field" :show-title="previewTableTitle(section[0], index)" :columns="c.columnas[tipo][part.field]" :rows="values[part.field] || []" /><span v-else-if="part.rich && !part.empty && part.inline" class="de-live-preview__inline"><DocumentoFormattedText :text="String(values[part.field] || '')" inline-mode /></span><div v-else-if="part.rich && !part.empty" class="de-live-preview__entry" :class="{ 'de-live-preview__entry--list': part.field === 'documentacion_pago' }"><DocumentoFormattedText :text="String(values[part.field] || '')" /></div><span v-else-if="part.rich" class="de-live-preview__placeholder">{{ part.text }}</span><mark v-else-if="part.field" :class="{ 'is-empty': part.empty }" :title="c.etiquetas[part.field] || part.field">{{ part.text }}</mark><span v-else>{{ part.text }}</span></template></div></div></aside></div>
             </section></div>
           </div>
           <div v-if="step === 4" class="de-review-layout"><div class="de-review"><div class="de-review__intro"><strong>Antes de enviar</strong><p>Revise las secciones con datos, las cláusulas institucionales y la ruta de firma configurada.</p></div><div class="de-summary"><span>{{ filled }} apartados con información</span><span>{{ allKeys.length - filled }} apartados opcionales vacíos</span></div><DocumentoReviewSections :groups="reviewGroups" :values="values" :labels="c.etiquetas" :columns="c.columnas[tipo]" :rich-fields="richFields" :table-fields="tableFields" @edit="focusField" /><details><summary>Cláusulas institucionales incluidas</summary><p v-for="(clause, index) in c.clausulas[tipo]" :key="index">{{ clause }}</p></details><div v-if="needsChief" class="de-chief"><label for="jefe_area_id">Jefe que firmará el documento</label><select id="jefe_area_id" v-model="chief"><option value="">Seleccione un jefe activo</option><option v-for="person in c.jefes" :key="person.id" :value="String(person.id)">{{ person.nombre }}</option></select><p>El plazo de revisión es de {{ c.revision[tipo].dias }} días calendario por especialidad.</p></div><div v-if="c.observado" class="de-response-summary"><div><strong>Respuesta a la observación</strong><p>{{ response.trim() || 'Indique cómo atendió la corrección antes de enviar el documento.' }}</p></div><Button type="button" :label="response.trim() ? 'Editar respuesta' : 'Escribir respuesta'" severity="secondary" outlined size="small" @click="responseDialog = true" /></div></div>
@@ -394,6 +499,11 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', unload); clea
 <footer class="de-actions"><span>{{ dirty ? 'Cambios sin guardar' : saved ? 'Sin cambios pendientes' : 'Borrador sin guardar' }}</span><div><Button v-if="step > 0" type="button" class="de-btn de-btn--back" severity="secondary" outlined @click="go(step - 1)"><ArrowLeft :size="17" aria-hidden="true" /><span>Anterior</span></Button><Button type="button" class="de-btn de-btn--save" severity="secondary" outlined :loading="busy" @click="submit('guardar')"><Save :size="17" aria-hidden="true" /><span>Guardar borrador</span></Button><Button v-if="step < 4" type="button" class="de-btn de-btn--primary" @click="go(step + 1)"><span>{{ step === 3 ? 'Revisar y enviar' : 'Continuar' }}</span><ArrowRight :size="17" aria-hidden="true" /></Button><Button v-else type="button" class="de-btn de-btn--primary" :loading="busy" @click="submit('enviar')"><span>Revisar y enviar</span><Send :size="17" aria-hidden="true" /></Button></div></footer>
         </main></div>
     </form>
+    <DocumentoWordEditor v-if="wordOpen" :tid="wordDocument.tid" :edition="wordDocument.edition" :user="Number(c.autor_id)" @closed="closeWord" @saved="closeWord" />
+    <Dialog v-model:visible="confirmWordReset" modal header="Volver al formulario" :style="{ width: 'min(520px, 94vw)' }">
+      <p>Al guardar, el documento se generará de nuevo desde los campos del formulario. Los cambios realizados directamente en Word dejarán de usarse; su copia anterior permanecerá en el historial.</p>
+      <template #footer><Button type="button" label="Conservar Word editado" severity="secondary" outlined @click="confirmWordReset = false" /><Button type="button" label="Editar desde el formulario" @click="discardWord = true; confirmWordReset = false; changed()" /></template>
+    </Dialog>
     <Dialog v-model:visible="responseDialog" modal class="de-response-dialog" :style="{ width: 'min(600px, 94vw)' }" @show="nextTick(() => document.getElementById('respuesta-modal')?.focus())">
       <template #header><div class="de-response-dialog__header"><span class="de-response-dialog__header-icon" aria-hidden="true"><MessageSquareWarning :size="22" /></span><div><span class="de-response-dialog__eyebrow">DOCUMENTO OBSERVADO</span><h2>Explique cómo atendió la observación</h2><p>Describa el cambio realizado antes de volver a enviar el documento.</p></div></div></template>
       <div class="de-response-dialog__body">
@@ -431,6 +541,9 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', unload); clea
 </template>
 
 <style>
+.de-recovery{display:flex;align-items:center;flex-wrap:wrap;gap:12px;padding:18px;border:1px solid var(--info-bd);border-radius:12px;background:var(--info-bg);color:var(--c-text)}
+.de-recovery>div{flex:1;min-width:220px}.de-recovery p{margin:6px 0 0;font-size:13px;line-height:1.5;color:var(--c-muted)}
+.de-recovery-status{margin:0;padding:10px 14px;border-radius:9px;background:var(--c-surface-2);color:var(--c-muted);font-size:12px;line-height:1.5}
 @keyframes de-field-attention{0%,100%{box-shadow:0 0 0 0 rgba(0,133,119,0);background-color:transparent}18%,58%{box-shadow:0 0 0 5px rgba(0,133,119,.2);background-color:rgba(0,133,119,.08)}38%,78%{box-shadow:0 0 0 2px rgba(0,133,119,.38);background-color:rgba(0,133,119,.13)}}
 .de-field.de-field--flash,.de-fin-table__cell.de-field--flash{position:relative;z-index:1;border-radius:10px;animation:de-field-attention 1.35s ease-in-out 2;scroll-margin-top:100px}
 @media(prefers-reduced-motion:reduce){.de-field.de-field--flash,.de-fin-table__cell.de-field--flash{animation:none;outline:3px solid #087f72;outline-offset:4px;background:rgba(0,133,119,.1)}}
@@ -473,4 +586,6 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', unload); clea
 .de-response-dialog .p-dialog-footer{display:flex;justify-content:flex-end;gap:10px;padding:17px 26px 24px;background:var(--c-surface,#fff)}
 .de-response-dialog .p-dialog-footer .p-button{display:inline-flex;justify-content:center;align-items:center;gap:8px;min-height:42px;border-radius:9px;font-weight:700}
 @media(max-width:600px){.de-response-summary{align-items:stretch;flex-direction:column}.de-response-summary .p-button{width:100%}.de-response-dialog .p-dialog-header{padding:18px}.de-response-dialog__header-icon{width:37px;height:37px}.de-response-dialog__header h2{font-size:17px}.de-response-dialog .p-dialog-content{padding:18px 18px 4px}.de-response-dialog .p-dialog-footer{flex-direction:column-reverse;padding:16px 18px 20px}.de-response-dialog .p-dialog-footer .p-button{width:100%}}
+.de-live-preview__title{margin:0 0 14px;color:var(--de-ink);font-size:14px;font-weight:700;line-height:1.4}
 </style>
+<style src="./documentReviewTheme.css"></style>

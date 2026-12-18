@@ -1,38 +1,42 @@
 ﻿{% extends "base.html" %}
 {% block heading %}Flujos de aprobación{% endblock %}
-{% block subheading %}Configure el orden de quienes revisan y aprueban cada expediente.{% endblock %}
+{% block subheading %}Configure las especialidades que revisan en paralelo y las rutas que requieren orden.{% endblock %}
+{% block page_styles %}<link rel="stylesheet" href="/static/vue/notificaciones_ssoma.css?v={{ static_version('vue/notificaciones_ssoma.css') }}">{% endblock %}
 {% block content %}
 
 <section class="fl-config-intro ds-page-feature" aria-labelledby="fl-config-titulo">
     <div><span class="ux-kicker">Configuración de trámites</span><h2 id="fl-config-titulo">Flujos de aprobación y firma</h2>
-    <p>Defina quién revisa, aprueba y firma cada documento, y en qué orden participa.</p></div>
-    <nav aria-label="Secciones de flujos"><a href="#reglas-documentos"><span>1</span>Revisión TDR/EETT</a><a href="#flujo-ficha"><span>2</span>Aprobación de ficha</a><a href="#rutas-firma"><span>3</span>Firmas digitales</a><a href="#flujo-expediente"><span>4</span>Aprobación del expediente</a></nav>
+    <p>Defina quién participa en cada trámite. La revisión técnica es paralela; las firmas y aprobaciones conservan su orden.</p></div>
+    <nav aria-label="Secciones de flujos"><a href="#reglas-documentos"><span>1</span>Revisión TDR/EETT</a><a href="#notificaciones-ssoma"><span>2</span>Avisos SSOMA</a><a href="#flujo-ficha"><span>3</span>Aprobación de ficha</a><a href="#rutas-firma"><span>4</span>Firmas digitales</a><a href="#flujo-expediente"><span>5</span>Aprobación del expediente</a></nav>
 </section>
 <div class="fl-config-contexto"><p><b>Roles</b> define qué puede hacer cada persona. <b>Flujos</b> define cuándo interviene.</p><a href="/admin/usuarios">Asignar roles</a></div>
 
 <section class="card fl-config-card" id="reglas-documentos" aria-labelledby="fl-revision-titulo">
-    <div class="fl-config-head"><div><span class="ux-kicker">Documentos técnicos</span><h2 id="fl-revision-titulo">Ruta de revisión</h2><p>Se aplica por igual a TDR/EETT elaborados en la aplicación y subidos como PDF. Elija las especialidades y su plazo; cada documento sigue estos pasos antes de firmarse.</p></div></div>
+    <div class="fl-config-head"><div><span class="ux-kicker">Documentos técnicos</span><h2 id="fl-revision-titulo">Especialidades que revisan en paralelo</h2><p>Se aplica por igual a TDR/EETT elaborados en la aplicación y subidos como PDF. Todas reciben el documento al mismo tiempo, cada una con su propio plazo. El documento pasa a firma cuando todas dan conformidad.</p></div></div>
     {% if not revision_documentos.TDR.pasos or not revision_documentos.EETT.pasos %}
-    <p class="notice warning" role="status">Hay tipos de documento sin ruta de revisión configurada. Defina al menos un paso para TDR y otro para EETT antes de enviarlos a revisión.</p>
+    <p class="notice warning" role="status">Hay tipos de documento sin especialidades configuradas. Defina al menos una para TDR y otra para EETT antes de enviarlos a revisión.</p>
     {% endif %}
-    <form action="/admin/flujos/rutas-revision" method="post" class="fl-config-form" data-fl-rutas>
+    <form action="/admin/flujos/rutas-revision" method="post" class="fl-config-form" data-fl-rutas data-fl-paralelo>
         {% for tipo, nombre in [('TDR','Servicios'),('EETT','Bienes')] %}
         <fieldset class="fl-ruta" data-fl-ruta="{{ tipo }}"><legend><strong>{{ tipo }}</strong><span>{{ nombre }}</span></legend>
             <div class="fl-ruta-pasos" data-fl-pasos>
             {% for paso in revision_documentos[tipo].pasos or [{'rol':'','dias':2}] %}
-                <div class="fl-ruta-fila"><span class="fl-ruta-num" aria-hidden="true">{{ loop.index }}</span>
+                <div class="fl-ruta-fila">
                     <label>Especialidad<select name="rol_{{ tipo | lower }}" required><option value="">Seleccione una especialidad</option>{% for especialidad in especialidades_revision %}<option value="{{ especialidad.rol }}" {% if paso.rol == especialidad.rol %}selected{% endif %}>{{ especialidad.nombre }}</option>{% endfor %}</select></label>
-                    <label>Plazo en días calendario<input type="number" name="dias_{{ tipo | lower }}_paso" min="1" max="365" value="{{ paso.dias }}" required></label>
-                    <button type="button" class="fl-btn quitar" data-fl-quitar aria-label="Quitar paso">Quitar</button>
+                    <label>Plazo propio (días calendario)<input type="number" name="dias_{{ tipo | lower }}_paso" min="1" max="365" value="{{ paso.dias }}" required></label>
+                    <button type="button" class="fl-btn quitar" data-fl-quitar aria-label="Quitar especialidad">Quitar</button>
                 </div>
             {% endfor %}
             </div>
             <button type="button" class="btn ghost sm" data-fl-agregar>Agregar especialidad</button>
         </fieldset>
         {% endfor %}
-        <div class="fl-config-actions"><p>Los documentos ya revisados conservan su historial. Los que aún están en revisión pueden adoptar la nueva ruta.</p><button type="submit" class="btn" data-busy-text="Guardando rutas…">Guardar rutas de revisión</button></div>
+        <div class="fl-config-actions"><p>El orden de esta lista no determina turnos. Los documentos ya revisados conservan su historial; los que siguen en revisión adoptan cambios de especialidad o plazo.</p><button type="submit" class="btn" data-busy-text="Guardando especialidades…">Guardar especialidades</button></div>
     </form>
 </section>
+
+<div id="ssoma-config-vue" data-state='{{ configuracion_aviso_ssoma | tojson }}'></div>
+<script type="module" src="/static/vue/notificaciones_ssoma.js?v={{ static_version('vue/notificaciones_ssoma.js') }}"></script>
 
 <section class="card fl-config-card" id="flujo-ficha" aria-labelledby="fl-ficha-titulo">
     <div class="fl-config-head"><div><span class="ux-kicker">Ficha presupuestal</span><h2 id="fl-ficha-titulo">Ruta de aprobación de la ficha</h2><p>Después de seleccionar al proveedor, la ficha pasa al rol revisor elegido antes de iniciar las firmas digitales.</p></div></div>
@@ -107,7 +111,8 @@
     document.querySelectorAll('[data-fl-rutas]').forEach(function (form) {
         function numerar(ruta) {
             ruta.querySelectorAll('.fl-ruta-fila').forEach(function (fila, indice) {
-                fila.querySelector('.fl-ruta-num').textContent = String(indice + 1);
+                var numero = fila.querySelector('.fl-ruta-num');
+                if (numero) numero.textContent = String(indice + 1);
                 fila.querySelector('[data-fl-quitar]').disabled = ruta.querySelectorAll('.fl-ruta-fila').length === 1;
             });
         }
@@ -137,7 +142,7 @@
                 if (valores.some(function (valor) { return !valor; }) || new Set(valores).size !== valores.length) {
                     evento.preventDefault();
                     var selector = ruta.querySelector('select');
-                    selector.setCustomValidity('Seleccione un rol diferente para cada paso.');
+                    selector.setCustomValidity(form.hasAttribute('data-fl-paralelo') ? 'Seleccione una especialidad diferente en cada fila.' : 'Seleccione un rol diferente para cada paso.');
                     selector.reportValidity();
                     return;
                 }

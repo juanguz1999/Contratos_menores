@@ -4,6 +4,8 @@ import json
 from app.config import cfg
 from app.integrations import groq_ai
 from app.services import plantillas_tecnicas as pt
+from app.services.editor_ia_validacion import propuesta_valida
+from app.services.tdr.text_safety import entero_en_rango, texto_xml_valido
 
 PASOS = {
     "objeto": {"alcance", "bienes", "proveedor", "normas", "seguros", "accesorias", "instalacion", "garantia", "muestras"},
@@ -32,9 +34,9 @@ GUIA_TDR = {
     "prestaciones_accesorias_soportet": "Si corresponde, precisar modalidad, procedimiento, lugar, plazo, respuesta y perfil del soporte con datos disponibles.",
     "prestaciones_accesorias_capacitacion": "Si corresponde, precisar tema, destinatarios, duración, oportunidad, lugar y perfil del expositor con datos disponibles.",
     "lugar_ejecucion": "Usar la ubicación exacta facilitada por el usuario, con distrito, provincia y región cuando consten. No inventar direcciones.",
-    "inicio_plazo": "Indicar desde qué hecho se computa el plazo solo si está definido; distinguir actividades previas o prestaciones accesorias cuando proceda.",
+    "inicio_plazo": "Indicar desde qué hecho se computa el plazo solo si está definido; distinguir actividades previas o prestaciones accesorias cuando proceda. La duración total ya procede de Datos generales: no repetirla ni proponer otra duración en este campo.",
     "plazo_minimo": "Indicar un plazo mínimo solo si el usuario o la información de mercado lo sustenta; no deducirlo del máximo.",
-    "entregables_descripcion": "Una fila por entregable: número, actividad, detalle verificable y plazo en días calendario. Secuencia coherente; no superar el plazo total ni repetir cláusulas fijas de presentación.",
+    "entregables_descripcion": "Una fila por entregable: número, actividad, detalle verificable y plazo como texto. Conservar la duración, periodicidad o condición de cómputo sustentada, sin reducirla a un número ni inventar frecuencias o hechos de inicio. Secuencia coherente con el plazo total; no repetir cláusulas fijas de presentación.",
     "area_conformidad": "Usar el área usuaria responsable indicada en el documento; no inventar una dependencia.",
     "plazo_conformidad": "No proponer un plazo si no consta el tipo de prestación o criterio aplicable; respetar el plazo institucional de la plantilla.",
     "forma_pago": "Precisar pago único o pagos a cuenta y su relación con entregables o conformidades, solo si el contexto lo sustenta. No repetir condiciones legales fijas.",
@@ -76,7 +78,7 @@ GUIA_EETT = {
     "bienes_similares": "Identificar bienes similares al objeto convocado. La experiencia del proveedor se expresa por monto facturado acumulado, no por años, meses ni número de contratos.",
     "lugar_ejecucion": "Indicar la dirección exacta de entrega facilitada por el usuario, con distrito, provincia y departamento cuando consten; no inventar ubicaciones.",
     "plazo_entrega_detalle": "Precisar el hecho desde el que se computa el plazo de entrega. Distinguir instalación, puesta en funcionamiento y prestaciones accesorias si están previstas; no crear fechas ni plazos.",
-    "entregables_descripcion": "Una fila por entregable: número, cantidad, descripción del bien y plazo. Coherencia con entregas y plazo total; no duplicar cláusulas fijas sobre presentación documental.",
+    "entregables_descripcion": "Una fila por entregable: número, cantidad, descripción del bien y plazo como texto. Conservar la duración, periodicidad o condición de entrega sustentada, sin reducirla a un número ni inventar frecuencias o fechas. Coherencia con entregas y plazo total; no duplicar cláusulas fijas sobre presentación documental.",
     "area_recepcion": "Indicar almacén o unidad que recibe los bienes solo si consta en el contexto; no confundir recepción con conformidad del área usuaria.",
     "area_conformidad": "Indicar el área usuaria que verifica las especificaciones técnicas y otorga conformidad, según datos proporcionados.",
     "plazo_conformidad": "Respetar el plazo institucional previsto en la plantilla para la conformidad; no inventar uno distinto ni confundirlo con el plazo de entrega.",
@@ -98,7 +100,7 @@ class ErrorIA(ValueError):
 
 
 def claves_paso(tipo, paso):
-    if tipo not in pt.SECCIONES or paso not in PASOS:
+    if not isinstance(tipo, str) or not isinstance(paso, str) or tipo not in pt.SECCIONES or paso not in PASOS:
         raise ErrorIA("Seleccione un tipo de documento y un paso válidos.")
     return [k for grupo, _, claves in pt.SECCIONES[tipo] if grupo in PASOS[paso] for k in claves if k not in MANUALES]
 
@@ -128,8 +130,10 @@ def validar_contexto(payload):
                 try: contexto[k]=pt.leer_tabla({k:v},k,tipo)
                 except (ValueError,TypeError): raise ErrorIA("Revise las filas de «"+pt.ETIQUETAS[k]+"» antes de usar AMSAC AI.",[k]) from None
         elif v is not None:
-            if not isinstance(v,str) or len(v)>(500 if k in pt.CORTOS else 12000) or "\x00" in v:
+            if not isinstance(v,str) or len(v)>(500 if k in pt.CORTOS else 12000) or not texto_xml_valido(v):
                 raise ErrorIA("Revise el contenido de «"+pt.ETIQUETAS[k]+"».",[k])
+            if k in pt.NUMERICOS and v and not entero_en_rango(v.strip(), 1, 3650):
+                raise ErrorIA("Indique un plazo entero entre 1 y 3650 días.", [k])
             contexto[k]=v.strip()
     pendientes=[k for k in claves if vacio(datos.get(k))]
     return tipo,paso,contexto,pendientes
@@ -152,7 +156,8 @@ async def completar(payload):
         "Si no hay información suficiente para un campo, omítelo. No uses marcadores como COMPLETAR ni texto de relleno. "
         "Las tablas son arrays de filas de strings en el orden de columnas indicado, numeradas desde 1, máximo 12 filas; "
         "no generes filas incompletas. Los campos numéricos solo admiten enteros. "
-        "En entregables, expresa el plazo de cada fila como un entero de días calendario, en secuencia lógica, y nunca superes el plazo total proporcionado. "
+        "En entregables, el plazo de cada fila admite texto con la duración, periodicidad o condición de cómputo indicada por el usuario. "
+        "No reduzcas una condición a un número ni inventes frecuencias, fechas o hechos de inicio. Respeta el plazo total cuando las duraciones sean comparables. "
         "Texto en español de Perú, sin HTML ni Markdown, hasta 3000 caracteres por campo y 1500 por celda.")
     prompt=json.dumps({"tipo":tipo,"paso":paso,"datos_documento":contexto,"campos_solicitados":esquema},ensure_ascii=False)
     try:
@@ -160,24 +165,14 @@ async def completar(payload):
     except Exception as exc:
         # Los detalles técnicos del proveedor nunca llegan al navegador.
         raise ErrorIA("AMSAC AI no pudo completar la solicitud. Sus datos se conservan; intente nuevamente.",status=503) from exc
-    resultado=respuesta.get("resultado")
+    resultado=respuesta.get("resultado") if isinstance(respuesta, dict) else None
     if not isinstance(resultado,dict):
         raise ErrorIA("AMSAC AI no pudo generar una propuesta válida. Sus datos se conservan; intente nuevamente.",status=503)
     salida={}
     for k in pendientes:
-        v=resultado.get(k)
-        if k in pt.TABLAS:
-            if not isinstance(v,list) or len(v)>12:continue
-            try: v=pt.leer_tabla({k:v},k,tipo)
-            except (ValueError,TypeError):continue
-            if k == "entregables_descripcion":
-                try: pt.validar_plazos_entregables({k:v,pt.campo_plazo_total(tipo):contexto.get(pt.campo_plazo_total(tipo))},tipo)
-                except ValueError: continue
-        else:
-            if k in pt.NUMERICOS and isinstance(v,int) and not isinstance(v,bool):v=str(v)
-            if not isinstance(v,str):continue
-            v=v.strip()
-            if len(v)>(500 if k in pt.CORTOS else 12000) or "\x00" in v:continue
-            if k in pt.NUMERICOS and (not v.isdigit() or not 1<=int(v)<=3650):continue
+        v=propuesta_valida(k,resultado.get(k),tipo)
+        if k == "entregables_descripcion" and v:
+            try: pt.validar_plazos_entregables({k:v,pt.campo_plazo_total(tipo):contexto.get(pt.campo_plazo_total(tipo))},tipo)
+            except ValueError: continue
         if not vacio(v):salida[k]=v
     return {"campos":salida,"pendientes":[k for k in pendientes if k not in salida],"mensaje":"Revise la propuesta de AMSAC AI antes de guardar o enviar."}

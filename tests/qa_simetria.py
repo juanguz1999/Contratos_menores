@@ -303,7 +303,7 @@ def main():
                                     if not page.locator("#mx-vue-root .mx-page").count() or page.locator("#mx-jinja-fallback").is_visible():
                                         issues.append([route, width, "vue", "Mis expedientes no se montó correctamente"])
                                 if route == "/aprobaciones":
-                                    if not page.locator("#ap-vue-root .ap-bandeja").count() or page.locator("#ap-jinja-fallback").is_visible():
+                                    if not page.locator("#ap-vue-root .ap-bandeja").count() or page.locator("#ap-vue-root").get_attribute("aria-busy") == "true":
                                         issues.append([route, width, "vue", "Por aprobar no se montó correctamente"])
                                 if route == "/directorio-proveedores":
                                     if not page.locator("#dp-vue-root .dp-results").count() or page.locator("#dp-jinja-fallback").is_visible():

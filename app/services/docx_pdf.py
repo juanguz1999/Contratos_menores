@@ -8,6 +8,7 @@ import signal
 import subprocess
 import tempfile
 import threading
+from contextlib import contextmanager
 from functools import lru_cache
 from pathlib import Path
 
@@ -21,6 +22,16 @@ _PLAZAS = threading.BoundedSemaphore(2)
 
 class ErrorConversionDocumento(ValueError):
     pass
+
+
+@contextmanager
+def _plaza_conversion():
+    if not _PLAZAS.acquire(timeout=2):
+        raise ErrorConversionDocumento("El conversor está ocupado. Vuelva a intentarlo en unos segundos.")
+    try:
+        yield
+    finally:
+        _PLAZAS.release()
 
 
 def ejecutable_libreoffice() -> Path:
@@ -68,7 +79,7 @@ def _ejecutar(args: list[str], timeout: int):
 @lru_cache(maxsize=8)
 def _convertir(raw: bytes, ejecutable: str, timeout: int, version_motor: int) -> bytes:
     # Perfil exclusivo por conversión: no comparte sesiones ni bloqueos de Office.
-    with _PLAZAS, tempfile.TemporaryDirectory(prefix="cm_docx_pdf_") as temporal:
+    with _plaza_conversion(), tempfile.TemporaryDirectory(prefix="cm_docx_pdf_") as temporal:
         carpeta = Path(temporal)
         entrada = carpeta / "documento.docx"
         entrada.write_bytes(raw)
@@ -81,7 +92,7 @@ def _convertir(raw: bytes, ejecutable: str, timeout: int, version_motor: int) ->
             raise ErrorConversionDocumento("No se pudo generar el PDF con el formato original. Comuníquese con TI.") from error
         destino = carpeta / "documento.pdf"
         if codigo != 0 or not destino.is_file():
-            logger.error("Writer no generó el PDF: código=%s salida=%r", codigo, salida[-2000:])
+            logger.error("Writer no generó el PDF: código=%s", codigo)
             raise ErrorConversionDocumento("No se pudo generar el PDF con el formato original. Revise el documento o comuníquese con TI.")
         resultado = destino.read_bytes()
         try:

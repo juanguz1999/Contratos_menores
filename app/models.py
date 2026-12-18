@@ -9,11 +9,13 @@ y RequisicionNumero, por lo que no se duplican en esta base.
 from datetime import date, datetime
 from typing import Optional
 
-from sqlalchemy import BigInteger, Date, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint, text
+from sqlalchemy import BigInteger, CheckConstraint, Date, ForeignKey, Integer, Numeric, String, Text, Unicode, UniqueConstraint, text
+from sqlalchemy.dialects.mssql import DATETIME2 as DateTime
 from sqlalchemy.dialects.mssql import ROWVERSION, UNIQUEIDENTIFIER
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
+from app.domain.historial_tdr import ACCIONES_REVISION_TDR
 
 
 class Rol(Base):
@@ -48,6 +50,45 @@ class CargoFirma(Base):
         "FechaModificacion", DateTime, nullable=False, server_default=text("SYSDATETIME()")
     )
     modificado_por: Mapped[Optional[str]] = mapped_column("ModificadoPor", String(200), nullable=True)
+
+
+class ConfiguracionCompletadoIA(Base):
+    """Interruptor global del completado; independiente de otras funciones de IA."""
+
+    __tablename__ = "ConfiguracionCompletadoIA"
+    __table_args__ = {"schema": "cm"}
+    id: Mapped[int] = mapped_column("Id", Integer, primary_key=True, autoincrement=False)
+    habilitado: Mapped[bool] = mapped_column("Habilitado", nullable=False)
+    version: Mapped[int] = mapped_column("Version", Integer, nullable=False, default=0)
+    modificado_por_id: Mapped[Optional[int]] = mapped_column(
+        "ModificadoPorId", ForeignKey("cm.Usuario.UsuarioId"), nullable=True
+    )
+    fecha_modificacion: Mapped[datetime] = mapped_column(
+        "FechaModificacion", DateTime, nullable=False, server_default=text("SYSDATETIME()")
+    )
+
+
+class ConfiguracionAvisoSSOMA(Base):
+    """Habilita la elección del revisor SSOMA y el envío posterior de avisos de OS."""
+    __tablename__ = "ConfiguracionAvisoSSOMA"
+    __table_args__ = {"schema": "cm"}
+    id: Mapped[int] = mapped_column("Id", Integer, primary_key=True, autoincrement=False)
+    habilitado: Mapped[bool] = mapped_column("Habilitado", nullable=False, default=True)
+    version: Mapped[int] = mapped_column("Version", Integer, nullable=False, default=0)
+    modificado_por_id: Mapped[Optional[int]] = mapped_column("ModificadoPorId", ForeignKey("cm.Usuario.UsuarioId"))
+    fecha_modificacion: Mapped[datetime] = mapped_column("FechaModificacion", DateTime, server_default=text("SYSDATETIME()"))
+
+
+class SolicitudAvisoSSOMA(Base):
+    """Elección de una ronda: independiente del contenido editable del documento."""
+    __tablename__ = "SolicitudAvisoSSOMA"
+    __table_args__ = {"schema": "cm"}
+    tdr_id: Mapped[int] = mapped_column("TdrFirmadoId", ForeignKey("cm.TdrFirmado.TdrFirmadoId"), primary_key=True)
+    version: Mapped[int] = mapped_column("Version", Integer, primary_key=True)
+    ruta_version: Mapped[int] = mapped_column("RutaVersion", Integer, primary_key=True)
+    usuario_id: Mapped[int] = mapped_column("UsuarioId", ForeignKey("cm.Usuario.UsuarioId"), nullable=False)
+    recibir: Mapped[bool] = mapped_column("Recibir", nullable=False)
+    fecha: Mapped[datetime] = mapped_column("Fecha", DateTime, server_default=text("SYSDATETIME()"))
 
 
 class ConfiguracionRevisionPaso(Base):
@@ -175,6 +216,28 @@ class Usuario(Base):
     )
 
 
+class ResumenSemanalEnviado(Base):
+    """Registro persistente de reservas de envío, ya creado por la migración 2026-10-09."""
+    __tablename__ = "ResumenSemanalEnviado"
+    __table_args__ = {"schema": "cm"}
+    semana: Mapped[str] = mapped_column("Semana", String(10), primary_key=True)
+    usuario_id: Mapped[int] = mapped_column("UsuarioId", ForeignKey("cm.Usuario.UsuarioId"), primary_key=True)
+    cantidad_alertas: Mapped[int] = mapped_column("CantidadAlertas", Integer, nullable=False, server_default=text("0"))
+    enviado: Mapped[Optional[bool]] = mapped_column("Enviado", nullable=True)
+    fecha_registro: Mapped[datetime] = mapped_column("FechaRegistro", DateTime, nullable=False,
+                                                   server_default=text("SYSDATETIME()"))
+
+
+class SesionUsuario(Base):
+    """Solo conserva el hash del identificador de sesión, nunca la cookie."""
+    __tablename__ = "SesionUsuario"
+    __table_args__ = {"schema": "cm"}
+    token_hash: Mapped[str] = mapped_column("TokenHash", String(64), primary_key=True)
+    usuario_id: Mapped[int] = mapped_column("UsuarioId", ForeignKey("cm.Usuario.UsuarioId"), nullable=False)
+    expira: Mapped[datetime] = mapped_column("Expira", DateTime, nullable=False)
+    revocada: Mapped[bool] = mapped_column("Revocada", nullable=False, default=False)
+
+
 class UsuarioRol(Base):
     """Rol asignado a un usuario; fuente única de autorización local."""
 
@@ -281,6 +344,9 @@ class Expediente(Base):
         ForeignKey("cm.Usuario.UsuarioId"),
         nullable=False,
     )
+    # Organización del creador al iniciar, independiente del área del requerimiento.
+    creador_gerencia: Mapped[Optional[str]] = mapped_column("CreadorGerencia", Unicode(300), nullable=True)
+    creador_area: Mapped[Optional[str]] = mapped_column("CreadorArea", Unicode(300), nullable=True)
     fecha_creacion: Mapped[datetime] = mapped_column(
         "FechaCreacion",
         DateTime,
@@ -1255,6 +1321,9 @@ class TdrFirmado(Base):
     cargado_por_id: Mapped[int] = mapped_column(
         "CargadoPorId", ForeignKey("cm.Usuario.UsuarioId"), nullable=False
     )
+    # Instantánea de Entra: Office = gerencia; Department = área del elaborador.
+    creador_gerencia: Mapped[Optional[str]] = mapped_column("CreadorGerencia", Unicode(300), nullable=True)
+    creador_area: Mapped[Optional[str]] = mapped_column("CreadorArea", Unicode(300), nullable=True)
     fecha_carga: Mapped[datetime] = mapped_column(
         "FechaCarga", DateTime, nullable=False, server_default=text("SYSDATETIME()")
     )
@@ -1308,7 +1377,11 @@ class TdrFirmadoRevision(Base):
     decisión del analista."""
 
     __tablename__ = "TdrFirmadoRevision"
-    __table_args__ = {"schema": "cm"}
+    __table_args__ = (
+        CheckConstraint("Accion IN (" + ",".join(repr(accion) for accion in ACCIONES_REVISION_TDR) + ")",
+                        name="CK_TdrFirmadoRevision_Accion"),
+        {"schema": "cm"},
+    )
 
     id: Mapped[int] = mapped_column(
         "TdrFirmadoRevisionId", BigInteger, primary_key=True, autoincrement=True

@@ -1,27 +1,41 @@
-"""Sesión firmada sin caducidad de aplicación cuando max_age es cero.
-
-Se mantiene la validación de firma de Starlette. La conservación física de
-la cookie depende del navegador: se solicita persistencia y se renueva en
-cada respuesta activa. El cierre de sesión conserva la eliminación normal.
-"""
+"""Cookies firmadas con caducidad absoluta e inactividad verificadas en servidor."""
+import time
 from starlette.middleware.sessions import SessionMiddleware as StarletteSessionMiddleware
+from app.domain import politica_sesion
 
 class SessionMiddleware(StarletteSessionMiddleware):
-    def __init__(self, app, secret_key, max_age=0, **kwargs):
-        self.persistente = max_age == 0
-        super().__init__(app, secret_key=secret_key, max_age=None if self.persistente else max_age, **kwargs)
+    def __init__(self, app, secret_key, max_age=28800, **kwargs):
+        self.absolute_age = politica_sesion.duracion(max_age)
+        super().__init__(self._con_tiempo(app), secret_key=secret_key,
+                         max_age=self.absolute_age, **kwargs)
 
-    async def __call__(self, scope, receive, send):
-        if not self.persistente:
-            return await super().__call__(scope, receive, send)
-        async def persistir(message):
-            if message["type"] == "http.response.start":
-                prefix = self.session_cookie.encode("latin-1") + b"="
-                headers = []
-                for key, value in message.get("headers", []):
-                    if key.lower() == b"set-cookie" and value.startswith(prefix) and not value.startswith(prefix + b"null;"):
-                        value += b"; Max-Age=34560000"
-                    headers.append((key, value))
-                message = {**message, "headers": headers}
-            await send(message)
-        await super().__call__(scope, receive, persistir)
+    def _con_tiempo(self, app):
+        async def comprobar(scope, receive, send):
+            if scope["type"] not in {"http", "websocket"}:
+                await app(scope, receive, send)
+                return
+            sesion = scope["session"]
+            ahora = int(time.time())
+            if sesion.get("user"):
+                if not self._vigente(sesion, ahora):
+                    sesion.clear()
+                else:
+                    sesion["_last_seen"] = ahora
+            async def responder(message):
+                if message["type"] == "http.response.start" and sesion.get("user"):
+                    sesion.setdefault("_started_at", ahora)
+                    sesion.setdefault("_last_seen", ahora)
+                await send(message)
+            await app(scope, receive, responder)
+        return comprobar
+
+    def _vigente(self, sesion, ahora):
+        if not isinstance(sesion.get("user"), dict):
+            return False
+        inicio, actividad = sesion.get("_started_at"), sesion.get("_last_seen")
+        if not isinstance(inicio, int) or not isinstance(actividad, int):
+            return False
+        roles = sesion["user"].get("app_roles", [])
+        if not isinstance(roles, list):
+            return False
+        return politica_sesion.vigente(inicio, actividad, ahora, self.absolute_age)

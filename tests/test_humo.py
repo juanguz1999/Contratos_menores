@@ -5,7 +5,7 @@ import json
 import re
 import html
 
-from _base import PruebaIntegracion
+from _qa_datos import BaseQA
 
 PANTALLAS = [
     "/", "/requerimientos", "/expedientes", "/mis-expedientes", "/aprobaciones",
@@ -15,12 +15,22 @@ PANTALLAS = [
 ROLES = ["ADMINISTRADOR", "ANALISTA_COMPRAS", "GERENTE_GENERAL", "USUARIO", "GERENTE_GENERAL"]
 
 
-class Humo(PruebaIntegracion):
+class Humo(BaseQA):
     def test_evaluacion_proveedores_vue_serializa_requisitos(self):
         from app.routes.web import templates
         from app.template_filters import FILTROS
 
-        page = self.cliente(self.correo_con_rol("ADMINISTRADOR")).get("/expedientes/455")
+        admin = self.usuario("ADMINISTRADOR")
+        expediente = self.expediente(admin)
+        from app.models import Proveedor, ParticipanteExpediente
+        import secrets
+        proveedor = Proveedor(razon_social="Proveedor QA", numero_documento=secrets.token_hex(8))
+        self.db.add(proveedor)
+        self.db.flush()
+        self.db.add(ParticipanteExpediente(expediente_id=expediente.id,
+                    proveedor_id=proveedor.id, registrado_por_id=admin.id))
+        self.db.commit()
+        page = self.cliente(admin.correo).get(f"/expedientes/{expediente.id}")
         self.assertEqual(page.status_code, 200)
         context = dict(page.context)
         context.update(puede_seleccionar_proveedor=True, cotizacion_habilitada=True,

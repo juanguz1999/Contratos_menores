@@ -68,9 +68,15 @@ body:not(.login):not(.portal) main .post-docs-intro.ds-view-hero::before {
 body:not(.login):not(.portal) main #documentos-tdr .tdr-overview.ds-view-hero {
     border-color: var(--c-border);
     border-block-start-color: var(--c-brand-text);
-    background: var(--ds-feature-light);
+    background: var(--c-surface);
     color: var(--c-text);
     box-shadow: var(--ds-shadow-card);
+}
+:root body:has(#documentos-tdr) {
+    background: var(--c-bg);
+}
+:root body:has(#documentos-tdr) main > .riel-tinte {
+    background: none;
 }
 body:not(.login):not(.portal) main #documentos-tdr .tdr-overview.ds-view-hero h2 {
     max-inline-size: none;
@@ -144,29 +150,42 @@ body:not(.login):not(.portal) main .dv-overview-main.ds-view-hero {
     margin: 0;
     padding: clamp(1.25rem, 1rem + 1vw, 2rem);
     min-block-size: 0;
+    border-color: #31576b;
+    background: #12354a;
+    color: #fff;
 }
 body:not(.login):not(.portal) main .dv-overview-main.ds-view-hero :is(.dv-overview-copy h2, .dv-overview-kicker) {
-    color: var(--c-text);
+    color: #fff;
 }
 body:not(.login):not(.portal) main .dv-overview-main.ds-view-hero .dv-overview-copy h2 {
     font-size: clamp(1.25rem, 1rem + 1vw, 1.875rem);
 }
 body:not(.login):not(.portal) main .dv-overview-main.ds-view-hero .dv-overview-kicker {
-    color: var(--c-brand-text);
+    color: #b9d6e3;
+}
+body:not(.login):not(.portal) main .dv-overview-main.ds-view-hero .dv-overview-copy :is(p, p strong) {
+    color: #d3e3ec;
 }
 body:not(.login):not(.portal) main .dv-overview-main.ds-view-hero .dv-overview-top .p-button {
-    border-color: var(--c-border);
-    background: var(--c-surface);
-    color: var(--c-text-2) !important;
+    border-color: #5b8092;
+    background: #1c4358;
+    color: #fff !important;
+}
+body:not(.login):not(.portal) main .dv-overview-main.ds-view-hero .dv-overview-top .p-button:hover {
+    background: #28566d;
 }
 body:not(.login):not(.portal) main .dv-overview-main.ds-view-hero .dv-overview-copy .p-button {
-    border-color: var(--c-brand-text);
-    background: var(--c-brand-text);
-    color: #fff;
+    border-color: #fff;
+    background: #fff;
+    color: #12354a;
+}
+body:not(.login):not(.portal) main .dv-overview-main.ds-view-hero .dv-overview-copy .p-button:hover {
+    border-color: #edf5f7;
+    background: #edf5f7;
 }
 body:not(.login):not(.portal) main .dv-overview-main.ds-view-hero .dv-overview-top .p-tag {
-    background: var(--c-surface);
-    color: var(--c-text);
+    background: #e4f1f7;
+    color: #12354a;
 }
 body:not(.login):not(.portal) main .summary-detail.exp-header {
     border: 1px solid var(--c-border);
@@ -384,6 +403,69 @@ body.portal .btn {
     body:not(.login):not(.portal) main .card {
         scroll-behavior: auto;
     }
+}
+
+/* Firma digital: un mismo acento para Vue, enlaces y firmadores existentes.
+   Las propiedades de color prevalecen sobre las variantes locales y PrimeVue. */
+:root {
+    --signature-bg: #7b2342;
+    --signature-hover: #631b35;
+    --signature-active: #50152b;
+    --signature-disabled: #795666;
+    --signature-ring: #c16b8d;
+}
+:root body :is(.btn-signature, .btn-firma, [data-firmar-url], [data-firmar-orden]) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 42px;
+    max-width: 100%;
+    padding: 10px 16px;
+    border: 1px solid;
+    border-color: var(--signature-bg) !important;
+    border-radius: 8px;
+    background: var(--signature-bg) !important;
+    color: #fff !important;
+    font-weight: 650;
+    line-height: 1.4;
+    text-align: center;
+    text-decoration: none !important;
+    white-space: normal;
+    filter: none !important;
+    box-shadow: none;
+    transition: background-color .15s ease, border-color .15s ease;
+}
+:root body :is(.btn-signature, .btn-firma, [data-firmar-url], [data-firmar-orden]) :is(span, svg) {
+    color: inherit !important;
+}
+:root body :is(.btn-signature, .btn-firma, [data-firmar-url], [data-firmar-orden]):hover {
+    background: var(--signature-hover) !important;
+    border-color: var(--signature-hover) !important;
+    transform: none;
+    box-shadow: none;
+}
+:root body :is(.btn-signature, .btn-firma, [data-firmar-url], [data-firmar-orden]):active {
+    background: var(--signature-active) !important;
+    border-color: var(--signature-active) !important;
+}
+:root body :is(.btn-signature, .btn-firma, [data-firmar-url], [data-firmar-orden]):focus-visible {
+    outline: 3px solid var(--signature-ring);
+    outline-offset: 3px;
+}
+:root body :is(.btn-signature, .btn-firma, [data-firmar-url], [data-firmar-orden]):is(:disabled, [aria-disabled="true"], .p-disabled) {
+    background: var(--signature-disabled) !important;
+    border-color: var(--signature-disabled) !important;
+    opacity: 1;
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
+}
+:root body :is(.btn-signature, .btn-firma, [data-firmar-url], [data-firmar-orden])[aria-busy="true"] {
+    cursor: progress;
+}
+@media (prefers-reduced-motion: reduce) {
+    :root body :is(.btn-signature, .btn-firma, [data-firmar-url], [data-firmar-orden]) { transition: none; }
 }
 
 /* Distribución de siete columnas que conserva fecha y correo legibles. */

@@ -1,0 +1,110 @@
+"""El área usuaria crea y consulta únicamente expedientes de su centro Spring."""
+
+import secrets
+import time
+import json
+
+from _qa_datos import BaseQA
+from app import areas
+from app.routes.web import requerimientos
+from app.services import expedientes_area, sugerencias_seace
+from app.services import catalogo_areas_spring
+
+
+class ExpedientesArea(BaseQA):
+    def setUp(self):
+        super().setUp()
+        self.area = self.usuario("USUARIO")
+        self.otra = self.usuario("USUARIO")
+        self.analista = self.usuario("ANALISTA_COMPRAS")
+        self.parchar(expedientes_area, "area_activa", lambda u: "Gerencia General" if u.id == self.area.id else "Gerencia Legal")
+        self.parchar(areas, "_vigentes", lambda: [("Gerencia General", "GG"), ("Gerencia Legal", "GL")])
+        self.parchar(sugerencias_seace, "lanzar", lambda *a: None)
+
+    def _expediente_con_tdr(self, area):
+        expediente = self.expediente(self.analista, analista=self.analista)
+        tdr = self.tdr(self.area, estado="CONFORME")
+        tdr.area_usuaria = area
+        tdr.expediente_id = expediente.id
+        self.db.commit()
+        return expediente
+
+    def test_listado_y_detalle_solo_muestran_expedientes_del_area(self):
+        propio = self._expediente_con_tdr("Gerencia General")
+        ajeno = self._expediente_con_tdr("Gerencia Legal")
+        cliente = self.cliente(self.area.correo)
+        pagina = cliente.get("/expedientes?anio=todos")
+        self.assertEqual(pagina.status_code, 200)
+        self.assertIn(propio.codigo, pagina.text)
+        self.assertNotIn(ajeno.codigo, pagina.text)
+        self.assertEqual(cliente.get(f"/expedientes/{ajeno.id}").status_code, 403)
+        self.assertEqual(cliente.get(f"/expedientes/{ajeno.id}/formato-requerimiento").status_code, 403)
+        self.assertEqual(cliente.get(f"/expedientes/{ajeno.id}/documentos/1/archivo").status_code, 403)
+        self.assertEqual(self.cliente(self.otra.correo).get(f"/expedientes/{propio.id}").status_code, 403)
+
+    def test_area_crea_su_expediente_y_no_puede_usar_otro_tdr(self):
+        sufijo = secrets.token_hex(3).upper()
+        tdr = self.tdr(self.area, estado="CONFORME")
+        tdr.anexos_confirmados = True
+        self.db.commit()
+        requerimiento = {"numero": f"QA{sufijo}", "compania": "QA", "estado": "AP",
+                         "area": "Gerencia General", "tipo_documento_tecnico": "TDR",
+                         "observacion": tdr.denominacion}
+        self.parchar(requerimientos, "_find_erp_requirement", lambda *a: requerimiento)
+        cliente = self.cliente(self.area.correo)
+        datos = {"compania": "QA", "tdr_firmado_id": str(tdr.id)}
+        respuesta = cliente.post(f"/requerimientos/{requerimiento['numero']}/crear-expediente", data=datos)
+        self.assertEqual(respuesta.status_code, 303)
+        expediente = self.sql("SELECT ExpedienteId, AnalistaResponsableId FROM cm.Expediente "
+                              "WHERE RequisicionNumero=:numero", numero=requerimiento["numero"]).first()
+        self.assertIsNotNone(expediente)
+        self.assertIsNone(expediente[1])
+        self.assertEqual(cliente.get(f"/expedientes/{expediente[0]}").status_code, 200)
+
+        otro_tdr = self.tdr(self.otra, estado="CONFORME")
+        otro_tdr.area_usuaria = "Gerencia Legal"
+        otro_tdr.anexos_confirmados = True
+        self.db.commit()
+        requerimiento["numero"] = f"QA{sufijo}2"
+        denegado = cliente.post(f"/requerimientos/{requerimiento['numero']}/crear-expediente",
+                                data={"compania": "QA", "tdr_firmado_id": str(otro_tdr.id)})
+        self.assertEqual(denegado.status_code, 403)
+        nuevo_tdr = self.tdr(self.area, estado="CONFORME")
+        nuevo_tdr.anexos_confirmados = True
+        self.db.commit()
+        requerimiento["numero"] = f"QA{sufijo}3"
+        requerimiento["area"] = "Gerencia Legal"
+        denegado = cliente.post(f"/requerimientos/{requerimiento['numero']}/crear-expediente",
+                                data={"compania": "QA", "tdr_firmado_id": str(nuevo_tdr.id)})
+        self.assertEqual(denegado.status_code, 403)
+
+    def test_sin_area_spring_no_hay_acceso(self):
+        self.parchar(expedientes_area, "area_activa", lambda _u: None)
+        cliente = self.cliente(self.area.correo)
+        self.assertEqual(cliente.get("/expedientes").status_code, 403)
+        self.assertEqual(cliente.get("/requerimientos").status_code, 403)
+
+    def test_resuelve_correo_activo_desde_spring(self):
+        area = ("Gerencia General", "GG")
+        self.parchar(catalogo_areas_spring, "_usuarios_cache",
+                     (time.monotonic(), {self.area.correo.lower(): area}, False))
+        self.assertEqual(catalogo_areas_spring.area_de_usuario(self.area.correo), area)
+
+    def test_bandeja_erp_solo_muestra_requerimientos_del_area(self):
+        tdr = self.tdr(self.area, estado="CONFORME")
+        tdr.anexos_confirmados = True
+        self.db.commit()
+        sufijo = secrets.token_hex(3).upper()
+        base = {"compania": "QA", "estado": "AP", "tipo_documento_tecnico": "TDR",
+                "observacion": tdr.denominacion, "fecha_aprobacion": "2026-12-01"}
+        propio = {**base, "numero": f"QA{sufijo}1", "area": "Gerencia General"}
+        ajeno = {**base, "numero": f"QA{sufijo}2", "area": "Gerencia Legal"}
+        self.parchar(requerimientos, "_requerimientos_filtrados", lambda _f: ([propio, ajeno], False))
+        self.parchar(requerimientos.settings, "erp_enabled", True)
+        pagina = self.cliente(self.area.correo).get("/requerimientos?year=todos")
+        self.assertEqual(pagina.status_code, 200)
+        self.assertIn(propio["numero"], pagina.text)
+        self.assertNotIn(ajeno["numero"], pagina.text)
+        estado = json.loads(pagina.text.split("data-state='", 1)[1].split("'", 1)[0])
+        self.assertEqual(len(estado["items"]), 1)
+        self.assertIn(tdr.id, [opcion["id"] for opcion in estado["items"][0]["tdrsArea"]])

@@ -17,6 +17,7 @@ from docx.oxml.ns import qn
 from docxtpl import DocxTemplate
 from jinja2 import Environment, StrictUndefined
 from lxml import etree
+from app.services.tdr.text_safety import texto_xml_valido
 
 RAIZ = Path(__file__).resolve().parents[2]
 ARCHIVOS = {"TDR": "plantilla_servicios.docx", "EETT": "plantilla_bienes.docx"}
@@ -113,6 +114,14 @@ def marcadores_para_tipo(tipo):
     resultado = dict(MARCADORES)
     resultado["FILA_BIENES"] = "descripcion_servicio_items" if tipo == "TDR" else "descripcion_bienes_items"
     return resultado
+
+
+def campos_por_marcador(tipo: str) -> dict[str, str]:
+    """Correspondencias de la plantilla para el editor, incluidos sus alias."""
+    return {**marcadores_para_tipo(tipo), **MARCADORES_EQUIVALENTES[tipo],
+            **MARCADORES_CON_ESPACIO[tipo]}
+
+
 ALIAS = {"caracteristicas_condiciones": "alcance_caracteristicas", "caracteristicas_tecnicas": "caracteristicas", "garantia_comercial": "garantia", "lugar_ejecucion": "lugar", "area_conformidad": "conformidad", "admin_titular": "administrador", "admin_suplente": "administrador_suplente", "personal_clave_perfil": "personal", "obligaciones_contratista": "obligaciones", "seguros": "seguridad"}
 
 
@@ -179,7 +188,7 @@ def columnas(campo, tipo):
     if extraidas:
         return extraidas
     if campo == "entregables_descripcion":
-        return ("N.º entregable", "Descripción / actividad", "Detalle", "Plazo (días calendario)") if tipo == "TDR" else ("N.º entregable", "Cantidad", "Descripción del bien", "Plazo (días calendario)")
+        return ("N.º entregable", "Descripción / actividad", "Detalle", "Plazo") if tipo == "TDR" else ("N.º entregable", "Cantidad", "Descripción del bien", "Plazo")
     return TABLAS[campo]
 
 
@@ -201,6 +210,7 @@ def dias_calendario(valor):
 
 
 def validar_plazos_entregables(datos, tipo):
+    """Admite condiciones en texto; compara con el total solo duraciones simples."""
     filas = datos.get("entregables_descripcion") or []
     if not filas:
         return
@@ -209,9 +219,12 @@ def validar_plazos_entregables(datos, tipo):
     if total is None:
         raise ValueError("Indique primero el plazo total en días calendario para programar los entregables.")
     for numero, fila in enumerate(filas, 1):
-        dias = dias_calendario(fila[-1] if isinstance(fila, (list, tuple)) and fila else "")
+        plazo = str(fila[-1] if isinstance(fila, (list, tuple)) and fila else "").strip()
+        dias = dias_calendario(plazo)
         if dias is None:
-            raise ValueError(f"Entregable {numero}: indique el plazo como un número entero de días calendario.")
+            if re.fullmatch(r"[+-]?[0-9]+(?:[.,][0-9]+)?(?:\s+d[ií]as?(?:\s+calendario)?)?", plazo, re.I):
+                raise ValueError(f"Entregable {numero}: si indica una duración numérica, use días enteros y positivos.")
+            continue
         if dias > total:
             raise ValueError(f"Entregable {numero}: el plazo de {dias} días supera el plazo total de {total} días calendario.")
 
@@ -236,8 +249,10 @@ def leer_tabla(form, campo, tipo):
         valores = [str(v).strip().replace("\r\n", "\n") for v in fila]
         if not any(valores):
             continue
-        if any(not v for v in valores) or any(len(v) > 1500 or "\x00" in v for v in valores):
+        if any(not v for v in valores) or any(len(v) > 1500 for v in valores):
             raise ValueError("Cada fila debe tener todas sus celdas completas, de hasta 1500 caracteres.")
+        if any(not texto_xml_valido(v) for v in valores):
+            raise ValueError("La tabla contiene caracteres que Word no admite. Revise el texto pegado en las celdas.")
         if numerada:
             if not valores[0].isdigit() or int(valores[0]) < 1:
                 raise ValueError("El número de ítem / entregable debe ser un entero positivo.")
@@ -333,9 +348,47 @@ def textos_fijos_por_seccion(tipo):
     return resultado
 
 
+def _linea_vista_editor(parrafo, texto, seccion):
+    """Distingue los subtitulos en negrita de las listas de la plantilla."""
+    if "{{" not in texto:
+        runs = [n.getparent() for n in parrafo.iter(qn("w:t")) if (n.text or "").strip()]
+        if runs and all(
+            r.find(qn("w:rPr")) is not None
+            and r.find(qn("w:rPr")).find(qn("w:b")) is not None
+            and r.find(qn("w:rPr")).find(qn("w:b")).get(qn("w:val")) != "0"
+            for r in runs
+        ):
+            return "## " + texto
+    if parrafo.pPr is not None and parrafo.pPr.numPr is not None:
+        return ("- " if seccion == "pago" else "* ") + texto
+    return texto
+
+
+def _titulo_vista_editor(texto):
+    texto = re.sub(r"^[IVXLCDM]+\.\s*", "", texto.upper())
+    return "".join(c for c in unicodedata.normalize("NFD", texto)
+                   if unicodedata.category(c) != "Mn").strip()
+
+
+def _titulos_vista_editor(tipo):
+    titulos = {_titulo_vista_editor(titulo): clave for clave, titulo, _ in SECCIONES[tipo]}
+    titulos.update({
+        "REGLAMENTOS TECNICOS, NORMAS METROLOGICAS Y/O SANITARIAS, REGLAMENTOS Y DEMAS NORMAS": "normas",
+        "FINALIDAD PUBLICA": "finalidad", "OBJETIVO DE LA CONTRATACION": "objetivo",
+        "ALCANCE DEL SERVICIO": "alcance", "CARACTERISTICAS Y CONDICIONES DE LOS BIENES A CONTRATAR": "bienes",
+        "REQUISITOS DEL PROVEEDOR": "proveedor", "REQUISITOS DEL PROVEEDOR/PERFIL DEL PROVEEDOR": "proveedor",
+        "LUGAR Y PLAZO DE LA PRESTACION": "lugar", "LUGAR Y PLAZO DE EJECUCION DE LA PRESTACION": "lugar",
+        "ENTREGABLES": "entregables", "CONFORMIDAD": "conformidad", "CONFORMIDAD DE LOS BIENES": "conformidad",
+        "FORMA DE PAGO": "pago", "OTRAS CONSIDERACIONES PARA LA EJECUCION DE LA PRESTACION": "consideraciones",
+    })
+    return titulos
+
+
 def vista_editor_por_seccion(tipo):
     """Párrafos del Word en orden, para señalar dónde entra cada dato."""
+    from app.services.tdr.editorial_notes import limpiar_notas_elaboracion
     doc = Document(ruta_plantilla(tipo))
+    limpiar_notas_elaboracion(doc)
     filas_cabecera = set()
     for tabla in doc._element.body.iter(qn("w:tbl")):
         filas = tabla.findall(qn("w:tr"))
@@ -355,14 +408,7 @@ def vista_editor_por_seccion(tipo):
     actual = "generales"
     duenos = {campo: clave for clave, _, campos in SECCIONES[tipo] for campo in campos}
     duenos.update({"plazo_ejecucion_detalle": "lugar", "plazo": "lugar"})
-    titulos_nuevos = {
-        "FINALIDAD PUBLICA": "finalidad", "OBJETIVO DE LA CONTRATACION": "objetivo",
-        "ALCANCE DEL SERVICIO": "alcance", "CARACTERISTICAS Y CONDICIONES DE LOS BIENES A CONTRATAR": "bienes",
-        "REQUISITOS DEL PROVEEDOR": "proveedor", "REQUISITOS DEL PROVEEDOR/PERFIL DEL PROVEEDOR": "proveedor",
-        "LUGAR Y PLAZO DE LA PRESTACION": "lugar", "LUGAR Y PLAZO DE EJECUCION DE LA PRESTACION": "lugar",
-        "ENTREGABLES": "entregables", "CONFORMIDAD": "conformidad", "CONFORMIDAD DE LOS BIENES": "conformidad",
-        "FORMA DE PAGO": "pago", "OTRAS CONSIDERACIONES PARA LA EJECUCION DE LA PRESTACION": "consideraciones",
-    }
+    titulos_nuevos = _titulos_vista_editor(tipo)
     for p in doc._element.body.iter(qn("w:p")):
         if any(fila in filas_cabecera for fila in p.iterancestors(qn("w:tr"))):
             continue
@@ -373,28 +419,15 @@ def vista_editor_por_seccion(tipo):
         if titulo and titulo.group(1).upper() in por_numero:
             actual = por_numero[titulo.group(1).upper()]
             continue
-        titulo_plano = "".join(c for c in unicodedata.normalize("NFD", texto.upper()) if unicodedata.category(c) != "Mn").strip()
+        titulo_plano = _titulo_vista_editor(texto)
         if titulo_plano in titulos_nuevos:
             actual = titulos_nuevos[titulo_plano]
             continue
-        marcadores_linea = re.findall(r"{{\s*(?:r\s+)?([a-zA-Z_][a-zA-Z_0-9]*)\s*}}", texto)
+        marcadores_linea = re.findall(r"{{\s*(?:r\s+)?([^{}]+?)\s*}}", texto)
         if marcadores_linea:
-            campo = marcadores_para_tipo(tipo).get(marcadores_linea[0], marcadores_linea[0])
+            campo = campos_por_marcador(tipo).get(marcadores_linea[0], marcadores_linea[0])
             actual = duenos.get(campo, actual)
-        # Conservar también las frases breves y las viñetas de la plantilla.
-        # El marcador de lista no forma parte de w:t y se perdía al extraerlo.
-        # Los subt?tulos enteramente en negrita se distinguen en la vista previa.
-        if "{{" not in texto:
-            runs = [n.getparent() for n in p.iter(qn("w:t")) if (n.text or "").strip()]
-            if runs and all(
-                (r.find(qn("w:rPr")) is not None)
-                and (r.find(qn("w:rPr")).find(qn("w:b")) is not None)
-                and (r.find(qn("w:rPr")).find(qn("w:b")).get(qn("w:val")) != "0")
-                for r in runs
-            ):
-                texto = "## " + texto
-        if p.pPr is not None and p.pPr.numPr is not None and not texto.startswith("## "):
-            texto = ("- " if actual == "pago" else "* ") + texto
+        texto = _linea_vista_editor(p, texto, actual)
         resultado[actual].append(texto)
     return resultado
 
@@ -537,13 +570,20 @@ _HUELLA_PLANTILLAS = tuple((tipo, ruta_plantilla(tipo).stat().st_mtime_ns, ruta_
                            for tipo in SECCIONES)
 
 
-def _plantilla_para_render(tipo):
+def _plantilla_para_render(tipo, campos_richtext=()):
     """Corrige en memoria marcadores mal escritos; el archivo Word queda intacto."""
-    reparaciones = {**MARCADORES_CON_ESPACIO[tipo],
+    from app.services.tdr.docx_builder import CAMPOS_RICHTEXT
+    ricos = {campo: "r " + campo for campo in CAMPOS_RICHTEXT | set(campos_richtext)
+             if campo in CLAVES_POR_TIPO[tipo] and campo not in TABLAS}
+    reparaciones = {**ricos, **MARCADORES_CON_ESPACIO[tipo],
                     **{campo: "r " + campo for campo in MARCADORES_RICH_LUGAR[tipo]}}
     if not reparaciones:
         return str(ruta_plantilla(tipo))
     documento = Document(ruta_plantilla(tipo))
+    from app.services.tdr.editorial_notes import limpiar_notas_elaboracion
+    from app.services.tdr.template_layout import normalizar_disposicion
+    limpiar_notas_elaboracion(documento)
+    normalizar_disposicion(documento)
     for parrafo in documento._element.body.iter(qn("w:p")):
         nodos = list(parrafo.iter(qn("w:t")))
         for anterior, nuevo in reparaciones.items():
@@ -573,7 +613,7 @@ def _plantilla_para_render(tipo):
 
 
 def generar_docx(datos, *, borrador=False):
-    from app.services.tdr.docx_builder import _preparar_contexto, _llenar_tabla_recursiva
+    from app.services.tdr.docx_builder import CAMPOS_RICHTEXT, _preparar_contexto, _llenar_tabla_recursiva, _aplicar_formatos_parrafo
     tipo = datos["tipo"]
     verificar_cobertura(tipo)
     huella = hashlib.sha256(ruta_plantilla(tipo).read_bytes()).hexdigest()
@@ -584,22 +624,20 @@ def generar_docx(datos, *, borrador=False):
         params[marcador] = params.get(campo, "")
     if tipo == "TDR" and str(params.get("plazo_ejecucion_detalle") or "").isdigit():
         params["plazo_ejecucion_detalle"] = f'{params["plazo_ejecucion_detalle"]} días calendario'
-    doc = DocxTemplate(_plantilla_para_render(tipo))
+    campos_editor = {campo for campo, valor in params.items() if isinstance(valor, str)
+                    and ("[[p:" in valor or "**" in valor or "\n" in valor)}
+    doc = DocxTemplate(_plantilla_para_render(tipo, campos_editor))
     with ZipFile(ruta_plantilla(tipo)) as plantilla_zip:
         xml_plantilla = etree.fromstring(plantilla_zip.read("word/document.xml"))
     texto_plantilla = "".join(xml_plantilla.itertext())
     campos_richtext = set(re.findall(r"\{\{\s*r\s+([a-z_][a-z_0-9]*)\s*\}\}", texto_plantilla))
     campos_richtext.update(MARCADORES_RICH_LUGAR[tipo])
+    campos_richtext.update(CAMPOS_RICHTEXT & set(params))
+    campos_richtext.update(campos_editor)
     marcadores = marcadores_para_tipo(tipo)
     doc.render(_preparar_contexto(params, marcadores, campos_richtext), jinja_env=Environment(undefined=StrictUndefined), autoescape=True)
-    # docxtpl puede ampliar el grid de la tabla contenedora al contar celdas
-    # de tablas anidadas. Restaurar los grids institucionales antes de llenar.
-    original = Document(ruta_plantilla(tipo))
-    for fuente, destino in zip(original._element.body.iter(qn("w:tbl")), doc.docx._element.body.iter(qn("w:tbl"))):
-        grid_fuente = fuente.find(qn("w:tblGrid"))
-        grid_destino = destino.find(qn("w:tblGrid"))
-        if grid_fuente is not None and grid_destino is not None:
-            destino.replace(grid_destino, deepcopy(grid_fuente))
+    from app.services.tdr.template_layout import normalizar_disposicion, restaurar_grids
+    restaurar_grids(Document(ruta_plantilla(tipo)), doc.docx)
     for marcador, campo in marcadores.items():
         if campo not in CLAVES_POR_TIPO[tipo]:
             continue
@@ -608,6 +646,8 @@ def generar_docx(datos, *, borrador=False):
             filas = leer_tabla({campo: filas}, campo, tipo)
         texto = "No aplica" if campo == "penalidades_otras" else ""
         _llenar_tabla_recursiva(doc.tables, "___" + marcador.removeprefix("FILA_") + "___", filas or [[texto] + [""] * (len(columnas(campo, tipo))-1)])
+    _aplicar_formatos_parrafo(doc.docx)
+    normalizar_disposicion(doc.docx)
     # docxtpl puede emitir propiedades de run fuera del orden OOXML.
     # Writer lo tolera, pero Microsoft Word puede rechazar el archivo.
     orden_run = (
@@ -628,7 +668,7 @@ def generar_docx(datos, *, borrador=False):
         for nombre in z.namelist():
             if nombre.startswith("word/") and nombre.endswith(".xml"):
                 texto = "".join(etree.fromstring(z.read(nombre)).itertext())
-                if re.search(r"{{|___[A-Z_0-9]+___", texto):
+                if re.search(r"{{|___[A-Z_0-9]+___|\[\[p:[^\]]*\]\]", texto):
                     raise ValueError("El documento contiene un marcador sin resolver.")
     return raw
 

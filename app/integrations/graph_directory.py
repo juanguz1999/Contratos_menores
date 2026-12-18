@@ -81,11 +81,16 @@ _JEFES_TTL = 3600
 # Perfil corporativo del usuario: departamento y puesto usados para proponer
 # datos del TDR/EETT sin pedirlos otra vez al elaborador.
 _PERFILES: dict[str, tuple[float, Optional[dict]]] = {}
-_PERFILES_TTL = 3600
+# Department también autoriza lectura: acotar la vigencia después de un traslado.
+_PERFILES_TTL = 60
 
 
 def perfil_de(correo: str) -> Optional[dict]:
-    """Perfil de Entra ID: nombre, correo, departamento y puesto."""
+    """Perfil corporativo: department = área; officeLocation = gerencia.
+
+    En AD, officeLocation corresponde a physicalDeliveryOfficeName (Office).
+    La gerencia no es un rol ni amplía los permisos sobre otras áreas.
+    """
     import time
 
     import httpx
@@ -107,12 +112,12 @@ def perfil_de(correo: str) -> Optional[dict]:
             timeout=10,
         )
     except httpx.HTTPError:
-        logger.warning("Graph directorio: no se pudo consultar el perfil de %s.", clave)
+        logger.warning("Graph directorio: no se pudo consultar un perfil.")
         return None
     if respuesta.status_code == 404:
         datos = None
     elif respuesta.status_code != 200:
-        logger.warning("Graph directorio: perfil de %s (%s): %s", clave, respuesta.status_code, respuesta.text[:200])
+        logger.warning("Graph directorio: consulta de perfil rechazada; estado=%s", respuesta.status_code)
         return None
     else:
         usuario = respuesta.json()
@@ -124,6 +129,7 @@ def perfil_de(correo: str) -> Optional[dict]:
             "correo": mail or upn,
             "upn": upn,
             "departamento": (usuario.get("department") or "").strip(),
+            "gerencia": (usuario.get("officeLocation") or "").strip(),
             "puesto": (usuario.get("jobTitle") or "").strip(),
             "ubicacion_oficina": (usuario.get("officeLocation") or "").strip(),
             "dni": "".join(ch for ch in str(usuario.get("postalCode") or "") if ch.isdigit()),
@@ -157,12 +163,12 @@ def jefe_de(correo: str) -> Optional[dict]:
             timeout=10,
         )
     except httpx.HTTPError:
-        logger.warning("Graph directorio: no se pudo consultar el jefe de %s.", clave)
+        logger.warning("Graph directorio: no se pudo consultar un jefe.")
         return None
     if respuesta.status_code == 404:
         datos = None  # sin jefe asignado en Entra ID
     elif respuesta.status_code != 200:
-        logger.warning("Graph directorio: jefe de %s (%s): %s", clave, respuesta.status_code, respuesta.text[:200])
+        logger.warning("Graph directorio: consulta de jefe rechazada; estado=%s", respuesta.status_code)
         return None
     else:
         j = respuesta.json()

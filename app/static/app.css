@@ -1682,6 +1682,7 @@ a.lt-bloqueo-link:hover { text-decoration: underline; }
 .fl-ruta legend span { margin-left:8px; color:var(--c-muted); font-size:12px; }
 .fl-ruta-pasos { display:grid; gap:10px; margin-bottom:12px; }
 .fl-ruta-fila { display:grid; grid-template-columns:28px minmax(0,1fr) 96px auto; align-items:end; gap:10px; padding:10px; border:1px solid var(--c-border); border-radius:10px; background:var(--c-surface); }
+#reglas-documentos .fl-ruta-fila { grid-template-columns:minmax(0,1fr) minmax(130px,180px) auto; }
 #rutas-firma .fl-ruta-fila { grid-template-columns:28px minmax(0,1fr) auto; }
 #rutas-firma .fl-ruta-fila .fl-btn { white-space:nowrap; }
 .fl-ruta-num { align-self:center; display:grid; place-items:center; width:28px; height:28px; border-radius:50%; color:var(--c-brand-text); background:var(--brand-50); font-size:12px; font-weight:700; }
@@ -1706,7 +1707,7 @@ a.lt-bloqueo-link:hover { text-decoration: underline; }
 .fl-expediente-contenido .fl-paso { border:1px solid var(--c-border); border-radius:10px; background:var(--c-surface); }
 @media(max-width:1200px) { #rutas-firma .fl-config-form { grid-template-columns:1fr; } }
 @media(max-width:1050px) { .fl-config-intro { grid-template-columns:1fr; align-items:start; } }
-@media(max-width:800px) { .fl-config-form { grid-template-columns:1fr; } .fl-config-actions,.fl-config-contexto { flex-direction:column; align-items:stretch; } .fl-ruta-fila,#rutas-firma .fl-ruta-fila { grid-template-columns:28px minmax(0,1fr); } .fl-ruta-fila label { grid-column:2; } .fl-ruta-fila .fl-btn { grid-column:2; justify-self:start; } }
+@media(max-width:800px) { .fl-config-form { grid-template-columns:1fr; } .fl-config-actions,.fl-config-contexto { flex-direction:column; align-items:stretch; } .fl-ruta-fila,#rutas-firma .fl-ruta-fila { grid-template-columns:28px minmax(0,1fr); } .fl-ruta-fila label { grid-column:2; } .fl-ruta-fila .fl-btn { grid-column:2; justify-self:start; } #reglas-documentos .fl-ruta-fila { grid-template-columns:1fr; } #reglas-documentos .fl-ruta-fila label,#reglas-documentos .fl-ruta-fila .fl-btn { grid-column:1; } }
 @media (max-width: 700px) {
     .fl-paso { flex-wrap: wrap; }
     .fl-acciones { width: 100%; padding-left: 38px; }

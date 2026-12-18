@@ -10,8 +10,8 @@ const exact = computed(() => candidates.value.length > 0 && candidates.value[0].
 <template>
   <section class="card dv-vincular" aria-labelledby="dv-vincular-titulo">
     <div class="dv-section-heading">
-      <span class="dv-eyebrow">SIGUIENTE PASO</span>
-      <h2 id="dv-vincular-titulo">{{ exact ? 'Requerimiento listo para verificar' : 'Verifique el requerimiento en SAFNET' }}</h2>
+      <span class="dv-eyebrow">SIGUIENTE PASO · GENERAR EXPEDIENTE</span>
+      <h2 id="dv-vincular-titulo">{{ exact ? 'Confirme el requerimiento y genere el expediente' : 'Verifique el requerimiento en SAFNET' }}</h2>
       <p>{{ exact ? 'El nombre coincide 100/100. Confirme el número antes de vincular este TDR/EETT.' : 'No encontramos un requerimiento aprobado con el mismo nombre. Compruebe en SAFNET si ya está inscrito y aprobado.' }}</p>
     </div>
     <p v-if="state.testMode" class="notice warning">Habilitación de prueba: este PDF no tiene firmas digitales. El vínculo servirá para probar el flujo.</p>

@@ -151,8 +151,8 @@ class PruebaMiTrabajo(BaseQA):
         self.assertEqual(t["boton"], "Validar")
         self.assertEqual(t["url"], f"/tdr-eett/{tdr.id}#form-verificar")
         self.assertDestino(a.correo, t["url"])
-        # Al segundo del flujo todavía no le toca.
-        self.assertEqual(self.de(self.tareas(otro), tdr.codigo), [])
+        # Los revisores pueden atender el documento en paralelo.
+        self.assertEqual(self.una(self.tareas(otro), tdr.codigo)["boton"], "Validar")
 
     # -- aprobador --------------------------------------------------------
     def test_aprobador_solo_su_nivel(self):

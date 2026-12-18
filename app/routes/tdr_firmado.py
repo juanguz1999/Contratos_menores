@@ -20,6 +20,7 @@ import json
 import logging
 import secrets
 import tempfile
+from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
@@ -28,12 +29,14 @@ import anyio
 import fitz  # PyMuPDF
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
-from fastapi.templating import Jinja2Templates
+from app.template_engine import Jinja2Templates
 from sqlalchemy import case, exists, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased, selectinload
 
 from app import areas, permissions
+from app.services.correo_avisos import enviar as _enviar_correo
+from app.services import organizacion_creadores
 from app.config import cfg
 from app.db import get_db
 from app.flash import flash
@@ -41,8 +44,8 @@ from app.integrations import graph_directory, graph_mail
 from app.models import Auditoria, FirmaOrden, TdrFirmado, TdrFirmadoRevision, TdrRevisionPaso, TipoDocumento, Usuario, UsuarioRol
 from app.routes.web import _correo_aviso_html, _marcar_expedientes_de_requerimientos, ctx
 from app.routes.web.comun import _reservar_correlativo
-from app.services import cargos_firma, emparejar_tdr, flujos, gerente_tdr, save_pdf
-from app.services import firma_digital
+from app.services import cargos_firma, emparejar_tdr, expedientes_area, flujos, gerente_tdr, save_pdf
+from app.services import firma_digital, avisos_ssoma
 from app.services import firma_orden as fo
 from app.services import revision_documento_ia
 
@@ -320,22 +323,6 @@ def _rechazar_carga(request: Request, mensaje: str, valores: dict, campo_error: 
     return RedirectResponse(url="/tdr-eett/subir", status_code=303)
 
 
-def _enviar_correo(destinatarios: list[str], asunto: str, cuerpo_html: str, *, crear_notificacion: bool = True) -> bool:
-    """Envía un aviso desde una ruta síncrona (corre en el threadpool de
-    Starlette, por eso usa `anyio.from_thread`). Nunca lanza excepción.
-    También deja el aviso en la campana del sistema, aunque el correo falle."""
-    from app.services import notificaciones
-
-    if crear_notificacion:
-        notificaciones.desde_correo(destinatarios, asunto, cuerpo_html)
-    try:
-        return bool(anyio.from_thread.run(
-            graph_mail.send_mail, destinatarios, asunto, cuerpo_html
-        ))
-    except Exception:
-        logger.exception("No se pudo enviar el correo de aviso: %s", asunto)
-        return False
-
 
 def _url_tdr(tdr: TdrFirmado) -> str:
     return f"{settings.app_base_url.rstrip('/')}/tdr-eett/{tdr.id}"
@@ -352,20 +339,18 @@ def _avisar_analistas(
     codigo = correccion_tdr_expediente.codigo_visible(db, tdr)
     secuencia = flujos.pasos(db, "TDR")
     from app.services import documentos_tecnicos as dt
-    paso_ruta = dt.actual(tdr) if tdr.revision_pasos else None
-    if paso_ruta:
-        aprobadores = {p.usuario_id for p in dt.pasos_vigentes(tdr) if p.estado == "CONFORME"}
+    pasos_pendientes = [p for p in dt.pasos_vigentes(tdr) if p.estado == "PENDIENTE"]
+    if pasos_pendientes:
         correos = sorted({
             u.correo for u in db.scalars(
                 select(Usuario)
                 .join(UsuarioRol, UsuarioRol.usuario_id == Usuario.id)
-                .where(UsuarioRol.rol == paso_ruta.rol, Usuario.activo == True)  # noqa: E712
+                .where(UsuarioRol.rol.in_({p.rol for p in pasos_pendientes}), Usuario.activo == True)  # noqa: E712
             ).all()
-            if u.correo and u.id != tdr.cargado_por_id and u.id not in aprobadores
+            if u.correo and dt.puede_revisar(tdr, u)
         })
     elif secuencia and not tdr.revision_pasos:
-        actual = flujos.persona_actual_tdr(tdr, secuencia)
-        correos = [actual.correo] if actual and actual.correo else []
+        correos = sorted({u.correo for u in secuencia if u.correo and flujos.le_toca_verificar(tdr, u, secuencia)})
     elif not tdr.revision_pasos:
         correos = sorted({
             u.correo for u in db.scalars(
@@ -384,7 +369,7 @@ def _avisar_analistas(
         que = "los anexos actualizados"
     elif nueva_version:
         que = f"la versión {tdr.version} corregida"
-    elif (paso_ruta and paso_ruta.orden > 1) or (
+    elif (pasos_pendientes and len(pasos_pendientes) < len(dt.pasos_vigentes(tdr))) or (
         not tdr.revision_pasos and secuencia and
         (flujos.progreso_tdr(tdr, secuencia)["paso_actual"] or 1) > 1
     ):
@@ -397,7 +382,7 @@ def _avisar_analistas(
         f"Tiene pendiente la verificación de {que} de "
         f"{html.escape(tdr.tipo.nombre if tdr.tipo else tdr.tipo_documento)} sin firmar"
         + (", que ya dieron conforme los pasos anteriores" if intermedio else "")
-        + (" (le toca a su especialidad en la ruta de revisión)." if paso_ruta else
+        + (" (le toca a su especialidad en la ruta de revisión)." if pasos_pendientes else
            " (le toca a usted en la secuencia de verificación)." if secuencia else "."),
         f"<b>{html.escape(codigo)}</b> — {html.escape(tdr.denominacion)}"
         + (f"<br>Área usuaria: {html.escape(tdr.area_usuaria)}" if tdr.area_usuaria else ""),
@@ -639,11 +624,10 @@ def listado(
         }
 
         hijo = aliased(TdrFirmado)
-        # La bandeja es para documentos que aún requieren seguimiento en el
-        # flujo TDR/EETT. Los ya vinculados se consultan en Expedientes.
+        # La bandeja completa incluye también los documentos ya vinculados.
+        # El filtro de disponibles conserva únicamente los que aún se pueden vincular.
         conditions = [
             ~exists(select(hijo.id).where(hijo.correccion_de_id == TdrFirmado.id)),
-            TdrFirmado.expediente_id.is_(None),
         ]
         if q:
             like = f"%{q}%"
@@ -744,6 +728,8 @@ def listado(
     from app.template_filters import estado_label, fecha
 
     ids_firma = {t.id for t in por_firmar}
+    from app.services import borradores
+    ids_eliminables = borradores.eliminables(db, usuario, list({t.id for t in list(mis_tdr) + list(bandeja)}))
 
     def _tarjeta_vue(t):
         turno = turnos.get(t.id) or {}
@@ -756,15 +742,11 @@ def listado(
                 "PENDIENTE_FIRMA": ("Pendiente de firma", "warning"),
                 "PENDIENTE_VERIFICACION": ("En validación", "info"),
             }.get(t.estado, (estado_label(t.estado), ""))
-        persona = turno.get("persona")
-        persona_nombre = (persona.nombre_completo or persona.correo) if persona else ""
         siguiente = ""
         if t.estado == "OBSERVADO":
             siguiente = "Atienda la observación" if t.cargado_por_id == usuario.id else "En espera de la corrección del área usuaria"
         elif t.estado == "PENDIENTE_VERIFICACION":
-            siguiente = "Es su turno de revisar" if turno.get("mio") else (f"En revisión por {persona_nombre}" if persona_nombre else "En revisión por el equipo responsable")
-            if (turno.get("total") or 0) > 1:
-                siguiente += f" · Revisión {turno['paso']} de {turno['total']}"
+            siguiente = "Puede revisar ahora" if turno.get("mio") else "En revisión paralela por las especialidades pendientes"
         elif t.estado == "PENDIENTE_FIRMA":
             siguiente = "Tiene una firma pendiente" if t.id in ids_firma else "En espera de completar las firmas"
         elif t.estado == "CONFORME" and not t.expediente_id:
@@ -775,6 +757,8 @@ def listado(
         puede_confirmar_opcionales = opcionales_pendientes and t.cargado_por_id == usuario.id
         return {
             "id": t.id, "code": codigos_visibles.get(t.id, t.codigo), "type": t.tipo_documento,
+            "canDelete": t.id in ids_eliminables, "edition": t.edicion,
+            "recoveryKey": f"cm-editor-recovery:v1:{t.cargado_por_id}:{t.id}",
             "version": t.version, "date": fecha(t.fecha_carga, ""), "title": t.denominacion,
             "area": t.area_usuaria or "", "author": t.especialista_firmante or "",
             "originId": origen.id if origen else None,
@@ -899,6 +883,7 @@ def subir(
     except ValueError as error:
         return _rechazar_carga(request, str(error), valores, "file")
 
+    origen = organizacion_creadores.consultar(usuario)
     codigo = _next_codigo(db, tipo)
     fecha_creacion = datetime.now()
     try:
@@ -925,6 +910,7 @@ def subir(
         cargado_por_id=usuario.id,
         jefe_area_id=jefe.id if jefe else None,
     )
+    organizacion_creadores.registrar(tdr, usuario, origen)
     db.add(tdr)
     db.flush()
     from app.services import documentos_tecnicos as dt
@@ -1063,7 +1049,9 @@ def _requerimientos_candidatos(
     (None, mensaje) si el ERP no respondió."""
     if tdr.estado != "CONFORME" or not tdr.anexos_confirmados or tdr.expediente_id is not None or not settings.erp_enabled:
         return None, None
-    if not (permissions.get_role_codes(usuario) & {permissions.ANALISTA, permissions.ADMIN}):
+    if not expedientes_area.puede_iniciar(usuario):
+        return None, None
+    if expedientes_area.es_usuario_area(usuario) and not expedientes_area.pertenece_al_area(usuario, tdr.area_usuaria):
         return None, None
     from app.integrations.erp import get_approved_requirements
 
@@ -1073,7 +1061,11 @@ def _requerimientos_candidatos(
         logger.exception("No se pudieron consultar los requerimientos del ERP para %s", tdr.codigo)
         return None, "No se pudieron consultar los requerimientos del ERP Spring en este momento."
     _marcar_expedientes_de_requerimientos(db, usuario, reqs)
-    libres = [r for r in reqs if not r.get("expediente_id")]
+    libres = [r for r in reqs if not r.get("expediente_id") and (
+        not expedientes_area.es_usuario_area(usuario) or expedientes_area.puede_crear(
+            usuario, emparejar_tdr.area_req(r), tdr
+        )
+    )]
     candidatos = []
     for req, puntos in emparejar_tdr.candidatos(tdr, libres)[:1]:
         candidatos.append({
@@ -1147,11 +1139,13 @@ def detalle(tid: int, request: Request, db: Session = Depends(get_db)):
             request,
             "tdr_eett",
             tdr=tdr,
+            creador_vista=asdict(organizacion_creadores.para_vista(tdr)),
             codigo_visible=codigo_visible,
             version_visible=version_visible,
             firma=firma,
             firma_etiquetas=firma_digital.ETIQUETAS,
             puede_verificar=puede_verificar,
+            opcion_aviso_ssoma=avisos_ssoma.mostrar_opcion(db, tdr, usuario),
             progreso=progreso,
             puede_subir_version=puede_subir_version,
             puede_revalidar=puede_revalidar,
@@ -1163,7 +1157,7 @@ def detalle(tid: int, request: Request, db: Session = Depends(get_db)):
                 and not (tdr.anexos_confirmados or tdr.proveedores_firmado)
                 and (tdr.expediente_id is None or (tdr.expediente and tdr.expediente.estado == "PENDIENTE_ENVIO_APROBACION"))
                 and tdr.cargado_por_id == usuario.id),
-            puede_vincular=bool(roles & {permissions.ANALISTA, permissions.ADMIN}),
+            puede_vincular=expedientes_area.puede_iniciar(usuario),
             puede_desvincular=puede_desvincular,
             puede_firmar_proveedores=bool(tdr.estado == "CONFORME" and tdr.proveedores_url_archivo and not tdr.proveedores_firmado and not tdr.expediente_id and tdr.cargado_por_id == usuario.id),
             firma_pasos=firma_pasos,
@@ -1442,146 +1436,34 @@ def estado_revision_integral(tid: int, request: Request, db: Session = Depends(g
 
 
 @router.post("/tdr-eett/{tid}/verificar")
-def verificar(
-    tid: int,
-    request: Request,
-    db: Session = Depends(get_db),
-    decision: str = Form(...),
-    observacion: Optional[str] = Form(None),
-):
+def verificar(tid: int, request: Request, background_tasks: BackgroundTasks,
+              db: Session = Depends(get_db), decision: str = Form(...),
+              observacion: Optional[str] = Form(None), notificar_orden_ssoma: bool = Form(False)):
+    from app.services import documentos_tecnicos as dt, revision_tdr
+
     usuario = permissions.require_login(request, db)
     tdr = _cargar_tdr(db, tid, usuario)
     if _es_documento_estructurado(tdr):
-        raise HTTPException(status_code=409, detail="Edite o revise este TDR/EETT desde su formulario estructurado.")
-
-    if tdr.estado != "PENDIENTE_VERIFICACION":
-        # Idempotente: un doble envío o una segunda pestaña no cambia nada.
-        quien = (
-            (tdr.verificado_por.nombre_completo or tdr.verificado_por.correo)
-            if tdr.verificado_por else None
-        )
-        cuando = tdr.fecha_verificacion.strftime("%d/%m/%Y %H:%M") if tdr.fecha_verificacion else None
-        detalle = " ".join(filter(None, [
-            f"por {quien}" if quien else None,
-            f"el {cuando}" if cuando else None,
-        ]))
-        flash(
-            request,
-            f"{tdr.codigo} ya fue validado{(' ' + detalle) if detalle else ''}: está "
-            f"{ESTADOS.get(tdr.estado, tdr.estado)}. No se registró ningún cambio.",
-            "info",
-        )
-        return RedirectResponse(url=f"/tdr-eett/{tid}", status_code=303)
-
+        raise HTTPException(status_code=409, detail="Revise este TDR/EETT desde su formulario estructurado.")
     decision = decision.strip().upper()
     observacion = (observacion or "").strip()
-    if decision not in {"CONFORME", "OBSERVADO"}:
-        raise HTTPException(status_code=400, detail="Decisión no válida.")
+    if decision not in {"CONFORME", "OBSERVADO"} or len(observacion) > 4000:
+        raise HTTPException(status_code=400, detail="Decisión no válida u observación demasiado extensa.")
     if decision == "OBSERVADO" and not observacion:
         flash(request, "Indique qué debe corregir el área para poder observar el documento.", "warning")
         return RedirectResponse(url=f"/tdr-eett/{tid}", status_code=303)
-
-    # Verificación secuencial (Administración > Flujos de aprobación): solo
-    # decide la persona del paso en curso.
-    secuencia = flujos.pasos(db, "TDR")
-    if not flujos.le_toca_verificar(tdr, usuario, secuencia):
-        actual = flujos.persona_actual_tdr(tdr, secuencia)
-        flash(
-            request,
-            f"No le corresponde verificar {tdr.codigo} en este momento"
-            + (f": el paso en curso es de {actual.nombre_completo or actual.correo}." if actual else "."),
-            "warning",
-        )
+    try:
+        resultado = revision_tdr.registrar(db, tdr, usuario,
+            revision_tdr.DecisionRevision(tdr.version, decision, observacion, notificar_orden_ssoma=notificar_orden_ssoma))
+        _auditar(request, db, usuario, tdr, f"TDR_FIRMADO_{decision}",
+            f"{tdr.codigo} v{tdr.version}: {decision}. Rol {resultado.rol}. Estado {resultado.estado}.")
+        db.commit()
+    except dt.ErrorDocumento as error:
+        db.rollback()
+        flash(request, str(error), "warning")
         return RedirectResponse(url=f"/tdr-eett/{tid}", status_code=303)
-    progreso = flujos.progreso_tdr(tdr, secuencia)
-    paso_txt = f" (paso {progreso['paso_actual']} de {progreso['total']})" if progreso["secuencial"] else ""
-
-    # Un PDF cargado antes de existir el editor estructurado puede tener una
-    # ruta moderna por roles si Administración cambió el flujo mientras el
-    # documento seguía en revisión. Registre la decisión en ese paso para que
-    # el contador y el avance utilicen una sola fuente de verdad.
-    paso_ruta = None
-    if any(p.version == tdr.version for p in tdr.revision_pasos):
-        from app.services import documentos_tecnicos as dt
-        paso_ruta = dt.actual(tdr)
-        if paso_ruta is None:
-            raise HTTPException(status_code=409, detail="La ruta de revisión ya no tiene un paso pendiente.")
-        paso_ruta.estado = decision
-        paso_ruta.usuario_id = usuario.id
-        paso_ruta.fecha = datetime.now()
-        paso_ruta.observacion = observacion or None
-
-    # La revisión se agrega a la colección y se envía a la BD (flush) para
-    # que tenga id: `progreso_tdr` solo cuenta conformidades con id posterior
-    # a la última revisión ANEXOS_ACTUALIZADOS.
-    tdr.revisiones.append(
-        TdrFirmadoRevision(
-            tdr_id=tdr.id,
-            version=tdr.version,
-            accion=decision,
-            comentario=((observacion or "") + paso_txt).strip() or None,
-            usuario_id=usuario.id,
-        )
-    )
-    db.flush()
-    # ¿Es la última conformidad? Se recalcula con la conformidad recién
-    # registrada en lugar de comparar `paso_actual == total`: si el flujo
-    # cambió (se quitó o reordenó a alguien que ya aprobó), el paso en curso
-    # puede no ser el último aunque ya no quede nadie pendiente.
-    ultimo_paso = flujos.verificacion_completa(tdr, secuencia)
-    # Un paso intermedio conforme no cambia el estado: pasa al siguiente. La
-    # última conformidad no lo deja CONFORME: pasa a la firma del área
-    # usuaria y su jefe (CONFORME llega con la última firma).
-    intermedio = decision == "CONFORME" and not ultimo_paso
-    if decision == "CONFORME" and not intermedio:
-        flujos.pasar_a_firma(db, tdr, usuario.id)
-    elif not intermedio:
-        tdr.estado = decision
-        tdr.verificado_por_id = usuario.id
-        tdr.fecha_verificacion = datetime.now()
-        tdr.observacion_verificacion = observacion or None
-    _auditar(
-        request, db, usuario, tdr,
-        f"TDR_FIRMADO_{decision}",
-        f"{tdr.codigo} v{tdr.version} marcado {decision}{paso_txt}."
-        + (" Validación completa: pasa a firma del área usuaria y su jefe."
-           if decision == "CONFORME" and not intermedio else "")
-        + (f" Observación: {observacion}" if observacion else ""),
-    )
-    db.commit()
-
-    if intermedio:
-        db.refresh(tdr)
-        siguiente = flujos.persona_actual_tdr(tdr, secuencia)
-        avisado = _avisar_analistas(db, tdr, nueva_version=False)
-        nombre = (siguiente.nombre_completo or siguiente.correo) if siguiente else "el siguiente verificador"
-        flash(
-            request,
-            f"Conformidad registrada{paso_txt}. Ahora le toca a {nombre}"
-            + (", a quien se avisó por correo." if avisado else "; no se pudo avisar por correo."),
-            "success" if avisado else "warning",
-        )
-        return RedirectResponse(url=f"/tdr-eett/{tid}", status_code=303)
-
-    db.refresh(tdr)
-    avisado = _avisar_verificacion(db, tdr, observacion)
-    aviso = (
-        " Se avisó por correo a quien lo cargó." if avisado
-        else " No se pudo avisar por correo a quien lo cargó; comuníqueselo por otro medio."
-    )
-    if decision == "CONFORME":
-        flash(
-            request,
-            f"{tdr.codigo} validado sin observaciones{paso_txt}. Pasa a la firma del área usuaria "
-            "y de su jefe en el aplicativo." + aviso,
-            "success" if avisado else "warning",
-        )
-    else:
-        flash(
-            request,
-            f"{tdr.codigo} observado. El área deberá subir una versión corregida." + aviso,
-            "warning",
-        )
+    background_tasks.add_task(dt.procesar_avisos)
+    flash(request, resultado.mensaje, "warning" if resultado.estado == "OBSERVADO" else "success")
     return RedirectResponse(url=f"/tdr-eett/{tid}", status_code=303)
 
 

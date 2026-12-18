@@ -7,7 +7,7 @@ from typing import Any, Iterable, Optional
 from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.templating import Jinja2Templates
+from app.template_engine import Jinja2Templates
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import ProgrammingError
 from sqlalchemy.orm import Session, object_session, selectinload
@@ -215,6 +215,7 @@ def ctx(request: Request, section: str, **kwargs: Any) -> dict[str, Any]:
             permissions.GERENTE_GENERAL,
         }) or participa_aprobacion,
         "nav_expedientes": bool(set(user_roles) & permissions.EXPEDIENTE_VIEW_ROLES),
+        "nav_requerimientos": bool(set(user_roles) & (permissions.EXPEDIENTE_VIEW_ROLES | {permissions.GERENTE_GENERAL})),
         "nav_mis_expedientes": permissions.ANALISTA in user_roles,
         "nav_aprobaciones": participa_aprobacion,
         "nav_presupuesto": rol_revision_ficha in user_roles,

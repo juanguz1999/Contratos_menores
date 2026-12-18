@@ -215,8 +215,8 @@ async def preview_ficha(
     expediente = db.get(Expediente, eid)
     if expediente is None:
         raise HTTPException(status_code=404, detail="Expediente no encontrado.")
-    if (permissions.restricted_to_own_expedientes(current_user)
-            and expediente.analista_responsable_id != current_user.id):
+    from app.services import expedientes_area
+    if not expedientes_area.puede_ver(current_user, expediente):
         raise HTTPException(status_code=403, detail="No tiene acceso a este expediente.")
     seleccion = _cargar_seleccion(db, eid)
     if seleccion is None:
@@ -447,12 +447,17 @@ def bandeja(request: Request, db: Session = Depends(get_db)):
 def ficha_pdf(fid: int, request: Request, descargar: int = 0, db: Session = Depends(get_db)):
     current_user = permissions.require_roles(
         request, db, flujos.rol_revision_ficha(db), permissions.ADMIN, permissions.ANALISTA,
-        permissions.GERENTE_GENERAL,
+        permissions.GERENTE_GENERAL, permissions.USUARIO,
     )
     ficha = _ficha_con_datos(db, fid)
+    from app.services import expedientes_area
+    if expedientes_area.es_usuario_area(current_user) and not expedientes_area.puede_ver(
+        current_user, ficha.expediente
+    ):
+        raise HTTPException(status_code=403, detail="No tiene acceso a esta ficha.")
     if (permissions.restricted_to_own_expedientes(current_user)
             and flujos.rol_revision_ficha(db) not in permissions.get_role_codes(current_user)
-            and ficha.expediente.analista_responsable_id != current_user.id):
+            and not expedientes_area.puede_ver(current_user, ficha.expediente)):
         raise HTTPException(status_code=403, detail="No tiene acceso a esta ficha.")
     if ficha.documento is None or not Path(ficha.documento.url_archivo).exists():
         raise HTTPException(status_code=404, detail="No se encontró el PDF de la ficha.")

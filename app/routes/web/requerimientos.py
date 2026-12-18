@@ -19,7 +19,10 @@ from app.flash import flash
 from app.integrations.erp import get_approved_requirements
 from app.models import Auditoria, Expediente, HistorialEstado, TdrFirmado, Usuario
 from app.services import emparejar_tdr
+from app.services import expedientes_area
+from app.services import organizacion_creadores
 from app.services import sugerencias_seace
+from app.template_filters import fecha as formato_fecha, moneda as formato_moneda
 from app.routes.web.comun import (
     _agrupar_tdrs_por_area,
     ctx,
@@ -78,9 +81,12 @@ def _search_matcher(query: str, campos: Iterable[str] = _REQUIREMENT_SEARCH_FIEL
     return coincide
 
 
-def _puede_ver_expediente(usuario: Usuario, analista_responsable_id: Optional[int]) -> bool:
+def _puede_ver_expediente(usuario: Usuario, analista_responsable_id: Optional[int],
+                          area_expediente: Optional[str] = None) -> bool:
     """Misma regla de acceso que el detalle del expediente: el analista que
     solo ve lo suyo únicamente accede a los expedientes a su cargo."""
+    if expedientes_area.es_usuario_area(usuario):
+        return expedientes_area.pertenece_al_area(usuario, area_expediente)
     return (
         not permissions.restricted_to_own_expedientes(usuario)
         or analista_responsable_id == usuario.id
@@ -110,7 +116,7 @@ def _redirigir_expediente_existente(
     """El requerimiento ya tiene expediente: se abre si el usuario puede
     verlo; si lo lleva otro analista, se le avisa en la bandeja (en vez de
     llevarlo a una página de acceso denegado)."""
-    if _puede_ver_expediente(usuario, existente.analista_responsable_id):
+    if expedientes_area.puede_ver(usuario, existente):
         flash(request, f"Este requerimiento ya tiene el expediente {existente.codigo}.", "info")
         return RedirectResponse(f"/expedientes/{existente.id}", status_code=303)
     flash(
@@ -304,31 +310,43 @@ def _marcar_expedientes_de_requerimientos(
 ) -> None:
     """Agrega a cada requerimiento su expediente (si existe) y si el usuario
     puede abrirlo."""
-    existing = {
-        (str(company).strip(), str(number).strip()): (expediente_id, codigo, analista_id)
-        for company, number, expediente_id, codigo, analista_id in db.execute(
-            select(
-                Expediente.compania_socio,
-                Expediente.requisicion_numero,
-                Expediente.id,
-                Expediente.codigo,
-                Expediente.analista_responsable_id,
-            ).where(Expediente.estado != "CANCELADO")
-        ).all()
-    }
+    existing = expedientes_area.vinculos_requerimientos(db, current_user)
     for item in items:
         key = (
             str(item.get("compania") or "").strip(),
             str(item.get("numero") or "").strip(),
         )
-        expediente_id, codigo, analista_id = existing.get(key, (None, None, None))
-        item["expediente_id"] = expediente_id
-        item["expediente_codigo"] = codigo
-        # Si el usuario no puede abrirlo (lo lleva otro analista), la
-        # tarjeta lo informa sin enlace en vez de llevarlo a un 403.
-        item["expediente_accesible"] = bool(expediente_id) and _puede_ver_expediente(
-            current_user, analista_id
-        )
+        vinculo = existing.get(key)
+        item["expediente_id"] = vinculo.id if vinculo else None
+        item["expediente_codigo"] = vinculo.codigo if vinculo else None
+        item["expediente_accesible"] = bool(vinculo and vinculo.accesible)
+
+
+def _tdr_opcion(tdr: TdrFirmado, sugerido: int | None, otra_area: bool) -> dict[str, Any]:
+    return {
+        "id": tdr.id, "codigo": tdr.codigo, "tipo": tdr.tipo_documento,
+        "area": tdr.area_usuaria or "Sin área", "nombre": tdr.denominacion,
+        "fecha": formato_fecha(tdr.fecha_verificacion or tdr.fecha_carga, ""),
+        "sugerido": tdr.id == sugerido, "otraArea": otra_area,
+    }
+
+
+def _item_vista_requerimiento(item: dict[str, Any]) -> dict[str, Any]:
+    monto = item.get("monto") if item.get("monto") is not None else item.get("precio_total")
+    return {
+        "numero": item.get("numero") or item.get("number") or "Sin número",
+        "compania": item.get("compania") or "", "estado": item.get("estado") or item.get("estado_erp") or "",
+        "tipo": item.get("tipo_documento_tecnico") or "DOCUMENTO_TECNICO",
+        "objeto": item.get("observacion") or item.get("objeto") or "Requerimiento sin descripción",
+        "area": item.get("area") or item.get("departamento") or item.get("area_usuaria") or "Área no identificada",
+        "solicitante": item.get("preparada_por_nombre") or "Responsable no identificado",
+        "fecha": formato_fecha(item.get("fecha_aprobacion") or item.get("fecha") or item.get("approved_at"), "Pendiente"),
+        "monto": formato_moneda(monto, item.get("moneda_codigo") or item.get("moneda") or "LO"),
+        "expedienteId": item.get("expediente_id"), "expedienteCodigo": item.get("expediente_codigo"),
+        "expedienteAccesible": item.get("expediente_accesible", True),
+        "tdrsArea": [_tdr_opcion(t, item.get("tdr_sugerido_id"), False) for t in item.get("tdrs_area", [])],
+        "tdrsOtras": [_tdr_opcion(t, item.get("tdr_sugerido_id"), True) for t in item.get("tdrs_otras", [])],
+    }
 
 
 @router.get("/requerimientos", response_class=HTMLResponse)
@@ -350,7 +368,7 @@ def requirements(
     current_user = permissions.require_roles(
         request, db,
         permissions.ADMIN, permissions.ANALISTA,
-        permissions.GERENTE_GENERAL,
+        permissions.GERENTE_GENERAL, permissions.USUARIO,
     )
 
     page = max(1, page)
@@ -367,6 +385,10 @@ def requirements(
         "next_page": None,
     }
 
+    es_area = expedientes_area.es_usuario_area(current_user)
+    area_usuario = expedientes_area.area_activa(current_user) if es_area else None
+    if es_area and not area_usuario:
+        raise HTTPException(403, "No se pudo verificar su área activa en Spring.")
     if not settings.erp_enabled:
         return templates.TemplateResponse(
             "requerimientos.html",
@@ -382,6 +404,10 @@ def requirements(
 
     try:
         erp_requirements, limite_alcanzado = _requerimientos_filtrados(filters)
+        if es_area:
+            erp_requirements = [item for item in erp_requirements if expedientes_area.mismo_centro_spring(
+                area_usuario, item.get("area") or item.get("departamento") or item.get("area_usuaria")
+            )]
 
         total_items = len(erp_requirements)
         total_pages = (total_items + per_page - 1) // per_page
@@ -395,6 +421,10 @@ def requirements(
         # Sin un TDR/EETT CONFORME disponible no se puede generar ningún
         # expediente: la plantilla deshabilita el botón y orienta al usuario.
         tdrs_disponibles = _tdr_conformes_disponibles(db)
+        if es_area:
+            tdrs_disponibles = [tdr for tdr in tdrs_disponibles if expedientes_area.mismo_centro_spring(
+                area_usuario, tdr.area_usuaria
+            )]
         # En el selector de cada requerimiento van primero los TDR/EETT de
         # su misma área usuaria ("De esta área") y luego los demás.
         for item in paginated_items:
@@ -402,6 +432,8 @@ def requirements(
             item["tdrs_area"], item["tdrs_otras"] = _agrupar_tdrs_por_area(
                 tdrs_disponibles, area_item
             )
+            if es_area:
+                item["tdrs_otras"] = []
             # Si un documento encaja claramente, queda preseleccionado como
             # "Sugerido"; el analista solo confirma con Generar.
             if not item.get("expediente_id"):
@@ -432,10 +464,12 @@ def requirements(
                 filters=filters,
                 pagination=pagination,
                 tdrs_disponibles=tdrs_disponibles,
+                puede_generar_expediente=expedientes_area.puede_iniciar(current_user),
                 # Exportar a Excel con los mismos filtros (todas las páginas).
-                url_exportar="/exportar/requerimientos.xlsx?" + urlencode(
+                url_exportar=("/exportar/requerimientos.xlsx?" + urlencode(
                     _params_requerimientos(filters)
-                ),
+                )) if not es_area else None,
+                vista_requerimientos=[_item_vista_requerimiento(item) for item in paginated_items],
             ),
         )
     except Exception as error:
@@ -470,7 +504,9 @@ def create_expediente(
     volver: str = Form(""),
     db: Session = Depends(get_db),
 ):
-    current_user = permissions.require_roles(request, db, permissions.ADMIN, permissions.ANALISTA)
+    current_user = permissions.require_roles(request, db, permissions.ADMIN, permissions.ANALISTA, permissions.USUARIO)
+    if not expedientes_area.puede_iniciar(current_user):
+        raise HTTPException(403, "No tiene permiso para generar expedientes.")
 
     numero = numero.strip()
     compania = (compania or "").strip()
@@ -529,6 +565,12 @@ def create_expediente(
             status_code=404,
             detail="Requerimiento no encontrado en el ERP.",
         )
+    if expedientes_area.es_usuario_area(current_user):
+        area_requerimiento = requirement.get("area") or requirement.get("departamento") or requirement.get("area_usuaria")
+        if requirement.get("estado") != "AP" or not expedientes_area.puede_crear(
+            current_user, area_requerimiento, tdr
+        ):
+            raise HTTPException(403, "El requerimiento y el TDR/EETT deben pertenecer a su área activa en Spring.")
 
     from app.services import documentos_tecnicos as dt
     datos = dt.cargar(tdr.datos_json)
@@ -558,6 +600,7 @@ def create_expediente(
     if existing is not None:
         db.rollback()
         return _redirigir_expediente_existente(request, current_user, existing, destino_error)
+    origen = organizacion_creadores.consultar(user)
     codigo_expediente = _codigo_expediente_requerimiento(numero)
     ocupante = db.scalar(select(Expediente).where(Expediente.codigo == codigo_expediente))
     if ocupante is not None:
@@ -587,6 +630,7 @@ def create_expediente(
         creado_por_id=user.id,
         analista_responsable_id=user.id if es_analista else None,
     )
+    organizacion_creadores.registrar(expediente, user, origen)
     reserva = db.execute(update(TdrFirmado).where(TdrFirmado.id == tdr.id, TdrFirmado.estado == "CONFORME",
         TdrFirmado.anexos_confirmados == True,
         TdrFirmado.expediente_id.is_(None), TdrFirmado.edicion == tdr.edicion).values(edicion=TdrFirmado.edicion+1)
@@ -688,6 +732,10 @@ def create_expediente(
     # La búsqueda de proveedores similares en el SEACE tarda unos minutos:
     # se adelanta para que esté lista al llegar al registro de proveedores.
     sugerencias_seace.lanzar(expediente.id)
+
+    if expedientes_area.es_usuario_area(user):
+        flash(request, f"Expediente {expediente.codigo} creado. Compras asignará al analista responsable.")
+        return RedirectResponse(f"/expedientes/{expediente.id}", status_code=303)
 
     if not es_analista:
         flash(

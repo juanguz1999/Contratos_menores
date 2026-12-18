@@ -43,7 +43,7 @@ def role_label(code) -> str:
     return ROLE_LABELS.get(codigo, codigo.replace("_", " ").capitalize())
 
 MANAGER_ROLES = {GERENTE_GENERAL, GERENTE, GERENTE_OPERACIONES, GERENTE_LEGAL, GERENTE_INVERSION_PRIVADA}
-EXPEDIENTE_VIEW_ROLES = {ADMIN, ANALISTA} | MANAGER_ROLES
+EXPEDIENTE_VIEW_ROLES = {ADMIN, ANALISTA, USUARIO} | MANAGER_ROLES
 BROAD_VIEW_ROLES = {ADMIN} | MANAGER_ROLES
 
 def ensure_role_codes(db: Session, codes: set[str]) -> None:
@@ -144,9 +144,18 @@ def require_login(request: Request, db: Session) -> Usuario:
     user = db.scalar(select(Usuario).where(func.lower(Usuario.correo) == email))
     if not user or not user.activo:
         raise HTTPException(status_code=403, detail="Usuario inactivo o no registrado.")
+    object_id = request.session["user"].get("object_id")
+    if object_id and str(user.entra_object_id).lower() != str(object_id).lower():
+        request.session.clear()
+        raise HTTPException(status_code=401, detail="La identidad de su cuenta cambió. Inicie sesión nuevamente.")
     if not can_access_app(user, session_app_roles(request)):
         raise HTTPException(status_code=403, detail="Su cuenta no tiene acceso a esta aplicación.")
-    if sync_entra_admin_role(user, has_entra_admin_role(request)): db.commit()
+    from app.services.sesiones import vigente
+    if not vigente(db, request.session.get("_sid"), user.id):
+        request.session.clear()
+        raise HTTPException(status_code=401, detail="Su sesión venció. Inicie sesión nuevamente.")
+    # Solo el callback con un token recién validado sincroniza ADMINISTRADOR.
+    # Una cookie anterior nunca debe reponer un privilegio retirado en la BD.
     return user
 
 def require_roles(request: Request, db: Session, *roles: str) -> Usuario:

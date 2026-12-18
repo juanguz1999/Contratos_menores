@@ -545,33 +545,23 @@ class VerificacionSecuencial(BaseQA):
                  ruta=str(ruta_original), id=self.t.id)
         with fitz.open(ruta_original) as pdf:
             paginas_originales = len(pdf)
-        # No le toca al paso 2
+        # Ambos revisores pueden decidir desde el inicio, incluso en orden inverso.
+        self.verificar(self.c2, "CONFORME")
+        self.assertEqual(self.leer_tdr(self.t.id)["Estado"], "PENDIENTE_VERIFICACION")
+        self.assertEqual(self.acciones_tdr(self.t.id), ["CARGA", "CONFORME"])
         self.verificar(self.c2, "CONFORME")
         self.assertIn("No le corresponde", self.ultimo_flash(self.c2))
-        self.assertEqual(self.acciones_tdr(self.t.id), ["CARGA"])
-        # Paso 1 conforme: sigue pendiente y se avisa al paso 2
-        self.verificar(self.c1, "CONFORME")
+        self.verificar(self.c1, "OBSERVADO", "   ")
+        self.assertIn("Indique", self.ultimo_flash(self.c1))
         self.assertEqual(self.leer_tdr(self.t.id)["Estado"], "PENDIENTE_VERIFICACION")
-        self.assertIn("paso 1 de 2", self.ultimo_flash(self.c1))
-        self.assertIn("Analista Dos", self.ultimo_flash(self.c1))
-        self.assertEqual(self.correos[-1]["para"], [self.a2.correo])
-        self.assertEqual(len(self.notificaciones_de(self.a2.id)), 1)
-        # El paso 1 ya no puede decidir de nuevo
         self.verificar(self.c1, "CONFORME")
-        self.assertIn("No le corresponde", self.ultimo_flash(self.c1))
-        # Observar sin texto
-        self.verificar(self.c2, "OBSERVADO", "   ")
-        self.assertIn("Indique qué debe corregir", self.ultimo_flash(self.c2))
-        self.assertEqual(self.leer_tdr(self.t.id)["Estado"], "PENDIENTE_VERIFICACION")
-        # Último paso conforme: validado, pasa a firma (CONFORME llega con las firmas)
-        self.verificar(self.c2, "CONFORME")
         fila = self.leer_tdr(self.t.id)
         self.assertEqual(fila["Estado"], "PENDIENTE_FIRMA")
         ruta_firmable = self.sql("SELECT UrlArchivo FROM cm.TdrFirmado WHERE TdrFirmadoId=:id", id=self.t.id).scalar()
         with fitz.open(ruta_firmable) as pdf:
             self.assertEqual(len(pdf), paginas_originales)
             self.assertFalse(any(p.search_for("HOJA DE FIRMAS") for p in pdf))
-        self.assertEqual(fila["VerificadoPorId"], self.a2.id)
+        self.assertEqual(fila["VerificadoPorId"], self.a1.id)
         self.assertEqual(self.correos[-1]["para"], [self.autor.correo])
         self.assertIn("pendiente de firma", self.correos[-1]["asunto"])
         notis = self.notificaciones_de(self.autor.id)
@@ -579,8 +569,8 @@ class VerificacionSecuencial(BaseQA):
         self.assertEqual(notis[0]["Tipo"], "success")
         self.assertFalse(notis[0]["Mensaje"].lower().startswith("hola"))
         # Idempotente
-        self.verificar(self.c2, "OBSERVADO", "x")
-        self.assertIn("ya fue validado", self.ultimo_flash(self.c2))
+        self.verificar(self.c1, "OBSERVADO", "x")
+        self.assertIn("ya fue validado", self.ultimo_flash(self.c1))
         self.assertEqual(self.leer_tdr(self.t.id)["Estado"], "PENDIENTE_FIRMA")
 
     def test_decision_invalida(self):
@@ -602,6 +592,16 @@ class VerificacionSecuencial(BaseQA):
         # Solo quien cargó (o admin) sube la nueva versión
         r = self.c1.post(f"/tdr-eett/{self.t.id}/nueva-version", files={"file": self.pdf()})
         self.assertEqual(r.status_code, 403)
+        from app.models import ConfiguracionRevisionPaso, UsuarioRol
+        self.db.query(ConfiguracionRevisionPaso).filter(ConfiguracionRevisionPaso.tipo == "TDR").delete(synchronize_session=False)
+        self.db.query(UsuarioRol).filter(UsuarioRol.usuario_id == self.a2.id,
+                                       UsuarioRol.rol == "ANALISTA_COMPRAS").delete(synchronize_session=False)
+        self.db.add_all([
+            ConfiguracionRevisionPaso(tipo="TDR", orden=1, rol="ANALISTA_COMPRAS", dias=2),
+            ConfiguracionRevisionPaso(tipo="TDR", orden=2, rol="PRESUPUESTO", dias=2),
+            UsuarioRol(usuario_id=self.a2.id, rol="PRESUPUESTO"),
+        ])
+        self.db.commit()
         self.parchar(firma_digital, "validar_pdf", firma_falsa("SIN_FIRMA"))
         autor = self.cliente(self.autor.correo)
         r = autor.post(f"/tdr-eett/{self.t.id}/nueva-version", files={"file": self.pdf("v2.pdf")})
@@ -609,9 +609,12 @@ class VerificacionSecuencial(BaseQA):
         fila = self.leer_tdr(self.t.id)
         self.assertEqual((fila["Estado"], fila["Version"]), ("PENDIENTE_VERIFICACION", 2))
         self.assertIsNone(fila["VerificadoPorId"])
-        self.assertIn(self.a1.correo, self.correos[-1]["para"])  # vuelve a la primera especialidad
+        self.assertIn(self.a1.correo, self.correos[-1]["para"])
+        self.assertIn(self.a2.correo, self.correos[-1]["para"])  # ambas especialidades vuelven a revisar
         # El paso 2 no puede decidir aunque el 1 aprobó la versión 1
         self.verificar(self.c2, "CONFORME")
+        self.assertEqual(self.leer_tdr(self.t.id)["Estado"], "PENDIENTE_VERIFICACION")
+        self.verificar(self.c1, "CONFORME")
         self.assertEqual(self.leer_tdr(self.t.id)["Estado"], "PENDIENTE_FIRMA")
         # Nueva versión cuando no está observado: rechazada
         r = autor.post(f"/tdr-eett/{self.t.id}/nueva-version", files={"file": self.pdf("v3.pdf")})
@@ -620,6 +623,8 @@ class VerificacionSecuencial(BaseQA):
 
     def test_nueva_version_con_firma_invalida(self):
         self.verificar(self.c1, "OBSERVADO", "Corregir")
+        self.assertEqual(self.leer_tdr(self.t.id)["Estado"], "PENDIENTE_VERIFICACION")
+        self.verificar(self.c2, "CONFORME")
         self.parchar(firma_digital, "validar_pdf", firma_falsa("NO_VALIDA"))
         autor = self.cliente(self.autor.correo)
         autor.post(f"/tdr-eett/{self.t.id}/nueva-version", files={"file": self.pdf()})
@@ -629,6 +634,8 @@ class VerificacionSecuencial(BaseQA):
 
     def test_respuesta_del_area_a_la_observacion(self):
         self.verificar(self.c1, "OBSERVADO", "Falta el CMN")
+        self.assertEqual(self.leer_tdr(self.t.id)["Estado"], "PENDIENTE_VERIFICACION")
+        self.verificar(self.c2, "CONFORME")
         autor = self.cliente(self.autor.correo)
         pagina_autor = autor.get(f"/tdr-eett/{self.t.id}").text
         self.assertIn('name="respuesta"', pagina_autor)
@@ -837,14 +844,15 @@ class GenerarDesdeElTdr(BaseQA):
         self.assertIn("★ Sugerido", pagina)
         self.assertIn("Afinidad 100/100", pagina)
 
-    def test_bandeja_no_muestra_tdr_ya_vinculado(self):
+    def test_bandeja_muestra_tdr_ya_vinculado(self):
         expediente = self.expediente(self.analista)
         vinculado = self.tdr(self.autor, estado="CONFORME", expediente_id=expediente.id)
         pagina = self.cl.get("/tdr-eett#bandeja").text
         self.assertIn(self.t.codigo, pagina)
-        self.assertNotIn(vinculado.codigo, pagina)
+        self.assertIn(vinculado.codigo, pagina)
+        self.assertIn("En expediente", pagina)
         filtrada = self.cl.get("/tdr-eett?estado=CONFORME#bandeja").text
-        self.assertNotIn(vinculado.codigo, filtrada)
+        self.assertIn(vinculado.codigo, filtrada)
 
     def test_codigo_expediente_usa_numero_requerimiento(self):
         from app.routes.web.comun import _codigo_expediente_requerimiento
@@ -892,8 +900,9 @@ class GenerarDesdeElTdr(BaseQA):
 
     def test_sugerido_preseleccionado_en_requerimientos(self):
         pagina = self.cl.get("/requerimientos?year=todos").text
-        self.assertIn(f'value="{self.t.id}"', pagina)
-        self.assertIn("selected data-sugerido=\"1\">★ Sugerido · " + self.t.codigo, pagina)
+        estado = json.loads(pagina.split("data-state='", 1)[1].split("'", 1)[0])
+        opciones = [opcion for item in estado["items"] for opcion in item["tdrsArea"] + item["tdrsOtras"]]
+        self.assertTrue(any(opcion["id"] == self.t.id and opcion["codigo"] == self.t.codigo and opcion["sugerido"] for opcion in opciones))
 
 
 class CambioDeFlujo(BaseQA):

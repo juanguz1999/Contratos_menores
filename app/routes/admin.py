@@ -2,6 +2,7 @@
 
 import html
 import logging
+from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Optional
@@ -11,7 +12,7 @@ import anyio
 import httpx
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
-from fastapi.templating import Jinja2Templates
+from app.template_engine import Jinja2Templates
 from sqlalchemy import case, func, or_, select, update
 from sqlalchemy.orm import Session, selectinload
 
@@ -22,7 +23,7 @@ from app.flash import flash
 from app.integrations import graph_directory, graph_mail
 from app.models import AprobadorFlujo, Auditoria, ConfiguracionAprobacionPaso, ConfiguracionFirmaPaso, CriterioEvaluacion, Documento, Expediente, FichaPresupuestal, HistorialEstado, Notificacion, OrdenExpediente, ParticipanteExpediente, RevisionAprobador, Rol, SeleccionProveedor, TdrFirmado, TdrFirmadoRevision, Usuario, UsuarioRol
 from app.routes.web import _correo_aviso_html, ctx
-from app.services import firma_orden, flujos, sincronizacion_entra
+from app.services import firma_orden, flujos, sincronizacion_entra, avisos_ssoma
 
 router = APIRouter(prefix="/admin", tags=["Administración"])
 templates = Jinja2Templates(directory=str(Path(__file__).parents[1] / "templates"))
@@ -1088,6 +1089,7 @@ def approval_flows(request: Request, db: Session = Depends(get_db)):
             especialidades_revision=[{"rol": rol.codigo, "nombre": rol.nombre} for rol in roles_activos],
             roles_firma=[{"rol": rol.codigo, "nombre": rol.nombre} for rol in roles_activos],
             actores_firma=firma_orden.ACTORES_ESPECIALES, rutas_firma=rutas_firma,
+            configuracion_aviso_ssoma=asdict(avisos_ssoma.configuracion(db)),
             rol_revision_ficha=flujos.rol_revision_ficha(db),
             roles_revision_ficha=roles_activos,
         ),
@@ -1203,7 +1205,7 @@ def configurar_rutas_revision(
             documentos_tecnicos.actualizar_ruta_en_revision(
                 db, tipo, [{"rol": rol, "dias": dias} for rol, dias in pasos], administrator.id
             )
-            if pasos != rutas_anteriores[tipo]
+            if not flujos.misma_revision_paralela(rutas_anteriores[tipo], pasos)
             else {"actualizados": 0, "cerrados": 0}
         )
     detalle = "; ".join(tipo + ": " + " -> ".join(

@@ -5,6 +5,7 @@ import hashlib
 import json
 import logging
 import secrets
+from dataclasses import asdict
 from datetime import timedelta
 from pathlib import Path
 
@@ -21,9 +22,12 @@ from app.flash import flash
 from app.models import Auditoria, Documento, Expediente, TdrFirmado, TdrFirmadoRevision, TdrDatosVersion, TdrAviso, Proveedor
 from app.routes.web import ctx, templates
 from app.routes.tdr_firmado import _cargar_tdr, _next_codigo, _jefe_valido, _jefes_posibles, _auditar, _revisar_pdf, _jefe_entra, _requerimientos_candidatos, _guardar_anexo
-from app.services import documentos_tecnicos as dt, firma_orden as fo, flujos, gerente_tdr
+from app.services import documentos_tecnicos as dt, expedientes_area, firma_orden as fo, flujos, gerente_tdr
 from app.services.pdf import save_pdf_bytes
 from app.services import plantillas_tecnicas as pt
+from app.services import completado_ia_config
+from app.services import organizacion_creadores
+from app.services import editor_word, word_archivos, revision_tdr, avisos_ssoma
 from fastapi.responses import FileResponse
 from starlette.datastructures import UploadFile, FormData
 from app.services.pdf import _sanitizar_nombre
@@ -182,6 +186,7 @@ def mostrar_editor(request, db, usuario, tdr=None, datos=None, error=None, clave
             if p:
                 proveedores.append(p)
     observacion_paso = next((p for p in reversed(dt.pasos_vigentes(tdr)) if p.estado == "OBSERVADO"), None) if tdr else None
+    correccion = revision_tdr.correccion_actual(tdr) if tdr else None
     # Una respuesta solo sirve para la observación que la originó. Los datos
     # antiguos sin identificador corresponden a una ronda previa.
     if tdr and tdr.estado == "OBSERVADO" and not error:
@@ -211,15 +216,19 @@ def mostrar_editor(request, db, usuario, tdr=None, datos=None, error=None, clave
             "textos_fijos": {tipo: pt.textos_fijos_por_seccion(tipo) for tipo in pt.SECCIONES},
             "vista_editor": {tipo: pt.vista_editor_por_seccion(tipo) for tipo in pt.SECCIONES},
             "tablas_fijas": {tipo: pt.tablas_fijas_por_seccion(tipo) for tipo in pt.SECCIONES},
-            "marcadores": {tipo: pt.marcadores_para_tipo(tipo) for tipo in pt.SECCIONES},
+            "marcadores": {tipo: pt.campos_por_marcador(tipo) for tipo in pt.SECCIONES},
             "tablas_numeradas": {tipo: [campo for campo in pt.TABLAS if pt.tabla_numerada(campo, tipo)] for tipo in pt.SECCIONES},
+            "autor_id": usuario.id,
             "tid": tdr.id if tdr else None, "edicion": tdr.edicion if tdr else 0,
+            "word_editor_disponible": editor_word.disponible(),
+            "word_editado": bool(datos.get("_word_manual")),
             "codigo": codigo_visible,
             "observado": bool(tdr and tdr.estado == "OBSERVADO"),
-            "observacion": (observacion_paso.observacion if observacion_paso else tdr.observacion_verificacion) if tdr and tdr.estado == "OBSERVADO" else "",
-            "campo_observado": (observacion_paso.campo or "general") if observacion_paso and tdr and tdr.estado == "OBSERVADO" else "",
+            "observacion": correccion.text if correccion else "",
+            "campo_observado": correccion.field if correccion else "",
             "campo_error": getattr(error, "campo", ""), "error": str(error) if error else "",
             "clave": clave, "ia_disponible": cfg().groq_enabled,
+            "completado_ia_habilitado": completado_ia_config.estado(db).habilitado,
             "puede_revisar_ia": bool(tdr and tdr.cargado_por_id == usuario.id),
         },
         clausulas={tipo:pt.clausulas(tipo) for tipo in pt.SECCIONES}, formato_anterior=anterior,
@@ -258,6 +267,9 @@ async def completar_ia(request: Request, db: Session = Depends(get_db)):
     usuario = permissions.require_login(request, db)
     if not puede_editar(None, usuario):
         raise HTTPException(403, "Su rol no permite elaborar documentos técnicos.")
+    if not completado_ia_config.estado(db).habilitado:
+        return JSONResponse({"detail": completado_ia_config.MENSAJE_DESHABILITADO},
+                            status_code=403, headers={"Cache-Control": "no-store"})
     raw=await request.body()
     if len(raw)>180000:
         raise HTTPException(413,"El contenido es demasiado extenso para AMSAC AI.")
@@ -342,6 +354,7 @@ def _guardar(request, background_tasks, db, usuario, form):
         if tdr and tdr.estado == "OBSERVADO" and enviar and not datos["respuesta"]:
             raise dt.ErrorDocumento("Explique cómo atendió la observación antes de reenviar.", "respuesta")
         antes = dt.cargar(tdr.datos_json) if tdr else {}
+        word_archivos.preservar(antes, datos, descartar=form.get("descartar_word") == "1")
         # La revision tecnica no solicita datos de expediente. Conservar los historicos al editar.
         for campo_vinculo in ("monto", "req_compania", "req_numero", "copia_ssoma"):
             if tdr and campo_vinculo not in form:
@@ -358,9 +371,11 @@ def _guardar(request, background_tasks, db, usuario, form):
         if tdr:
             dt.reservar(db, tdr, edicion, ("BORRADOR", "OBSERVADO"))
         else:
+            origen = organizacion_creadores.consultar(usuario)
             tdr = TdrFirmado(codigo=_next_codigo(db, datos["tipo"]), tipo_documento=datos["tipo"], denominacion=datos["denominacion"] or "Borrador",
                 area_usuaria=datos.get("area_usuaria"), cargado_por_id=usuario.id, estado="BORRADOR", version=1,
                 edicion=1, nombre_archivo="Borrador", url_archivo="", clave_creacion=clave_hash, datos_json="{}", fecha_carga=dt.ahora())
+            organizacion_creadores.registrar(tdr, usuario, origen)
             db.add(tdr)
             db.flush()
         if tdr.tipo_documento != datos["tipo"]:
@@ -374,7 +389,7 @@ def _guardar(request, background_tasks, db, usuario, form):
         tdr.denominacion = datos["denominacion"] or (f"Documento {tdr.codigo}" if enviar else f"Borrador {datos['tipo']}")
         tdr.area_usuaria = datos.get("area_usuaria") or None
         if enviar:
-            word = pt.generar_docx(datos)
+            word = word_archivos.manual(datos) or pt.generar_docx(datos)
             pdf = pt.pdf_desde_docx(word, codigo_publico, version_publica)
             ruta, huella, _ = save_pdf_bytes(pdf, tdr.codigo, f"v{tdr.version}_revision", fecha_tdr=tdr.fecha_creacion)
             archivos.append(Path(ruta))
@@ -398,7 +413,9 @@ def _guardar(request, background_tasks, db, usuario, form):
             db.add(TdrFirmadoRevision(tdr_id=tdr.id, version=tdr.version, accion="CARGA" if tdr.version == 1 else "NUEVA_VERSION",
                 comentario="Generado desde datos estructurados. " + datos["respuesta"], usuario_id=usuario.id,
                 nombre_archivo=tdr.nombre_archivo, url_archivo=tdr.url_archivo, hash_sha256=tdr.hash_sha256))
-            dt.encolar_aviso(db, tdr, "revision", "Documento enviado a revisión", rol=dt.actual(tdr).rol)
+            for paso in dt.pasos_vigentes(tdr):
+                dt.encolar_aviso(db, tdr, f"revision-{paso.rol}",
+                    "Documento enviado a revisión", rol=paso.rol)
         tdr.datos_json = dt.serializar(datos)
         dt.guardar_version_datos(db, tdr, usuario, antes, datos, enviada=enviar)
         _auditar(request, db, usuario, tdr, "DOCUMENTO_ENVIADO" if enviar else "DOCUMENTO_GUARDADO", f"{tdr.codigo} v{tdr.version}, edición {tdr.edicion}.")
@@ -444,6 +461,8 @@ def _guardar(request, background_tasks, db, usuario, form):
     background_tasks.add_task(dt.procesar_avisos)
     flash(request, "TDR/EETT enviado a revisión." if enviar else "Borrador guardado.", "success")
     destino = f"/documentos-tecnicos/{tdr.id}" if enviar else f"/documentos-tecnicos/{tdr.id}/editar"
+    if not enviar and form.get("abrir_word") == "1" and editor_word.disponible():
+        destino += "?word=1"
     paso_ui = str(form.get("paso_ui") or "")
     if not enviar and paso_ui in ("inicio", "objeto", "entrega", "condiciones", "expediente", "adicional", "envio"):
         destino += f"#paso-{paso_ui}"
@@ -460,7 +479,8 @@ def detalle(tid: int, request: Request, db: Session = Depends(get_db)):
     datos = dt.cargar(tdr.datos_json)
     pasos = dt.pasos_vigentes(tdr)
     responsables_turno = dt.responsables_actuales(db, tdr)
-    historial = [{"fila": v, "cambios": _cambios_legibles(json.loads(v.cambios_json)), "enviada": dt.cargar(v.datos_json).get("_envio"), "posterior":dt.cargar(v.datos_json).get("_posterior_aprobacion"), "proveedores":dt.cargar(v.datos_json).get("_proveedores_url")} for v in reversed(tdr.datos_versiones)]
+    responsables_pasos = dt.responsables_por_paso(db, tdr)
+    historial = [{"fila": v, "cambios": _cambios_legibles(json.loads(v.cambios_json)), "word_manual": bool(dt.cargar(v.datos_json).get("_word_manual")), "enviada": dt.cargar(v.datos_json).get("_envio"), "posterior":dt.cargar(v.datos_json).get("_posterior_aprobacion"), "proveedores":dt.cargar(v.datos_json).get("_proveedores_url")} for v in reversed(tdr.datos_versiones)]
     firma_pasos = fo.pasos_tdr(db, tdr.id) if tdr.estado in ("PENDIENTE_FIRMA", "CONFORME") else []
     firma_actual = fo.paso_actual(firma_pasos) if tdr.estado == "PENDIENTE_FIRMA" else None
     necesita_gerente = any(p.rol == fo.FIRMA_GERENTE_AREA or (p.paso == 3 and p.rol == permissions.GERENTE) for p in firma_pasos)
@@ -488,10 +508,13 @@ def detalle(tid: int, request: Request, db: Session = Depends(get_db)):
     if otros:
         secciones_lectura.append(("otros", "Otros datos del documento", otros))
     return templates.TemplateResponse("documento_tecnico_detalle.html", ctx(request, "tdr_eett", tdr=tdr, datos=datos,
+        creador_vista=asdict(organizacion_creadores.para_vista(tdr)),
+        correccion_vista=asdict(revision_tdr.correccion_actual(tdr)) if tdr.estado == "OBSERVADO" else None,
+        opcion_aviso_ssoma=avisos_ssoma.mostrar_opcion(db, tdr, usuario),
         codigo_visible=codigo_visible,
         version_visible=version_visible,
         secciones_lectura=secciones_lectura, campos_cortos=pt.CORTOS,
-        campos=dt.campos_para(datos), etiquetas=dt.ETIQUETAS, tablas=pt.TABLAS, columnas_tablas={k:pt.columnas(k,tdr.tipo_documento) for k in pt.TABLAS}, tablas_fijas_lectura=pt.tablas_fijas_por_seccion(tdr.tipo_documento), pasos=pasos, turno=dt.actual(tdr), responsables_turno=responsables_turno, historial=historial,
+        campos=dt.campos_para(datos), etiquetas=dt.ETIQUETAS, tablas=pt.TABLAS, columnas_tablas={k:pt.columnas(k,tdr.tipo_documento) for k in pt.TABLAS}, tablas_fijas_lectura=pt.tablas_fijas_por_seccion(tdr.tipo_documento), pasos=pasos, turno=dt.paso_para_usuario(tdr, usuario), responsables_turno=responsables_turno, responsables_pasos=responsables_pasos, historial=historial,
         puede_editar=puede_editar(tdr, usuario), puede_revisar=dt.puede_revisar(tdr, usuario),
         puede_revisar_ia=(tdr.cargado_por_id == usuario.id or permissions.ADMIN in permissions.get_role_codes(usuario)
                           or dt.puede_revisar(tdr, usuario)),
@@ -500,7 +523,10 @@ def detalle(tid: int, request: Request, db: Session = Depends(get_db)):
             and not (tdr.anexos_confirmados or tdr.proveedores_firmado)
             and (tdr.expediente_id is None or (tdr.expediente and tdr.expediente.estado == "PENDIENTE_ENVIO_APROBACION"))
             and tdr.cargado_por_id == usuario.id),
-        puede_vincular=bool(permissions.get_role_codes(usuario) & {permissions.ANALISTA, permissions.ADMIN}),
+        puede_vincular=expedientes_area.puede_iniciar(usuario) and (
+            not expedientes_area.es_usuario_area(usuario)
+            or expedientes_area.pertenece_al_area(usuario, tdr.area_usuaria)
+        ),
         puede_desvincular=puede_desvincular,
         puede_firmar_proveedores=bool(tdr.estado == "CONFORME" and tdr.proveedores_url_archivo and not tdr.proveedores_firmado and not tdr.expediente_id and tdr.cargado_por_id == usuario.id),
         es_admin=permissions.ADMIN in permissions.get_role_codes(usuario), ahora=dt.ahora(), avisos=avisos,
@@ -724,7 +750,9 @@ async def descargar_editor_actual(formato: str, request: Request, db: Session = 
             datos = dt.recoger(form, completo=False)
             if tdr and tdr.tipo_documento != datos["tipo"]:
                 raise dt.ErrorDocumento("El tipo de documento no coincide con el borrador.")
-            word = await run_in_threadpool(lambda: pt.generar_docx(datos, borrador=True))
+            if tdr:
+                word_archivos.preservar(dt.cargar(tdr.datos_json), datos)
+            word = await run_in_threadpool(lambda: word_archivos.manual(datos) or pt.generar_docx(datos, borrador=True))
             contenido = word if formato == "word" else await run_in_threadpool(lambda: pt.pdf_desde_docx(word, "BORRADOR", 1))
         except dt.ErrorDocumento as error:
             raise HTTPException(422, {"message": str(error), "field": error.campo}) from error
@@ -742,7 +770,8 @@ async def descargar_editor_actual(formato: str, request: Request, db: Session = 
 
 @router.post("/documentos-tecnicos/{tid}/revisar")
 def revisar(tid: int, request: Request, background_tasks: BackgroundTasks, edicion: int = Form(...), version: int = Form(...),
-    decision: str = Form(...), campo: str = Form(""), observacion: str = Form(""), db: Session = Depends(get_db)):
+    decision: str = Form(...), campo: str = Form(""), observacion: str = Form(""),
+    notificar_orden_ssoma: bool = Form(False), db: Session = Depends(get_db)):
     usuario = permissions.require_roles(request, db, *dt.ROLES)
     tdr = documento(db, tid, usuario)
     if version != tdr.version or not dt.puede_revisar(tdr, usuario):
@@ -754,42 +783,21 @@ def revisar(tid: int, request: Request, background_tasks: BackgroundTasks, edici
     if len(observacion) > 4000 or (decision == "OBSERVADO" and (not observacion or campo not in campos)):
         raise HTTPException(422, "Para observar, seleccione un campo e indique la corrección (máximo 4000 caracteres).")
     try:
-        dt.reservar(db, tdr, edicion, ("PENDIENTE_VERIFICACION",))
-        paso = dt.actual(tdr)
-        paso.estado, paso.usuario_id, paso.fecha = decision, usuario.id, dt.ahora()
-        paso.campo = campo if decision == "OBSERVADO" else None
-        paso.observacion = observacion or None
-        db.add(TdrFirmadoRevision(tdr_id=tid, version=version, accion=decision, comentario=f"{permissions.role_label(paso.rol)}: {observacion}", usuario_id=usuario.id))
-        if decision == "OBSERVADO":
-            tdr.estado = "OBSERVADO"
-            datos_actuales = dt.cargar(tdr.datos_json)
-            datos_actuales["respuesta"] = ""
-            datos_actuales.pop("_respuesta_observacion_paso_id", None)
-            tdr.datos_json = dt.serializar(datos_actuales)
-            tdr.observacion_verificacion = observacion
-            tdr.verificado_por_id = usuario.id
-            tdr.fecha_verificacion = dt.ahora()
-            dt.encolar_aviso(db, tdr, "observado", "Documento observado: corrija el campo señalado", usuario_id=tdr.cargado_por_id)
-        elif dt.progreso(tdr)["completo"]:
-            flujos.pasar_a_firma(db, tdr, usuario.id)
-            dt.encolar_aviso(db, tdr, "firma", "Revisión aprobada: documento listo para firma", usuario_id=tdr.cargado_por_id)
-        else:
-            siguiente = dt.actual(tdr)
-            siguiente.inicio = dt.ahora()
-            siguiente.vence = siguiente.inicio + timedelta(days=siguiente.dias)
-            dt.encolar_aviso(db, tdr, "revision", "Le corresponde revisar el documento", rol=siguiente.rol)
-        _auditar(request, db, usuario, tdr, "DOCUMENTO_"+decision, f"Versión {version}. Rol {paso.rol}. Campo {campo}. {observacion}")
+        resultado = revision_tdr.registrar(db, tdr, usuario,
+            revision_tdr.DecisionRevision(version, decision, observacion, campo, notificar_orden_ssoma))
+        _auditar(request, db, usuario, tdr, "DOCUMENTO_"+decision,
+            f"Versión {version}. Rol {resultado.rol}. Campo {campo}.")
         db.commit()
     except dt.ErrorDocumento as error:
         db.rollback()
         raise HTTPException(409, str(error)) from error
     background_tasks.add_task(dt.procesar_avisos)
-    flash(request, "Observación enviada al elaborador." if decision == "OBSERVADO" else "Conformidad registrada.", "success")
+    flash(request, resultado.mensaje, "warning" if resultado.estado == "OBSERVADO" else "success")
     return RedirectResponse(f"/documentos-tecnicos/{tid}", status_code=303)
 
 
 @router.post("/documentos-tecnicos/{tid}/ampliar")
-def ampliar(tid: int, request: Request, edicion: int = Form(...), dias: int = Form(...), motivo: str = Form(...), db: Session = Depends(get_db)):
+def ampliar(tid: int, request: Request, edicion: int = Form(...), dias: int = Form(...), motivo: str = Form(...), rol: str = Form(...), db: Session = Depends(get_db)):
     usuario = permissions.require_roles(request, db, permissions.ADMIN)
     tdr = documento(db, tid, usuario)
     motivo = motivo.strip()
@@ -797,7 +805,7 @@ def ampliar(tid: int, request: Request, edicion: int = Form(...), dias: int = Fo
         raise HTTPException(422, "Indique entre 1 y 365 días adicionales y el motivo (máximo 2000 caracteres).")
     try:
         dt.reservar(db, tdr, edicion, ("PENDIENTE_VERIFICACION",))
-        paso = dt.actual(tdr)
+        paso = next((p for p in dt.pasos_vigentes(tdr) if p.estado == "PENDIENTE" and p.rol == rol), None)
         if paso is None or paso.vence is None or paso.dias + dias > 365:
             raise dt.ErrorDocumento("No hay un plazo activo ampliable o el total superaría 365 días.")
         anterior = paso.vence

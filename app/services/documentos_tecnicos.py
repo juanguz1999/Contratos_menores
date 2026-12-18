@@ -73,6 +73,7 @@ def serializar(valor):
 
 
 def recoger(form, *, completo=False):
+    from app.services.tdr.text_safety import entero_en_rango, texto_xml_valido
     tipo = str(form.get("tipo") or "TDR").strip().upper()
     if tipo not in ("TDR", "EETT"):
         raise ErrorDocumento("Seleccione TDR (servicios) o EETT (bienes).", "tipo")
@@ -88,9 +89,11 @@ def recoger(form, *, completo=False):
         else:
             valor = str(form.get(campo) or "").strip().replace("\r\n", "\n")
             limite = 500 if campo in pt.CORTOS else 12000
-            if len(valor) > limite or "\x00" in valor:
+            if len(valor) > limite:
                 raise ErrorDocumento(f"Revise {etiqueta}: máximo {limite} caracteres.", campo)
-            if campo in pt.NUMERICOS and valor and (not valor.isdigit() or not 1 <= int(valor) <= 3650):
+            if not texto_xml_valido(valor):
+                raise ErrorDocumento(f"Revise {etiqueta}: contiene caracteres que Word no admite. Pegue el texto sin esos caracteres.", campo)
+            if campo in pt.NUMERICOS and valor and not entero_en_rango(valor, 1, 3650):
                 raise ErrorDocumento(f"{etiqueta}: indique un entero entre 1 y 3650.", campo)
         if completo and requerido and not valor:
             raise ErrorDocumento(f"Complete {etiqueta}. Si no corresponde, indique No aplica con su sustento.", campo)
@@ -181,6 +184,18 @@ def reservar(db, tdr, edicion, estados):
     db.refresh(tdr)
 
 
+def reservar_revision(db, tdr, version):
+    """Serializa decisiones paralelas sobre el TDR sin exigir la edición de otra especialidad."""
+    n = db.execute(update(TdrFirmado).where(
+        TdrFirmado.id == tdr.id,
+        TdrFirmado.version == version,
+        TdrFirmado.estado == "PENDIENTE_VERIFICACION",
+    ).values(edicion=TdrFirmado.edicion + 1).execution_options(synchronize_session=False)).rowcount
+    if n != 1:
+        raise ErrorDocumento("La versión cambió o ya no admite revisiones. Actualice la página.")
+    db.refresh(tdr)
+
+
 def pasos_vigentes(tdr):
     candidatos = [p for p in tdr.revision_pasos if p.version == tdr.version]
     ruta_version = max(((p.ruta_version or 1) for p in candidatos), default=1)
@@ -188,36 +203,54 @@ def pasos_vigentes(tdr):
 
 
 def actual(tdr):
-    return next((p for p in pasos_vigentes(tdr) if p.estado != "CONFORME"), None)
+    return next((p for p in pasos_vigentes(tdr) if p.estado == "PENDIENTE"), None)
+
+
+def paso_para_usuario(tdr, usuario):
+    """Paso pendiente que el usuario puede resolver en la ronda vigente."""
+    aprobadores = {p.usuario_id for p in pasos_vigentes(tdr) if p.estado in ("CONFORME", "OBSERVADO")}
+    if tdr.estado != "PENDIENTE_VERIFICACION" or not usuario.activo or (
+        usuario.id == tdr.cargado_por_id or usuario.id in aprobadores
+    ):
+        return None
+    roles = permissions.get_role_codes(usuario)
+    return next((p for p in pasos_vigentes(tdr) if p.estado == "PENDIENTE" and p.rol in roles
+        and (p.rol != permissions.ANALISTA or tdr.analista_revisor_id in (None, usuario.id))), None)
 
 
 def puede_revisar(tdr, usuario):
-    paso = actual(tdr)
-    aprobadores = {p.usuario_id for p in pasos_vigentes(tdr) if p.estado == "CONFORME"}
-    return bool(tdr.estado == "PENDIENTE_VERIFICACION" and paso and paso.estado == "PENDIENTE" and usuario.activo
-        and usuario.id != tdr.cargado_por_id and usuario.id not in aprobadores
-        and (paso.rol != permissions.ANALISTA or tdr.analista_revisor_id is None or tdr.analista_revisor_id == usuario.id)
-        and paso.rol in permissions.get_role_codes(usuario))
+    return paso_para_usuario(tdr, usuario) is not None
 
 
 def responsables_actuales(db, tdr) -> str:
-    """Nombres de quienes pueden decidir el paso vigente, antes de que quede firmado."""
-    paso = actual(tdr)
-    if not paso or paso.estado != "PENDIENTE" or tdr.estado != "PENDIENTE_VERIFICACION":
+    """Nombres de quienes pueden decidir alguna revisión pendiente."""
+    if tdr.estado != "PENDIENTE_VERIFICACION":
         return ""
     usuarios = db.scalars(
         select(Usuario).join(UsuarioRol, UsuarioRol.usuario_id == Usuario.id)
-        .where(UsuarioRol.rol == paso.rol, Usuario.activo == True)  # noqa: E712
+        .where(UsuarioRol.rol.in_({p.rol for p in pasos_vigentes(tdr) if p.estado == "PENDIENTE"}), Usuario.activo == True)  # noqa: E712
         .options(selectinload(Usuario.roles))
     ).unique()
     nombres = sorted({u.nombre_completo or u.correo for u in usuarios if puede_revisar(tdr, u)})
     return ", ".join(nombres) if nombres else "Sin responsables activos"
 
 
+def responsables_por_paso(db, tdr) -> dict[int, str]:
+    pendientes = [p for p in pasos_vigentes(tdr) if p.estado == "PENDIENTE"]
+    if not pendientes or tdr.estado != "PENDIENTE_VERIFICACION":
+        return {}
+    usuarios = list(db.scalars(select(Usuario).join(UsuarioRol, UsuarioRol.usuario_id == Usuario.id)
+        .where(UsuarioRol.rol.in_({p.rol for p in pendientes}), Usuario.activo == True)  # noqa: E712
+        .options(selectinload(Usuario.roles))).unique())
+    return {p.id: ", ".join(sorted({u.nombre_completo or u.correo for u in usuarios
+        if paso_para_usuario(tdr, u) is p})) or "Sin responsables activos" for p in pendientes}
+
+
 def progreso(tdr):
     filas = pasos_vigentes(tdr)
     turno = actual(tdr)
-    return {"secuencial": True, "pasos": [{"orden": p.orden, "usuario": p.usuario, "aprobado": p.estado == "CONFORME", "rol": p.rol} for p in filas],
+    return {"secuencial": False, "pasos": [{"orden": p.orden, "usuario": p.usuario, "aprobado": p.estado == "CONFORME",
+            "resuelto": p.estado in ("CONFORME", "OBSERVADO"), "observado": p.estado == "OBSERVADO", "rol": p.rol} for p in filas],
         "total": len(filas), "paso_actual": turno.orden if turno else None, "persona_actual": turno.usuario if turno else None,
         "completo": bool(filas) and all(p.estado == "CONFORME" for p in filas)}
 
@@ -233,20 +266,14 @@ def preparar_pasos(db, tdr, datos):
     datos["dias"] = ruta[0]["dias"]
     for numero, configurado in enumerate(ruta, 1):
         rol, dias = configurado["rol"], configurado["dias"]
-        inicio = ahora() if numero == 1 else None
+        inicio = ahora()
         tdr.revision_pasos.append(TdrRevisionPaso(version=tdr.version, orden=numero, rol=rol, dias=dias,
             estado="PENDIENTE", inicio=inicio, vence=inicio + timedelta(days=dias) if inicio else None))
 
 
 def actualizar_ruta_en_revision(db, tipo, ruta, actor_id):
-    """Aplica una ruta nueva a documentos que aun estan en revision.
-
-    Crea otra ``RutaVersion`` y conserva todos los pasos anteriores. Las
-    conformidades de roles que siguen en la ruta se trasladan; un rol nuevo
-    queda pendiente y un rol retirado deja de intervenir. Los documentos que
-    ya pasaron a firma o quedaron conformes no se consultan ni se modifican.
-    """
-    from app.services import flujos
+    """Conserva decisiones e historial; los roles nuevos quedan pendientes en otra RutaVersion."""
+    from app.services import avisos_ssoma
 
     documentos = list(db.scalars(
         select(TdrFirmado)
@@ -260,26 +287,29 @@ def actualizar_ruta_en_revision(db, tipo, ruta, actor_id):
     momento = ahora()
     for tdr in documentos:
         anteriores = pasos_vigentes(tdr)
-        conformes = {p.rol: p for p in anteriores if p.estado == "CONFORME"}
+        decididos = {p.rol: p for p in anteriores if p.estado in ("CONFORME", "OBSERVADO")}
         nueva_version = max(((p.ruta_version or 1) for p in tdr.revision_pasos), default=0) + 1
         nuevos = []
         for orden, configurado in enumerate(ruta, 1):
-            anterior = conformes.get(configurado["rol"])
+            anterior = decididos.get(configurado["rol"])
             nuevos.append(TdrRevisionPaso(
                 version=tdr.version,
                 ruta_version=nueva_version,
                 orden=orden,
                 rol=configurado["rol"],
                 dias=configurado["dias"],
-                estado="CONFORME" if anterior else "PENDIENTE",
+                estado=anterior.estado if anterior else "PENDIENTE",
                 usuario_id=anterior.usuario_id if anterior else None,
                 fecha=anterior.fecha if anterior else None,
+                campo=anterior.campo if anterior else None,
+                observacion=anterior.observacion if anterior else None,
             ))
-        pendiente = next((p for p in nuevos if p.estado == "PENDIENTE"), None)
-        if pendiente:
+        pendientes = [p for p in nuevos if p.estado == "PENDIENTE"]
+        for pendiente in pendientes:
             pendiente.inicio = momento
             pendiente.vence = momento + timedelta(days=pendiente.dias)
         tdr.revision_pasos.extend(nuevos)
+        avisos_ssoma.conservar_ruta(db, tdr, max((p.ruta_version or 1 for p in anteriores), default=0), nueva_version)
         db.add(TdrFirmadoRevision(
             tdr_id=tdr.id,
             version=tdr.version,
@@ -290,15 +320,14 @@ def actualizar_ruta_en_revision(db, tipo, ruta, actor_id):
             ),
             usuario_id=actor_id,
         ))
-        if pendiente:
-            encolar_aviso(db, tdr, f"ruta-{nueva_version}",
-                "La ruta de revision cambio; le corresponde revisar el documento",
-                rol=pendiente.rol)
+        if pendientes:
+            for pendiente in pendientes:
+                encolar_aviso(db, tdr, f"ruta-{nueva_version}-{pendiente.rol}",
+                    "La ruta de revision cambio; le corresponde revisar el documento",
+                    rol=pendiente.rol)
         else:
-            flujos.pasar_a_firma(db, tdr, actor_id)
-            encolar_aviso(db, tdr, f"firma-ruta-{nueva_version}",
-                "La ruta actualizada quedo completa: documento listo para firma",
-                usuario_id=tdr.cargado_por_id)
+            from app.services import revision_tdr
+            revision_tdr.finalizar_ronda(db, tdr, db.get(Usuario, actor_id))
             cerrados += 1
         actualizados += 1
     return {"actualizados": actualizados, "cerrados": cerrados}
@@ -314,12 +343,33 @@ def guardar_version_datos(db, tdr, usuario, antes, datos, *, enviada=False):
 def generar_pdf(datos, codigo, version, *, anexo=False):
     """Exporta ambos documentos desde sus respectivas plantillas Word institucionales."""
     if not anexo:
+        from app.services import word_archivos
+        conservado = word_archivos.manual(datos)
         datos = pt.normalizar(datos)
         incompleto = any(not datos.get(k) for k, _, aplica, requerido in CAMPOS if requerido and aplica in ("ambos", datos["tipo"]))
-        return pt.pdf_desde_docx(pt.generar_docx(datos, borrador=incompleto), codigo, version)
+        return pt.pdf_desde_docx(conservado or pt.generar_docx(datos, borrador=incompleto), codigo, version)
     from app.services.plantilla_referidos import generar_pdf as pdf_referidos
     return pdf_referidos(datos)
 
+
+
+def _usuarios_para_aviso(db, rol: str | None, usuario_id: int | None,
+                        ids: list[int] | None = None) -> list[Usuario]:
+    if ids is not None:
+        if not ids:
+            return []
+        filtro = Usuario.id.in_(ids)
+    else:
+        condiciones = []
+        if rol:
+            condiciones.append(Usuario.id.in_(select(UsuarioRol.usuario_id).where(UsuarioRol.rol == rol)))
+        if usuario_id:
+            condiciones.append(Usuario.id == usuario_id)
+        if not condiciones:
+            return []
+        filtro = or_(*condiciones)
+    return list(db.scalars(select(Usuario).where(Usuario.activo == True, filtro)
+        .options(selectinload(Usuario.roles))))
 
 
 def encolar_aviso(db, tdr, evento, mensaje, *, rol=None, usuario_id=None, cuerpo_html=None, url=None):
@@ -327,18 +377,19 @@ def encolar_aviso(db, tdr, evento, mensaje, *, rol=None, usuario_id=None, cuerpo
     if db.scalar(select(TdrAviso.id).where(TdrAviso.clave == clave)):
         return
     excluir = tdr.cargado_por_id if rol and not evento.startswith("os:") else None
-    usuarios = list(db.scalars(select(Usuario).where(Usuario.activo == True)))  # noqa: E712
+    usuarios = _usuarios_para_aviso(db, rol, usuario_id)
     es_turno_revision = bool(rol and tdr.estado == "PENDIENTE_VERIFICACION" and
-        (evento == "revision" or evento.startswith("ruta-")))
+        (evento.startswith("revision") or evento.startswith("ruta-")))
     destinatarios_ids = sorted({u.id for u in usuarios if u.id != excluir and
         ((rol and rol in permissions.get_role_codes(u)) or u.id == usuario_id) and
-        (not es_turno_revision or puede_revisar(tdr, u))})
+        (not es_turno_revision or (paso_para_usuario(tdr, u) is not None
+                                  and paso_para_usuario(tdr, u).rol == rol))})
     titulo = f"{tdr.codigo}: {mensaje}"[:200]
     url_documento = url or (f"/tdr-eett/{tdr.id}" if evento == "anexos-confirmados" else f"/documentos-tecnicos/{tdr.id}")
     for destinatario_id in destinatarios_ids:
         db.add(Notificacion(usuario_id=destinatario_id, titulo=titulo,
             mensaje=(tdr.denominacion or "")[:1000], url=url_documento,
-            tipo="warning" if evento == "observado" else "info", leida=False))
+            tipo="warning" if evento == "observado" else "success" if evento == "firma" else "info", leida=False))
     db.add(TdrAviso(clave=clave, tdr_id=tdr.id, destinatarios=serializar({"rol": rol, "usuario_id": usuario_id,
         "excluir": excluir, "usuario_ids": destinatarios_ids, "url": url_documento,
         "notificacion_creada": True}), asunto=f"{tdr.codigo}: {mensaje}"[:300],
@@ -349,7 +400,7 @@ def procesar_avisos(limite=10):
     """Cola durable, reserva con caducidad y reintentos; sin transacciones durante la llamada de correo."""
     from app.db import Session
     from app.config import cfg
-    from app.routes.tdr_firmado import _enviar_correo
+    from app.services.correo_avisos import enviar as _enviar_correo
     with Session() as db:
         ids = list(db.scalars(select(TdrAviso.id).where(TdrAviso.estado.in_(("PENDIENTE", "ENVIANDO")),
             TdrAviso.proximo <= ahora()).order_by(TdrAviso.id).limit(limite)))
@@ -362,9 +413,15 @@ def procesar_avisos(limite=10):
             if n != 1:
                 continue
             aviso = db.get(TdrAviso, aid)
+            if ":os:" in aviso.clave:
+                from app.services import avisos_ssoma
+                if not avisos_ssoma.autorizar_aviso(db, aviso):
+                    aviso.estado, aviso.error = "OMITIDO", "El aviso no está autorizado por la solicitud SSOMA vigente."
+                    db.commit()
+                    continue
             destino = cargar(aviso.destinatarios)
-            usuarios = list(db.scalars(select(Usuario).where(Usuario.activo == True)))
             ids_fijados = destino.get("usuario_ids")
+            usuarios = _usuarios_para_aviso(db, destino.get("rol"), destino.get("usuario_id"), ids_fijados)
             correos = sorted({u.correo for u in usuarios if u.correo and u.id != destino.get("excluir") and
                 (u.id in ids_fijados if ids_fijados is not None else
                  ((destino.get("rol") and destino["rol"] in permissions.get_role_codes(u)) or u.id == destino.get("usuario_id")))})

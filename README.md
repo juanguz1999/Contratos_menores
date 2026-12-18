@@ -122,14 +122,38 @@ Reglas para los scripts nuevos:
 - hacerlos repetibles (`IF NOT EXISTS ...`);
 - agregar los roles y tipos de documento nuevos con un `INSERT` en una migración.
 
-## Pruebas
+## Ejecutar pruebas
 
-Las pruebas corren contra la base real dentro de una transacción que se deshace
-al final. No envían correos y usan una carpeta temporal para los archivos.
+Pytest prepara una base SQL exclusiva `ContratosMenores_Test`, con datos sintéticos
+y una marca que impide reutilizar una base de negocio. La cuenta usada necesita
+permiso para crearla en la primera ejecución; después puede usarse una cuenta de
+pruebas con permisos limitados a esa BD. No se copian registros productivos.
+Cada prueba revierte su transacción y usa uploads temporales; los correos se simulan.
 
 ```powershell
-.venv\Scripts\python.exe -m unittest discover -s tests -v
+.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.venv\Scripts\python.exe -m pytest -q
 ```
+
+Para repetir en orden inverso, sin añadir un plugin:
+
+```powershell
+$env:CM_TEST_REVERSE = "1"
+.venv\Scripts\python.exe -m pytest -q
+Remove-Item Env:CM_TEST_REVERSE
+```
+
+Desde `frontend/`:
+
+```powershell
+npm ci
+npm test
+npm run build
+```
+
+El detalle de seguridad, migración de sesiones y bloqueos de publicación está en
+[la estabilización empresarial](docs/estabilizacion_empresarial_2026-12-11.md).
+Un pytest correcto no sustituye probar arranque, restauración y carga representativa.
 
 ## Firma digital
 
@@ -172,7 +196,7 @@ También se puede lanzar con el botón «Sincronizar ahora».
 ## Scripts auxiliares
 
 - `limpiar_logs.py`: borra los `logs/iis_*.log` de más de 30 días y rota `servidor*.log` al pasar de 5 MB. Se ejecuta solo al arrancar (`run_iis.py`, `reiniciar_servidor.py`).
-- `pruebas_carga/prueba_carga.py`: prueba de carga con N usuarios simulados (solo lectura). Correrla fuera de horario: usa la base y el ERP de producción. Los resultados quedan en `pruebas_carga/resultados/`.
+- `pruebas_carga/prueba_carga.py`: carga sobre un destino explícito localhost/staging/pruebas/test, base exclusiva terminada en `_Test` y cuentas sintéticas `@example.invalid`. Rechaza destinos de negocio; no ejecutarla contra producción. Los resultados quedan en `pruebas_carga/resultados/`.
 - `generar_certificado.py`: genera el certificado autofirmado de `certs/`.
 - `columnas_detalle.py`: consulta de diagnóstico de columnas del ERP.
 - `amsac_api.ps1` / `ejemplo_amsac.ps1`: cliente PowerShell del gateway de AMSAC.
@@ -186,16 +210,18 @@ EETT a bienes. El PDF técnico se genera localmente al enviar. El documento de p
 El generador Word anterior permanece como herramienta adicional.
 
 Cada envío conserva datos, PDF e historial. Compras, Contabilidad, Presupuesto y
-SSOMA (si se requiere) revisan en secuencia por especialidad. No se permite
+SSOMA (si se requiere) revisan en paralelo por especialidad. No se permite
 revisar el propio documento ni cubrir dos revisiones de la misma versión con
 la misma persona. Los plazos son seleccionables, de 1 a 365 **días calendario
-por especialidad**, desde que llega su turno; el valor inicial es 2. Solo un
+por especialidad**, desde el inicio de la ronda; el valor inicial es 2. Solo un
 administrador puede ampliarlos, indicando motivo. El vencimiento se muestra y
 no causa aprobación automática. No se omiten especialidades por falta de personal.
 
-Una observación apunta a un campo. El elaborador corrige y responde; al reenviar
-se conserva la versión anterior y se reinician las revisiones para la versión
-nueva. Completadas las conformidades se usa el flujo existente de dos firmas.
+Una observación apunta a un campo y no detiene las demás revisiones. Solo cuando
+todas las especialidades terminan se devuelve el documento con todas las
+observaciones, o se inicia la ruta de firmas configurada si todas dieron conformidad.
+El elaborador corrige y responde; al reenviar se conserva la versión anterior
+y se reinician las revisiones para la versión nueva.
 La versión firmada se vincula una sola vez a un expediente. Los datos de los
 proveedores referidos se conservan como snapshot del expediente; su inscripción
 como participantes mantiene las verificaciones habituales de RUC/RNP.
@@ -215,8 +241,8 @@ mediante el mecanismo habitual y reiniciar el proceso IIS/Python. Asignar el rol
 SSOMA a sus usuarios desde Administración. La revisión SSOMA quedará pendiente
 si no existe personal activo con ese rol; no se aprueba automáticamente.
 
-Pruebas aisladas (sin base de producción ni correos reales):
-`python -B -m unittest discover -s tests -p test_documentos_tecnicos.py -v`.
+Pruebas del documento (sin base de producción ni correos reales):
+`python -m pytest tests/test_tdr_documento_completo.py tests/test_tdr_formato_integral.py -q`.
 
 
 ### Plantillas institucionales de TDR/EETT

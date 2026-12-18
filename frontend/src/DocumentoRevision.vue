@@ -15,7 +15,7 @@ function iconFor(step) {
   if (step.role.includes('PRESUPUESTO')) return Wallet;
   return BriefcaseBusiness;
 }
-function statusLabel(step) { return step.current ? 'En turno' : step.status === 'CONFORME' ? 'Conforme' : step.status === 'OBSERVADO' ? 'Observado' : step.statusLabel; }
+function statusLabel(step) { return step.current ? 'Por revisar' : step.status === 'CONFORME' ? 'Conforme' : step.status === 'OBSERVADO' ? 'Observado' : step.statusLabel; }
 </script>
 
 <template>
@@ -27,18 +27,18 @@ function statusLabel(step) { return step.current ? 'En turno' : step.status === 
     </Button>
     <section v-if="state.steps.length && expanded" id="dv-revision-content" class="dv-seguimiento" aria-labelledby="dv-seguimiento-titulo">
       <div class="dv-tracking-header">
-        <div class="dv-section-heading"><span class="dv-eyebrow">ETAPA 1 · REVISIÓN TÉCNICA</span><h2 id="dv-seguimiento-titulo">{{ state.phase < 3 ? `Revisiones de la versión ${state.version}` : 'Recorrido de revisión' }}</h2><p>Las especialidades intervienen en el orden mostrado.</p></div>
+        <div class="dv-section-heading"><span class="dv-eyebrow">ETAPA 1 · REVISIÓN TÉCNICA</span><h2 id="dv-seguimiento-titulo">{{ state.phase < 3 ? `Revisiones de la versión ${state.version}` : 'Recorrido de revisión' }}</h2><p>Las especialidades revisan en paralelo. Las observaciones se reúnen al finalizar todas las revisiones; si todas dan conformidad, el documento pasa a firma.</p></div>
         <div class="dv-avance"><span class="dv-avance-anillo" :style="{ '--dv-avance': `${progress}%` }" aria-hidden="true"><strong>{{ completed }}<small>/{{ state.steps.length }}</small></strong></span><div><strong>{{ completed }} de {{ state.steps.length }} revisiones conformes</strong><progress :value="completed" :max="state.steps.length" aria-label="Revisiones conformes" /></div></div>
       </div>
       <ol class="dv-revisiones" :class="{ 'dv-revisiones-unica': state.steps.length === 1 }" :style="{ '--dv-etapas': state.steps.length }">
-        <li v-for="(step, index) in state.steps" :key="step.id" class="dv-revision" :class="{ 'dv-turno': step.current, 'dv-conforme': step.status === 'CONFORME', 'dv-observado': step.status === 'OBSERVADO' }" :aria-current="step.current ? 'step' : undefined">
+        <li v-for="(step, index) in state.steps" :key="step.id" class="dv-revision" :class="{ 'dv-turno': step.current, 'dv-conforme': step.status === 'CONFORME', 'dv-observado': step.status === 'OBSERVADO' }">
           <div class="dv-revision-marker" aria-hidden="true"><component :is="iconFor(step)" :size="20" /><span>{{ index + 1 }}</span></div>
           <div class="card dv-revision-card">
-            <div class="dv-revision-heading"><span class="dv-etapa">Revisión {{ index + 1 }}</span><span class="dv-estado" :class="{ 'dv-estado-turno': step.current, 'dv-estado-ok': step.status === 'CONFORME', 'dv-estado-error': step.status === 'OBSERVADO' }">{{ statusLabel(step) }}</span></div>
-            <h3>{{ step.roleLabel }}</h3><p class="dv-revisor">{{ step.reviewer || (step.current ? 'Atención por la especialidad' : 'En espera de su turno') }}</p>
+            <div class="dv-revision-heading"><span class="dv-etapa">Especialidad {{ index + 1 }}</span><span class="dv-estado" :class="{ 'dv-estado-turno': step.current, 'dv-estado-ok': step.status === 'CONFORME', 'dv-estado-error': step.status === 'OBSERVADO' }">{{ statusLabel(step) }}</span></div>
+            <h3>{{ step.roleLabel }}</h3><p class="dv-revisor">{{ step.reviewer || (step.current ? 'Atención por la especialidad' : 'Pendiente de su especialidad') }}</p>
             <div class="dv-calendario"><CalendarDays :size="17" aria-hidden="true" /><span><strong>{{ step.days }} {{ step.days === 1 ? 'día calendario' : 'días calendario' }}</strong><small>{{ step.dueLabel }}</small></span></div>
             <span v-if="step.overdue" class="dv-vencido">Plazo vencido</span>
-            <details v-if="step.observation && !(state.phase === 1 && step.status === 'OBSERVADO')" class="dv-observacion" open><summary><span class="dv-observacion-icono" aria-hidden="true">!</span><span><strong>Corrección solicitada</strong><small>Ver detalle de la observación</small></span><span class="dv-observacion-chevron" aria-hidden="true" /></summary><div class="dv-observacion-contenido"><span class="dv-observacion-campo">{{ step.fieldLabel }}</span><p>{{ step.observation }}</p><a v-if="state.canEdit" class="btn sm dv-observacion-accion" :href="`/documentos-tecnicos/${state.id}/editar#${step.field && step.field !== 'general' ? step.field : 'dt-respuesta'}`">{{ step.field && step.field !== 'general' ? 'Corregir este campo' : 'Atender observación' }}</a></div></details>
+            <details v-if="step.observation" class="dv-observacion" open><summary><span class="dv-observacion-icono" aria-hidden="true">!</span><span><strong>Corrección solicitada</strong><small>Ver detalle de la observación</small></span><span class="dv-observacion-chevron" aria-hidden="true" /></summary><div class="dv-observacion-contenido"><span class="dv-observacion-campo">{{ step.fieldLabel }}</span><p>{{ step.observation }}</p><a v-if="state.canEdit" class="btn sm dv-observacion-accion" :href="`/documentos-tecnicos/${state.id}/editar#${step.field && step.field !== 'general' ? step.field : 'dt-respuesta'}`">{{ step.field && step.field !== 'general' ? 'Corregir este campo' : 'Atender observación' }}</a></div></details>
           </div>
         </li>
       </ol>
@@ -52,8 +52,7 @@ function statusLabel(step) { return step.current ? 'En turno' : step.status === 
 .dv-revision-vue .dv-revisiones{display:grid;grid-template-columns:repeat(var(--dv-etapas),minmax(220px,1fr));gap:14px;max-width:100%;overflow-x:auto;padding:3px 2px 8px;scrollbar-width:thin}
 .dv-revision-vue .dv-revisiones .dv-revision,
 .dv-documento .dv-revision-vue .dv-revisiones-unica .dv-revision{display:flex;flex-direction:column;align-items:stretch;gap:0;min-width:0;padding:0}
-.dv-revision-vue .dv-revision:not(:last-child)::after{top:23px;left:50%;width:calc(100% + 14px);height:2px;background:var(--c-border-strong)}
-.dv-revision-vue .dv-revision.dv-conforme:not(:last-child)::after{background:var(--c-brand-text)}
+.dv-revision-vue .dv-revision:not(:last-child)::after{display:none}
 .dv-documento .dv-revision-vue .dv-revision-marker,
 .dv-documento .dv-fase-2 .dv-revision-vue .dv-revisiones-unica .dv-revision-marker{width:48px;height:48px;margin:0 auto 12px;border:3px solid var(--c-surface);border-radius:50%;box-shadow:0 0 0 1px var(--c-border)}
 .dv-revision-vue .dv-revision-marker svg{width:21px;height:21px}

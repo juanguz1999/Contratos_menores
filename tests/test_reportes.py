@@ -13,7 +13,7 @@ from openpyxl import load_workbook
 from _qa_datos import BaseQA
 
 from app.config import cfg
-from app.models import AprobadorFlujo, CriterioEvaluacion, HistorialEstado, Subsanacion
+from app.models import AprobadorFlujo, ConfiguracionAprobacionPaso, CriterioEvaluacion, HistorialEstado, Subsanacion
 from app.services import alertas, notificaciones
 
 
@@ -42,7 +42,7 @@ class Exportaciones(BaseQA):
         codigos = [f[0] for f in filas]
         self.assertIn(self.e1.codigo, codigos)
         self.assertNotIn(self.e2.codigo, codigos)
-        self.assertIn("solo sus expedientes", filtros[0])
+        self.assertEqual(filtros[0], "Filtros: todos los años; expedientes asignados a usted o compartidos por su área")
         evento = self.sql("SELECT TOP 1 Evento, UsuarioCorreo FROM cm.Auditoria ORDER BY AuditoriaId DESC").first()
         self.assertEqual(tuple(evento), ("EXPORTACION_EXCEL", self.a1.correo))
 
@@ -192,7 +192,10 @@ class AlertasPlazos(BaseQA):
         self.s1 = self.usuario("GERENTE_GENERAL")
         self.s2 = self.usuario("GERENTE_GENERAL")
         self.autor = self.usuario("USUARIO")
-        # Flujos configurados: TDR = [a1], EXPEDIENTE = [s1]
+        # Configuración explícita: no heredar los roles del servidor conectado.
+        self.db.query(ConfiguracionAprobacionPaso).delete(synchronize_session=False)
+        self.db.add(ConfiguracionAprobacionPaso(orden=1, rol="GERENTE_GENERAL"))
+        # TDR = [a1]; expediente = todos los titulares activos de GERENTE_GENERAL.
         self.flujo_tdr(self.a1)
         self.db.add(AprobadorFlujo(flujo="EXPEDIENTE", orden=1, usuario_id=self.s1.id))
         self.db.commit()

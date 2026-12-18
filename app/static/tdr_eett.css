@@ -58,7 +58,7 @@
         margin-bottom: var(--ds-space-section);
         border: 1px solid var(--c-border);
         border-radius: var(--ds-radius-card);
-        background: var(--ds-feature-light);
+        background: var(--c-surface);
         box-shadow: var(--ds-shadow-card);
     }
 

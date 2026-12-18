@@ -6,6 +6,18 @@
     box-shadow: none;
 }
 .exp-header-main { gap: 14px; }
+body:not(.login):not(.portal) main .summary-detail.exp-header.exp-header--solid {
+    padding: 0 24px 24px;
+    overflow: hidden;
+    border: 1px solid var(--c-border);
+    background: var(--c-surface);
+    box-shadow: none;
+}
+.exp-header--solid #expediente-cabecera-vue { min-width: 0; margin: 0 -24px; }
+@media (max-width: 700px) {
+    body:not(.login):not(.portal) main .summary-detail.exp-header.exp-header--solid { padding: 0 16px 16px; }
+    .exp-header--solid #expediente-cabecera-vue { margin-inline: -16px; }
+}
 .summary-detail.exp-header h2.exp-title {
     max-width: 1000px;
     font-size: clamp(19px, 2vw, 24px);
@@ -377,3 +389,41 @@
 #tab-orden .exp-order__spring-pdf .exp-budget__pdf-bar strong,#tab-orden .exp-order__spring-pdf .exp-budget__pdf-bar>div,#tab-orden .exp-order__spring-pdf .exp-budget__pdf-bar .p-button{display:inline-flex;align-items:center;gap:8px}
 #tab-orden .exp-order__spring-pdf iframe{display:block;flex:1;width:100%;min-height:0;border:0;background:var(--c-surface-2)}
 @media(max-width:600px){#tab-orden .exp-order__spring-pdf .exp-budget__pdf-viewer{height:75vh;min-height:420px}#tab-orden .exp-order__spring-pdf .exp-budget__pdf-bar{align-items:stretch;flex-direction:column}#tab-orden .exp-order__spring-pdf .exp-budget__pdf-bar>div>*{flex:1}}
+#tab-aprobacion .exp-approval__header,
+#tab-proveedores .exp-providers-intro,
+#tab-ficha .exp-budget__head,
+#tab-orden .exp-budget__head {
+    align-items: flex-start;
+    padding: 16px;
+    margin: 0 0 18px;
+    border: 1px solid var(--c-border);
+    border-radius: 12px;
+    background: var(--c-surface);
+}
+#tab-aprobacion .exp-approval__header h2,
+#tab-proveedores .exp-providers-intro h2,
+#tab-ficha .exp-budget__head h2,
+#tab-orden .exp-budget__head h2 {
+    margin: 3px 0 5px;
+    font-size: 18px;
+    letter-spacing: normal;
+}
+#tab-aprobacion .exp-approval__header p,
+#tab-proveedores .exp-providers-intro p,
+#tab-ficha .exp-budget__head p,
+#tab-orden .exp-budget__head p {
+    margin: 0;
+    color: var(--c-muted);
+    font-size: 13px;
+}
+#tab-seleccion #seccion-seleccion > h3,
+#tab-historial .exp-history-vue__heading h3 {
+    margin: 3px 0 5px;
+    font-size: 18px;
+    letter-spacing: normal;
+}
+#tab-historial .exp-history-vue__heading p {
+    margin: 0;
+    color: var(--c-muted);
+    font-size: 13px;
+}

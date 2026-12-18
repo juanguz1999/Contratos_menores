@@ -242,18 +242,20 @@ def cargar_datos(db: Session, ahora: Optional[datetime] = None) -> DatosAlertas:
 
     # --- TDR/EETT pendientes de verificación ----------------------
     datos.secuencia_tdr = flujos.pasos(db, "TDR")
+    from app.services import documentos_tecnicos as dt
     for tdr in db.scalars(
         select(TdrFirmado)
         .options(selectinload(TdrFirmado.revisiones))
         .where(TdrFirmado.estado == "PENDIENTE_VERIFICACION")
     ).all():
-        fechas = [tdr.fecha_carga] + [
+        pendientes = [p for p in dt.pasos_vigentes(tdr) if p.estado == "PENDIENTE"]
+        fechas = ([p.inicio for p in pendientes] if pendientes else [tdr.fecha_carga] + [
             r.fecha for r in tdr.revisiones if r.version == tdr.version and r.fecha
-        ]
+        ])
         fechas = [f for f in fechas if isinstance(f, datetime)]
         if not fechas:
             continue
-        dias = (hoy - max(fechas).date()).days
+        dias = (hoy - min(fechas).date()).days if pendientes else (hoy - max(fechas).date()).days
         if dias < n_aprobacion:
             continue
         datos.tdrs.append({
@@ -264,6 +266,8 @@ def cargar_datos(db: Session, ahora: Optional[datetime] = None) -> DatosAlertas:
             "expediente_id": None,
             "codigo": tdr.codigo,
             "dias": dias,
+            "umbral": n_aprobacion,
+            "hoy": hoy,
             "titulo": f"{tdr.codigo} por verificar",
             "detalle": f"{tdr.tipo_documento} pendiente de verificación hace {_dias(dias)}.",
             "marca": f"Por verificar hace {_dias(dias)}",
@@ -291,7 +295,7 @@ def alertas_de_usuario(datos: DatosAlertas, usuario: Usuario) -> list[dict[str, 
     grave a la menos grave (y, dentro de cada gravedad, la más antigua)."""
     # Import diferido: web.py importa este módulo.
     from app.routes.web import _le_toca_aprobar
-    from app.services import flujos
+    from app.services import flujos, documentos_tecnicos as dt
 
     if usuario is None or not usuario.activo:
         return []
@@ -307,11 +311,19 @@ def alertas_de_usuario(datos: DatosAlertas, usuario: Usuario) -> list[dict[str, 
         if es_admin or _le_toca_aprobar(alerta["aprobacion"], usuario.id):
             elegidas.append(alerta)
     for alerta in datos.tdrs:
-        if (
-            es_admin
-            or alerta["cargado_por_id"] == usuario.id
-            or (es_analista and flujos.le_toca_verificar(alerta["tdr"], usuario, datos.secuencia_tdr))
-        ):
+        revisor = flujos.le_toca_verificar(alerta["tdr"], usuario, datos.secuencia_tdr)
+        if not (es_admin or alerta["cargado_por_id"] == usuario.id or revisor):
+            continue
+        paso = dt.paso_para_usuario(alerta["tdr"], usuario) if revisor else None
+        if paso and paso.inicio:
+            dias = (alerta["hoy"] - paso.inicio.date()).days
+            if dias < alerta["umbral"]:
+                continue
+            elegidas.append({**alerta, "dias": dias,
+                "gravedad": _gravedad(dias, alerta["umbral"]),
+                "detalle": f"{alerta['tdr'].tipo_documento} pendiente de su especialidad hace {_dias(dias)}.",
+                "marca": f"Por verificar hace {_dias(dias)}"})
+        else:
             elegidas.append(alerta)
 
     elegidas.sort(key=lambda a: (_ORDEN_GRAVEDAD.get(a["gravedad"], 9), -(a["dias"] or 0)))

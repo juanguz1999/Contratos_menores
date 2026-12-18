@@ -19,3 +19,19 @@ frontend/node_modules/
 respaldos/
 uploads/
 *.bak
+
+# Material privado y copias locales: no basta con excluir certs/.
+*.key
+*.pfx
+*.p12
+*_respaldo*/
+**/respaldos/
+
+# Evidencia local de las ejecuciones de estabilización.
+tmp/estabilizacion*.xml
+
+# Archivos locales y dependencias
+**/node_modules/
+tmp/
+certs_respaldo_pc/
+

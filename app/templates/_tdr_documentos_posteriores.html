@@ -17,7 +17,7 @@
   </div>
   <div class="tdrd-posteriores-pie">
     <p>{% if tdr.anexos_confirmados %}El analista ya fue avisado y puede continuar.{% elif puede_firmar_proveedores %}Firme la propuesta de proveedores para avisar al analista.{% elif puede_registrar_posteriores %}Puede registrar documentos o confirmar que no presentará ninguno.{% else %}Le corresponde a quien elaboró el TDR/EETT. Después se avisará al analista.{% endif %}</p>
-    {% if puede_firmar_proveedores %}<a class="btn" href="/tdr-eett/{{ tdr.id }}/documentos-posteriores">Revisar y firmar proveedores</a>{% elif puede_registrar_posteriores and not tdr.anexos_confirmados %}<a class="btn" href="/tdr-eett/{{ tdr.id }}/documentos-posteriores">Registrar o confirmar documentos</a>{% endif %}
+    {% if puede_firmar_proveedores %}<a class="btn btn-signature" href="/tdr-eett/{{ tdr.id }}/documentos-posteriores">Revisar y firmar proveedores</a>{% elif puede_registrar_posteriores and not tdr.anexos_confirmados %}<a class="btn" href="/tdr-eett/{{ tdr.id }}/documentos-posteriores">Registrar o confirmar documentos</a>{% endif %}
   </div>
 </details>
 {% endif %}

@@ -67,6 +67,11 @@ function format(action) {
     }
   } else if (action === 'number') instance.chain().focus().toggleOrderedList().run();
   else if (action === 'multilevel' || action === 'indent' || action === 'outdent') {
+    if (instance.isActive('listItem')) {
+      if (action === 'outdent') instance.chain().focus().liftListItem('listItem').run();
+      else instance.chain().focus().sinkListItem('listItem').run();
+      return;
+    }
     const attrs = instance.getAttributes(nodeType());
     updateFormat('indent', Math.max(0, Math.min(5, Number(attrs.indent || 0) + (action === 'outdent' ? -1 : 1))));
   } else if (['left', 'center', 'right', 'justify'].includes(action)) instance.chain().focus().setTextAlign(action).run();
@@ -95,7 +100,7 @@ onMounted(() => {
     extensions: [StarterKit.configure({ heading: { levels: [3] } }), TextAlign.configure({ types: ['paragraph', 'heading', 'listItem'] }), Placeholder.configure({ placeholder: 'Escriba el contenido de este apartado…' }), CharacterCount.configure({ limit: 12000 }), ParagraphFormats, ListBackspace],
     content: legacyToHtml(props.modelValue),
     editorProps: { attributes: { class: 'de-rich__content', 'aria-label': props.label, role: 'textbox', 'aria-multiline': 'true', spellcheck: 'true' } },
-    onUpdate: ({ editor: instance }) => { const value = jsonToLegacy(instance.getJSON()); lastEmitted = value; emit('update:modelValue', value); },
+    onUpdate: ({ editor: instance }) => { const value = jsonToLegacy(instance.getJSON(), true); lastEmitted = value; emit('update:modelValue', value); },
     onSelectionUpdate: () => { selectionTick.value++; },
   });
 });
@@ -110,7 +115,7 @@ watch(() => props.modelValue, value => {
   <div class="de-rich de-rich--tiptap">
     <div class="de-rich__tools" role="toolbar" :aria-label="`Formato de ${label}`">
       <div v-for="group in toolGroups" :key="group.label" class="de-rich__tool-group" role="group" :aria-label="group.label">
-        <Button v-for="[action, text, icon] in group.tools" :key="action" type="button" severity="secondary" text size="small" :aria-label="text" :title="text" :aria-pressed="active(action)" @click="format(action)"><component :is="icon" class="de-rich__icon" :size="17" :stroke-width="2" aria-hidden="true" /><span class="de-rich__label">{{ text }}</span></Button>
+        <Button v-for="[action, text, icon] in group.tools" :key="action" type="button" severity="secondary" text size="small" :aria-label="text" :title="text" :aria-pressed="active(action)" @mousedown.prevent @click="format(action)"><component :is="icon" class="de-rich__icon" :size="17" :stroke-width="2" aria-hidden="true" /><span class="de-rich__label">{{ text }}</span></Button>
       </div>
     </div>
     <EditorContent :editor="editor" class="de-rich__body" :class="{ 'de-rich__body--marks': showMarks }" />

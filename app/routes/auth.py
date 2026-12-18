@@ -1,4 +1,5 @@
 import secrets
+import logging
 import time
 from typing import Optional
 from urllib.parse import quote
@@ -19,6 +20,7 @@ from sqlalchemy.orm import Session
 
 
 router = APIRouter(prefix="/auth", tags=["Autenticación"])
+logger = logging.getLogger(__name__)
 settings = cfg()
 
 # Segundos máximos de cada llamada HTTP de MSAL a Entra ID. MSAL es
@@ -184,11 +186,7 @@ async def login(request: Request, next: Optional[str] = None):
         )
 
     except Exception as exc:
-        print(
-            "Error iniciando autenticación con Microsoft Entra ID:",
-            type(exc).__name__,
-            str(exc),
-        )
+        logger.warning("Fallo al iniciar autenticación; tipo=%s", type(exc).__name__)
 
         return _login_redirect("auth_configuration", next_url=next_url)
 
@@ -211,15 +209,11 @@ async def callback(
     next_url = safe_next_path(request.session.get(_SESSION_NEXT_KEY))
 
     if error:
-        print(
-            "Microsoft Entra ID devolvió un error:",
-            error,
-            error_description,
-        )
+        logger.warning("Microsoft Entra ID rechazó el inicio de sesión.")
 
         return _login_redirect(
             "microsoft",
-            error_description or "Microsoft no pudo completar la autenticación.",
+            "Microsoft no pudo completar la autenticación.",
             next_url,
         )
 
@@ -250,32 +244,20 @@ async def callback(
         )
 
     except Exception as exc:
-        print(
-            "Error procesando el callback de Microsoft Entra ID:",
-            type(exc).__name__,
-            str(exc),
-        )
+        logger.warning("Fallo al procesar autenticación; tipo=%s", type(exc).__name__)
 
         request.session.clear()
 
         return _login_redirect("callback_error", next_url=next_url)
 
     if "error" in token_result:
-        print(
-            "No se pudo obtener el token:",
-            token_result.get("error"),
-            token_result.get("error_description"),
-            token_result.get("correlation_id"),
-        )
+        logger.warning("Microsoft Entra ID no otorgó un token válido.")
 
         request.session.clear()
 
         return _login_redirect(
             "token",
-            token_result.get(
-                "error_description",
-                "No se pudo validar la cuenta corporativa.",
-            ),
+            "No se pudo validar la cuenta corporativa.",
             next_url,
         )
 
@@ -284,10 +266,7 @@ async def callback(
     token_tenant_id = claims.get("tid")
 
     if token_tenant_id != settings.entra_tenant_id:
-        print(
-            "Intento de acceso desde tenant no autorizado:",
-            token_tenant_id,
-        )
+        logger.warning("Inicio de sesión desde tenant no autorizado.")
 
         request.session.clear()
 
@@ -368,6 +347,11 @@ async def callback(
     )
     db.commit()
 
+    from app.services import sesiones
+    request.session["_sid"] = sesiones.emitir(
+        db, database_user, permissions.ENTRA_ADMIN_APP_ROLE in {r.lower() for r in app_roles},
+    )
+
     # El access token y el refresh token de Graph nunca se guardan en la
     # cookie de sesión (viaja al navegador): quedan en el cache de MSAL en
     # memoria del servidor, indexado por el id de objeto del usuario. Se
@@ -383,11 +367,13 @@ async def callback(
 
 
 @router.get("/logout", name="auth_logout")
-async def logout(request: Request):
+async def logout(request: Request, db: Session = Depends(get_db)):
     """
     Elimina la sesión local y redirige al cierre de sesión de Microsoft.
     """
 
+    from app.services.sesiones import revocar
+    revocar(db, request.session.get("_sid"))
     request.session.clear()
 
     post_logout_redirect_uri = f"{settings.app_base_url.rstrip('/')}/login"
@@ -483,17 +469,12 @@ async def profile_photo(request: Request):
                     _GRAPH_PHOTO_FALLBACK_URL, headers=headers
                 )
         except httpx.HTTPError as exc:
-            print("[foto] Error de red llamando a Graph:", type(exc).__name__, str(exc))
+            logger.warning("No se pudo consultar la foto corporativa; tipo=%s", type(exc).__name__)
             raise sin_foto
 
     if graph_response.status_code != 200:
         if graph_response.status_code != 404:  # 404 = la cuenta no tiene foto
-            print(
-                "[foto] Graph respondió",
-                graph_response.status_code,
-                "-",
-                graph_response.text[:300],
-            )
+            logger.warning("Consulta de foto rechazada; estado=%s", graph_response.status_code)
         _FOTOS[object_id] = (time.monotonic() + _SIN_FOTO_TTL, None, "")
         raise sin_foto
 

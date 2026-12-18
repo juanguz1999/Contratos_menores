@@ -17,13 +17,14 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
-from fastapi.templating import Jinja2Templates
+from app.template_engine import Jinja2Templates
 from sqlalchemy.orm import Session
 
 from app import areas, permissions
 from app.config import cfg
 from app.db import get_db
 from app.routes.web import ctx
+from app.services import completado_ia_config
 from app.services.tdr import generator
 
 router = APIRouter()
@@ -44,6 +45,7 @@ def formulario(request: Request, db: Session = Depends(get_db)):
             # Catálogo central de áreas y UIT vigente (UIT_VALOR en .env).
             areas_usuarias=areas.opciones(),
             uit_valor=cfg().uit_valor,
+            completado_ia_habilitado=completado_ia_config.estado(db).habilitado,
         ),
     )
 
@@ -113,6 +115,9 @@ async def generar(request: Request, db: Session = Depends(get_db)):
     permissions.require_login(request, db)
 
     form = await request.form()
+    if form.get("usar_ia") == "on" and not completado_ia_config.estado(db).habilitado:
+        return JSONResponse({"detail": completado_ia_config.MENSAJE_DESHABILITADO},
+                            status_code=403, headers={"Cache-Control": "no-store"})
     tipo = str(form.get("tipo_documento", "servicios"))
     if tipo not in generator.CONFIGS:
         return JSONResponse(

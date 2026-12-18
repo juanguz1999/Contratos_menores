@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from 'vue';
+import CompletadoIASetting from './CompletadoIASetting.vue';
 
 const props = defineProps({ state: { type: Object, required: true } });
 const erpError = computed(() => props.state.erpEnabled && props.state.erpStatus === 'error');
@@ -58,6 +59,7 @@ const settings = [
       </article>
     </section>
     <section class="ig-settings" aria-labelledby="ig-vue-settings-title">
+      <CompletadoIASetting :enabled="state.aiCompletionEnabled" :version="state.aiCompletionVersion" :available="state.aiEnabled" />
       <div class="ig-settings-head"><span class="eyebrow">ADMINISTRACIÓN</span><h2 id="ig-vue-settings-title">Ajustes de la aplicación</h2><p>Estos cambios sí se realizan desde el sistema.</p></div>
       <div class="ig-settings-grid">
         <a v-for="(setting, index) in settings" :key="setting.href" :href="setting.href"><span class="ig-settings-num">{{ String(index + 1).padStart(2, '0') }}</span><b>{{ setting.title }}</b><span>{{ setting.description }}</span><span class="ig-settings-arrow" aria-hidden="true">→</span></a>

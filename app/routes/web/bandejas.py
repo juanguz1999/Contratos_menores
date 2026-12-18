@@ -6,6 +6,8 @@ from urllib.parse import urlencode
 
 from fastapi import Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
@@ -16,6 +18,7 @@ from app.integrations.erp import test_erp_connection
 from app.models import Auditoria, Documento, Expediente, ParticipanteExpediente, Usuario
 from app.services import alertas as alertas_service
 from app.services import flujos
+from app.services import completado_ia_config
 from app.template_filters import estado_label, fecha_hora, moneda
 from app.routes.web.comun import (
     ctx,
@@ -616,5 +619,26 @@ def config(request: Request, db: Session = Depends(get_db)):
             "configuracion",
             config=settings,
             erp_status=erp_status,
+            completado_ia=completado_ia_config.estado(db),
         ),
     )
+
+
+class CambioCompletadoIA(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    habilitado: StrictBool
+    version: int = Field(ge=0, strict=True)
+
+
+@router.post("/configuracion/completado-ia")
+def configurar_completado_ia(
+    cambio: CambioCompletadoIA, request: Request, db: Session = Depends(get_db),
+):
+    usuario = permissions.require_roles(request, db, permissions.ADMIN)
+    try:
+        estado = completado_ia_config.cambiar(db, cambio.habilitado, cambio.version, usuario.id)
+    except completado_ia_config.ConfiguracionDesactualizada:
+        return JSONResponse({"detail": "Otro administrador cambió esta configuración. Recargue la página antes de continuar."},
+                            status_code=409, headers={"Cache-Control": "no-store"})
+    return JSONResponse({"habilitado": estado.habilitado, "version": estado.version},
+                        headers={"Cache-Control": "no-store"})

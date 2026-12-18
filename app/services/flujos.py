@@ -103,6 +103,11 @@ def revision_documento(db: Session, tipo: str, tdr=None) -> dict:
     }
 
 
+def misma_revision_paralela(actual: list[tuple[str, int]], nueva: list[tuple[str, int]]) -> bool:
+    """El orden visual de especialidades no cambia una revisión paralela."""
+    return len(actual) == len(nueva) and dict(actual) == dict(nueva)
+
+
 def filas(db: Session, flujo: str) -> list[AprobadorFlujo]:
     """Pasos configurados del flujo, en orden (incluye personas que ya no
     pueden participar, para que Administración las vea y las corrija)."""
@@ -171,6 +176,18 @@ def configurado(db: Session, flujo: str) -> bool:
 ANEXOS_ACTUALIZADOS = "ANEXOS_ACTUALIZADOS"
 
 
+def decisiones_tdr_vigentes(tdr: TdrFirmado) -> dict[int, TdrFirmadoRevision]:
+    """Última decisión de cada persona en la ronda vigente del PDF histórico."""
+    corte = max((r.id for r in tdr.revisiones if r.version == tdr.version
+                 and r.accion == ANEXOS_ACTUALIZADOS and r.id), default=0)
+    decisiones = {}
+    for revision in sorted(tdr.revisiones, key=lambda r: r.id or 0):
+        if (revision.version == tdr.version and (revision.id or 0) > corte
+                and revision.accion in ("CONFORME", "OBSERVADO")):
+            decisiones[revision.usuario_id] = revision
+    return decisiones
+
+
 def progreso_tdr(tdr: TdrFirmado, personas: list[Usuario]) -> dict[str, Any]:
     """Avance de la verificación de la versión vigente del TDR.
 
@@ -191,27 +208,19 @@ def progreso_tdr(tdr: TdrFirmado, personas: list[Usuario]) -> dict[str, Any]:
     if any(p.version == tdr.version for p in getattr(tdr, "revision_pasos", ())):
         from app.services.documentos_tecnicos import progreso
         return progreso(tdr)
-    corte = max(
-        (
-            r.id for r in tdr.revisiones
-            if r.version == tdr.version and r.accion == ANEXOS_ACTUALIZADOS and r.id
-        ),
-        default=0,
-    )
-    conformes = {
-        r.usuario_id
-        for r in tdr.revisiones
-        if r.version == tdr.version and r.accion == "CONFORME" and (r.id or 0) > corte
-    }
-    detalle = [{"orden": i, "usuario": u, "aprobado": u.id in conformes} for i, u in enumerate(personas, 1)]
-    actual = next((d for d in detalle if not d["aprobado"]), None)
+    decisiones = decisiones_tdr_vigentes(tdr)
+    conformes = {uid for uid, r in decisiones.items() if r.accion == "CONFORME"}
+    detalle = [{"orden": i, "usuario": u, "aprobado": u.id in conformes,
+                "resuelto": u.id in decisiones, "observado": u.id in decisiones and decisiones[u.id].accion == "OBSERVADO"}
+               for i, u in enumerate(personas, 1)]
+    actual = next((d for d in detalle if not d["resuelto"]), None)
     return {
-        "secuencial": bool(personas),
+        "secuencial": False,
         "pasos": detalle,
         "total": len(detalle),
         "paso_actual": actual["orden"] if actual else None,
         "persona_actual": actual["usuario"] if actual else None,
-        "completo": bool(detalle) and actual is None,
+        "completo": bool(detalle) and all(d["aprobado"] for d in detalle),
     }
 
 
@@ -224,8 +233,9 @@ def le_toca_verificar(tdr: TdrFirmado, usuario: Usuario, personas: list[Usuario]
         return puede_revisar(tdr, usuario)
     if not personas:
         return False
-    actual = progreso_tdr(tdr, personas)["persona_actual"]
-    return (actual is not None and actual.id == usuario.id
+    aprobados = set(decisiones_tdr_vigentes(tdr))
+    return (usuario.activo and usuario.id in {p.id for p in personas} and usuario.id not in aprobados
+        and usuario.id != tdr.cargado_por_id
         and (tdr.analista_revisor_id is None or permissions.ANALISTA not in permissions.get_role_codes(usuario)
              or tdr.analista_revisor_id == usuario.id))
 

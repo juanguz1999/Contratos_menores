@@ -62,3 +62,42 @@ test('conserva el formato de un elemento de lista después de reabrirlo', () => 
   editor.destroy();
   reopened.destroy();
 });
+
+test('conserva saltos de línea con la alineación del párrafo', () => {
+  const editor = editorFor('Texto');
+  editor.commands.setContent('<p style="text-align:right">Primero<br>Segundo</p>');
+  const saved = jsonToLegacy(editor.getJSON());
+  assert.equal(saved, '[[p:a=right]]Primero\n[[p:a=right]]Segundo');
+  editor.destroy();
+});
+
+test('guarda explícitamente el formato del texto editado sin negritas elegidas', () => {
+  const editor = editorFor('Responsabilidad: texto normal');
+  assert.equal(jsonToLegacy(editor.getJSON(), true), '[[p:a=left]]Responsabilidad: texto normal');
+  editor.destroy();
+});
+
+test('listas nuevas conservan niveles y reinicios al guardar y reabrir', () => {
+  const editor = editorFor('');
+  editor.commands.setContent('<ol><li><p>Principal</p><ul><li><p>Detalle</p></li></ul></li><li><p>Segundo</p></li></ol><p>Separador</p><ol><li><p>Reinicio</p></li></ol>');
+  const saved = jsonToLegacy(editor.getJSON(), true);
+  const reopened = editorFor(saved);
+  assert.equal(jsonToLegacy(reopened.getJSON(), true), saved);
+  const root = reopened.getJSON().content;
+  assert.equal(root[0].content[0].content[1].type, 'bulletList');
+  assert.equal(root[2].attrs.start, 1);
+  editor.destroy();
+  reopened.destroy();
+});
+
+test('editar un párrafo en blanco no duplica ni elimina la separación de los objetivos', () => {
+  const source = '[[p:a=left]]**2.1 OBJETIVO GENERAL**\n[[p:a=justify]]Descripción general\n[[p:a=justify]]\n[[p:a=justify]]**2.2 OBJETIVO ESPECIFICO**\n[[p:a=justify]]Descripción específica';
+  const editor = editorFor(source);
+  const saved = jsonToLegacy(editor.getJSON(), true);
+  assert.equal(saved.split('\n').length, 5);
+  assert.equal(saved.split('\n')[2], '');
+  const reopened = editorFor(saved);
+  assert.equal(jsonToLegacy(reopened.getJSON(), true), saved);
+  editor.destroy();
+  reopened.destroy();
+});

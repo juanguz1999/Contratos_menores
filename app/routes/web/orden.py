@@ -757,6 +757,9 @@ async def close_expediente(
     contractual. Notifica por correo al área usuaria del ERP y al proveedor
     ganador."""
     current_user = permissions.require_roles(request, db, permissions.ANALISTA)
+    if configurar_copia_ssoma or copia_ssoma:
+        raise HTTPException(422, "La notificación a SSOMA solo la elige su revisor al aprobar el TDR.")
+
     expediente = db.get(Expediente, eid)
     if expediente is None:
         raise HTTPException(status_code=404, detail="Expediente no encontrado.")
@@ -816,10 +819,6 @@ async def close_expediente(
         flash(request, "No se pudo enviar el correo al proveedor. Revise la dirección e inténtelo de nuevo; el expediente sigue pendiente.", "error")
         return RedirectResponse(f"/expedientes/{eid}#seccion-cierre", status_code=303)
 
-    if configurar_copia_ssoma == "1":
-        if orden.tipo_orden != "ORDEN_DE_SERVICIO" or copia_ssoma not in ("","1"):
-            raise HTTPException(422,"La copia a SSOMA corresponde a una orden de servicio.")
-        expediente.copia_ssoma = copia_ssoma == "1"
     estado_anterior = expediente.estado
     expediente.estado = "ORDEN_NOTIFICADA"
     db.add(HistorialEstado(
@@ -844,27 +843,9 @@ async def close_expediente(
         user_agent=request.headers.get("user-agent"),
         resultado="EXITOSO",
     ))
-    if expediente.copia_ssoma and expediente.tdr_firmado and expediente.tdr_firmado.datos_json:
-        from app.services import documentos_tecnicos as dt
-        dt.encolar_aviso(db, expediente.tdr_firmado, f"os:{orden.id}",
-            f"Copia de notificación: OS {orden.numero_orden}, expediente {expediente.codigo}, proveedor {orden.proveedor.razon_social}. Monto {orden.moneda} {orden.monto}.", rol=permissions.SSOMA,
-            cuerpo_html=_cuerpo_notificacion_proveedor(orden), url=f"/expedientes/{expediente.id}")
+    from app.services import avisos_ssoma
+    avisos_ssoma.encolar_orden(db, expediente, orden)
     db.commit()
-    if expediente.copia_ssoma and expediente.tdr_firmado and expediente.tdr_firmado.datos_json:
-        from app.services.documentos_tecnicos import procesar_avisos
-        try:
-            await run_in_threadpool(procesar_avisos)
-        except Exception:
-            logger.exception("La copia a SSOMA quedó en cola para reintento, expediente %s", eid)
-
-    if expediente.copia_ssoma and (not expediente.tdr_firmado or not expediente.tdr_firmado.datos_json):
-        # Expedientes anteriores a la vinculación de TDR: mismo aviso registrado que los demás destinatarios.
-        usuarios_ssoma=db.scalars(select(Usuario).join(UsuarioRol,UsuarioRol.usuario_id==Usuario.id)
-            .where(Usuario.activo==True,UsuarioRol.rol==permissions.SSOMA).distinct()).all()
-        enviado_ssoma=await _enviar_aviso_registrado(db,request,current_user,expediente.id,
-            sorted({u.correo for u in usuarios_ssoma if u.correo}),
-            f"Copia SSOMA — OS {orden.numero_orden}",_cuerpo_notificacion_proveedor(orden),"Copia de OS a SSOMA")
-        _flash_resultado_correo(request,(enviado_ssoma,"SSOMA"),"SSOMA")
 
     area_email = None
     try:

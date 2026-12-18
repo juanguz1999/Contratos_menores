@@ -7,6 +7,8 @@ import ExpedienteTabs from './ExpedienteTabs.vue';
 import ExpedienteAprobacion from './ExpedienteAprobacion.vue';
 import ExpedienteFicha from './ExpedienteFicha.vue';
 import ExpedienteResumenInfo from './ExpedienteResumenInfo.vue';
+import OrganizacionCreador from './OrganizacionCreador.vue';
+import ExpedienteCabecera from './ExpedienteCabecera.vue';
 import ExpedienteOrden from './ExpedienteOrden.vue';
 import ExpedienteSeleccionDecision from './ExpedienteSeleccionDecision.vue';
 import ExpedienteResumenGestion from './ExpedienteResumenGestion.vue';
@@ -19,7 +21,11 @@ import ExpedienteRecomendacion from './ExpedienteRecomendacion.vue';
 import ExpedienteInvitaciones from './ExpedienteInvitaciones.vue';
 import ExpedienteEvaluacionProveedores from './ExpedienteEvaluacionProveedores.vue';
 
+const headerRoot = document.getElementById('expediente-cabecera-vue');
+if (headerRoot) createApp(ExpedienteCabecera, { state: JSON.parse(headerRoot.dataset.state || '{}') }).mount(headerRoot);
 const root = document.getElementById('expediente-resumen-docs-vue');
+const creatorRoot = document.getElementById('expediente-creador-vue');
+if (creatorRoot) createApp(OrganizacionCreador, { creador: JSON.parse(creatorRoot.dataset.state || '{}') }).mount(creatorRoot);
 if (root) {
   const state = JSON.parse(root.dataset.state || '{}');
   createApp(ExpedienteResumenDocs, { state }).use(PrimeVue, primeVueOptions).mount(root);

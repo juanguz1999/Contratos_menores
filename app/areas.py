@@ -59,7 +59,7 @@ def _vigentes() -> list[tuple[str, str]]:
 
 
 def area_usuario(dni: Optional[str] = None) -> Optional[str]:
-    """Área activa del usuario vinculada por DNI en Spring."""
+    """Área activa del usuario vinculada por DNI o correo en Spring."""
     from app.services.catalogo_areas_spring import area_de_usuario
 
     resolucion = area_de_usuario(dni or "")
@@ -112,3 +112,21 @@ def misma_area(a: Optional[str], b: Optional[str]) -> bool:
     if ca and cb:
         return ca == cb
     return na == nb
+
+
+def equivalentes(texto: Optional[str]) -> set[str]:
+    """Nombres y siglas que identifican la misma área en Spring y en TDR históricos."""
+    base = normalizar(texto)
+    if not base:
+        return set()
+    vigentes = _vigentes()
+    nombres = {str(texto).strip()}
+    for nombre, codigo in vigentes:
+        if base in (normalizar(nombre), normalizar(codigo)):
+            nombres.update((nombre, codigo))
+            base = normalizar(nombre)
+            break
+    for nombre, sigla, sinonimos in _AREAS:
+        if any(misma_area(base, valor) for valor in (nombre, sigla, *sinonimos) if valor):
+            nombres.update(valor for valor in (nombre, sigla, *sinonimos) if valor)
+    return nombres

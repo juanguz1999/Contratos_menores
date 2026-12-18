@@ -6,6 +6,7 @@ import html
 import json
 import re
 import time
+from dataclasses import asdict
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Iterable, Optional
@@ -52,6 +53,8 @@ from app.models import (
 from app.services import firma_orden as firma_orden_service
 from app.services import flujos
 from app.services import sugerencias_seace
+from app.services import expedientes_area
+from app.services import organizacion_creadores
 from app.services.archivos import EXTENSIONES_POSTOR, tipo_mime
 from app.services.formato_requerimiento import (
     construir_pdf as construir_pdf_formato_requerimiento,
@@ -103,9 +106,13 @@ def _consulta_expedientes(
 
     `condiciones_conteo` (visibilidad y año, sin estado ni etapa) es la base
     de los conteos de la barra de etapas."""
+    alcance = expedientes_area.alcance_lectura(current_user)
+    if not alcance.permitido:
+        raise HTTPException(403, "No se pudo verificar un área o una asignación que permita consultar expedientes.")
     condiciones = []
-    if permissions.restricted_to_own_expedientes(current_user):
-        condiciones.append(Expediente.analista_responsable_id == current_user.id)
+    visibilidad = expedientes_area.filtro_area(current_user, alcance)
+    if visibilidad is not None:
+        condiciones.append(visibilidad)
     condiciones_conteo = list(condiciones)
 
     # El año del expediente es el de creación, no el año que aparece en el
@@ -715,10 +722,7 @@ def detail(eid: int, request: Request, db: Session = Depends(get_db)):
     expediente = db.get(Expediente, eid)
     if expediente is None:
         raise HTTPException(status_code=404, detail="Expediente no encontrado.")
-    if (
-        permissions.restricted_to_own_expedientes(current_user)
-        and expediente.analista_responsable_id != current_user.id
-    ):
+    if not expedientes_area.puede_ver(current_user, expediente):
         raise HTTPException(status_code=403, detail="No tiene acceso a este expediente.")
 
     docs = db.scalars(
@@ -1098,6 +1102,7 @@ def detail(eid: int, request: Request, db: Session = Depends(get_db)):
             request,
             "expedientes",
             e=item,
+            creador_vista=asdict(organizacion_creadores.para_vista(expediente)),
             docs=docs,
             docs_tecnicos=docs_tecnicos,
             doc_formato=doc_formato,
@@ -1227,10 +1232,7 @@ def formato_requerimiento_pdf(
     expediente = db.get(Expediente, eid)
     if expediente is None:
         raise HTTPException(status_code=404, detail="Expediente no encontrado.")
-    if (
-        permissions.restricted_to_own_expedientes(current_user)
-        and expediente.analista_responsable_id != current_user.id
-    ):
+    if not expedientes_area.puede_ver(current_user, expediente):
         raise HTTPException(status_code=403, detail="No tiene acceso a este expediente.")
 
     if expediente.estado != "PENDIENTE_ENVIO_APROBACION":
@@ -1331,10 +1333,7 @@ def vista_decision_aprobacion(eid: int, request: Request, db: Session = Depends(
     expediente = db.get(Expediente, eid)
     if expediente is None:
         raise HTTPException(status_code=404, detail="Expediente no encontrado.")
-    if (
-        permissions.restricted_to_own_expedientes(current_user)
-        and expediente.analista_responsable_id != current_user.id
-    ):
+    if not expedientes_area.puede_ver(current_user, expediente):
         raise HTTPException(status_code=403, detail="No tiene acceso a este expediente.")
 
     item = _enrich_expediente(expediente)
@@ -1501,10 +1500,7 @@ def ver_documento(
     expediente = db.get(Expediente, eid)
     if expediente is None:
         raise HTTPException(status_code=404, detail="Expediente no encontrado.")
-    if (
-        permissions.restricted_to_own_expedientes(current_user)
-        and expediente.analista_responsable_id != current_user.id
-    ):
+    if not expedientes_area.puede_ver(current_user, expediente):
         raise HTTPException(status_code=403, detail="No tiene acceso a este expediente.")
 
     documento = db.get(Documento, doc_id)
@@ -1613,10 +1609,7 @@ def _expediente_para_sugerencias(eid: int, request: Request, db: Session) -> tup
     expediente = db.get(Expediente, eid)
     if expediente is None:
         raise HTTPException(status_code=404, detail="Expediente no encontrado.")
-    if (
-        permissions.restricted_to_own_expedientes(current_user)
-        and expediente.analista_responsable_id != current_user.id
-    ):
+    if not expedientes_area.puede_ver(current_user, expediente):
         raise HTTPException(status_code=403, detail="No tiene acceso a este expediente.")
     puede_buscar = (
         permissions.ANALISTA in permissions.get_role_codes(current_user)

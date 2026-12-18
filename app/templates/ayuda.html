@@ -84,7 +84,7 @@
                 <div class="ay-paso-cuerpo">
                     <h3>Revisión y firma del documento</h3>
                     <p class="ay-quien"><span class="status info">Especialidades revisoras, elaborador, jefe y gerente</span></p>
-                    <p>Compras, Contabilidad, Presupuesto y SSOMA revisan los TDR por turnos. Los plazos y las reglas se administran en <b>Flujos de aprobación</b>. Cada especialidad da conformidad u observa; si hay observaciones, el área corrige y vuelve a enviar. Cuando termina la revisión, firman digitalmente el elaborador, su jefe y la persona con el rol Gerente de la aplicación. Con las tres firmas el documento queda conforme y puede respaldar un expediente.</p>
+                    <p>Compras, Contabilidad, Presupuesto y SSOMA revisan los TDR en paralelo. Los plazos y las reglas se administran en <b>Flujos de aprobación</b>. Cada especialidad da conformidad u observa. Una observación no detiene a los demás revisores: cuando todos terminan, se devuelven todas las observaciones al elaborador para que corrija y vuelva a enviar, o se pasa a firma si todos dieron conformidad. Cuando termina la revisión, firman digitalmente el elaborador, su jefe y la persona con el rol Gerente de la aplicación. Con las tres firmas el documento queda conforme y puede respaldar un expediente.</p>
                 </div>
             </li>
             <li class="ay-paso" data-ay-buscable>
@@ -150,7 +150,7 @@
                 <div class="ay-paso-cuerpo">
                     <h3>Notificación y cierre</h3>
                     <p class="ay-quien"><span class="status ok">Analista responsable</span></p>
-                    <p>En el expediente, antes de <b>Notificar y cerrar expediente</b>, puede marcar la copia de la notificación de la OS a SSOMA. Al confirmar, se notifica al área usuaria, al proveedor y a SSOMA si seleccionó la copia; el expediente queda culminado.</p>
+                    <p>Al dar conformidad a un TDR, solo quien revisa como <b>SSOMA</b> puede marcar <b>Quiero recibir el aviso de la orden de servicio</b>, si el administrador habilitó esa opción. La elección se conserva con la versión revisada. Cuando el analista envía la orden al proveedor, se registra el aviso para ese revisor y el correo se entrega en segundo plano. El expediente queda pendiente de la devolución firmada del proveedor.</p>
                 </div>
             </li>
         </ol>
@@ -254,7 +254,7 @@
         <dl class="ay-glosario">
             <div data-ay-buscable><dt>TDR</dt><dd>Términos de Referencia. Describen el servicio que se contrata: objeto, alcance, plazo y condiciones. Lo elabora el área usuaria con su propio formato y lo firma digitalmente.</dd></div>
             <div data-ay-buscable><dt>EETT</dt><dd>Especificaciones Técnicas. Describen el bien que se compra: características, cantidades y condiciones de entrega. Las elabora el área usuaria con su propio formato y las firma digitalmente.</dd></div>
-            <div data-ay-buscable><dt>Verificación</dt><dd>Revisión que hace compras del TDR/EETT y sus anexos antes de generar el expediente, en <b>Documentos TDR/EETT</b>. Termina en <i>Conforme</i> u <i>Observado</i>. Si hay flujo configurado, verifica una persona tras otra (verificación secuencial).</dd></div>
+            <div data-ay-buscable><dt>Verificación</dt><dd>Revisión que realizan las especialidades configuradas para el TDR/EETT antes de generar el expediente. Todas pueden revisar en paralelo; el documento pasa a firma cuando todas dan conformidad.</dd></div>
             <div data-ay-buscable><dt>Conforme</dt><dd>Resultado de la verificación: el TDR/EETT está correcto (<b>Marcar conforme</b>). Solo un documento conforme puede respaldar un expediente; cuando lo hace, pasa a <i>Usado en expediente</i>.</dd></div>
             <div data-ay-buscable><dt>Observado</dt><dd>Resultado de la verificación: el analista indicó qué corregir (<b>Observar</b>). El área lee la observación, firma de nuevo el PDF corregido y lo sube con <b>Subir versión corregida</b>; la verificación vuelve a empezar desde el paso 1.</dd></div>
             <div data-ay-buscable><dt>CMN</dt><dd>Cuadro Multianual de Necesidades (Anexo N.° 02 de la directiva). El Excel con lo que cada área planifica contratar en el período; se consulta en <b>Cuadro de necesidades</b>.</dd></div>

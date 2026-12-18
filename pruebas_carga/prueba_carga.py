@@ -18,11 +18,11 @@ Seguridad:
   * Solo GET, y nunca rutas que modifican datos (p. ej. /notificaciones/{id}/abrir).
   * Se detiene sola si más del 20 % de las respuestas de los últimos 30 s
     son errores, o si /api/health deja de responder 30 s.
-  * Correrla FUERA DE HORARIO: usa la base y el ERP de producción.
+  * Solo se permite un entorno de pruebas con base _Test y cuentas sintéticas.
 
 Uso (desde la carpeta del proyecto):
-  .venv\\Scripts\\python.exe pruebas_carga\\prueba_carga.py               # 50 usuarios, 10 min
-  .venv\\Scripts\\python.exe pruebas_carga\\prueba_carga.py --usuarios 2 --duracion 20   # ensayo corto
+  .venv\\Scripts\\python.exe pruebas_carga\\prueba_carga.py --url http://localhost:8000 --sin-erp
+  .venv\\Scripts\\python.exe pruebas_carga\\prueba_carga.py --url http://localhost:8000 --usuarios 2 --duracion 20 --sin-erp
 Opciones: --url, --usuarios, --duracion (s), --rampa (s), --pausa-min/--pausa-max (s
 entre páginas), --sin-erp (omite /requerimientos, que consulta el ERP).
 
@@ -76,7 +76,7 @@ HEALTH_MAX_SIN_RESPUESTA = 30
 
 def leer_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--url", default=cfg().app_base_url.rstrip("/"))
+    p.add_argument("--url", required=True, help="Destino localhost/staging/pruebas/test")
     p.add_argument("--usuarios", type=int, default=50)
     p.add_argument("--duracion", type=int, default=600, help="segundos de carga plena")
     p.add_argument("--rampa", type=int, default=120, help="segundos para llegar a todos los usuarios")
@@ -93,7 +93,7 @@ def usuarios_activos() -> list[dict]:
     with engine.connect() as c:
         filas = c.execute(text(
             "SELECT Correo, NombreCompleto, EntraObjectId FROM cm.Usuario "
-            "WHERE Activo = 1 AND Correo LIKE '%@amsac.pe' ORDER BY UsuarioId"
+            "WHERE Activo = 1 AND Correo LIKE '%@example.invalid' ORDER BY UsuarioId"
         )).all()
     return [{"correo": f[0], "nombre": f[1] or f[0], "oid": str(f[2] or "")} for f in filas]
 
@@ -133,15 +133,25 @@ def escrituras_por_tabla() -> dict[str, int]:
 # ----------------------------------------------------------------------
 def cookie_de(usuario: dict) -> str:
     """Cookie con el mismo contenido que deja /auth/callback."""
+    from sqlalchemy import select
+    from app.db import Session
+    from app.models import Usuario
+    from app.services.sesiones import emitir
+    with Session() as db:
+        cuenta = db.scalar(select(Usuario).where(Usuario.correo == usuario["correo"]))
+        sid = emitir(db, cuenta, False)
     sesion = {
         "authenticated": True,
+        "_sid": sid,
+        "_started_at": int(time.time()),
+        "_last_seen": int(time.time()),
         "user": {
             "name": usuario["nombre"],
             "email": usuario["correo"],
             "object_id": usuario["oid"],
             "tenant_id": cfg().entra_tenant_id,
             "username": usuario["correo"],
-            "roles": [],
+            "app_roles": ["users.cm"],
         },
     }
     firmante = itsdangerous.TimestampSigner(str(cfg().app_secret_key))
@@ -184,10 +194,9 @@ async def pedir(cliente: httpx.AsyncClient, ruta: str, nombre: str, m: Medicion)
 async def usuario_virtual(n: int, usuario: dict, eids: list[int], paginas: list[tuple[str, int]],
                           args: argparse.Namespace, m: Medicion, fin: float) -> None:
     await asyncio.sleep(args.rampa * n / max(args.usuarios, 1))
-    # verify=False: la prueba corre en el mismo servidor; solo mide tiempos.
     async with httpx.AsyncClient(
         base_url=args.url, cookies={COOKIE: cookie_de(usuario)},
-        verify=False, timeout=60, follow_redirects=False,
+        timeout=60, follow_redirects=False,
     ) as cliente:
         rutas = [p for p, _ in paginas]
         pesos = [w for _, w in paginas]
@@ -296,6 +305,8 @@ def imprimir(r: dict) -> None:
 
 async def main() -> int:
     args = leer_args()
+    from pruebas_carga.seguridad import validar_destino
+    validar_destino(args.url, cfg().app_database_name)
     paginas = [p for p in PAGINAS if not (args.sin_erp and p[0] == "/requerimientos")]
     usuarios = usuarios_activos()
     eids = expedientes()
@@ -303,7 +314,7 @@ async def main() -> int:
         print("No hay usuarios activos o expedientes para simular.")
         return 1
 
-    print(f"{args.usuarios} usuarios virtuales (rotando {len(usuarios)} cuentas reales), "
+    print(f"{args.usuarios} usuarios virtuales (rotando {len(usuarios)} cuentas sintéticas), "
           f"rampa {args.rampa} s, duración {args.duracion} s, contra {args.url}")
     antes = escrituras_por_tabla()
     m = Medicion()

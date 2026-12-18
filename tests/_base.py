@@ -1,7 +1,7 @@
 """
 Base común de las pruebas de integración.
 
-Cada prueba corre contra la base real (BD_CONTRATOS_MENORES) dentro de UNA
+Cada prueba corre contra una base sintética exclusiva terminada en _Test dentro de UNA
 transacción externa que se deshace al terminar: las rutas pueden hacer
 commit (se convierten en savepoints) y nada queda guardado. Además:
 
@@ -21,6 +21,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 import unittest
 import warnings
 from pathlib import Path
@@ -97,9 +98,12 @@ def _limpiar_escrito(sesion, *_):
 
 
 class PruebaIntegracion(unittest.TestCase):
-    """Prueba con base real en transacción deshecha al final."""
+    """Base sintética marcada, con transacción deshecha al final."""
 
     def setUp(self) -> None:
+        from database_support import nombre_pruebas
+        if settings.app_database_name != nombre_pruebas():
+            raise RuntimeError("Las pruebas solo pueden usar su base exclusiva.")
         # READ UNCOMMITTED: las lecturas no toman bloqueos compartidos. Así,
         # varias baterías corriendo a la vez (o la app real) no se bloquean
         # mutuamente con interbloqueos (error 1205) por las filas que cada
@@ -160,6 +164,11 @@ class PruebaIntegracion(unittest.TestCase):
         from app.integrations import graph_directory
 
         self._parchar(graph_directory, "jefe_de", lambda correo: None)
+        self._parchar(graph_directory, "perfil_de", lambda correo: None)
+        # Catálogo explícito de prueba; no depende de consultar el ERP real.
+        from app import areas
+        catalogo = [(nombre, sigla or nombre) for nombre, sigla, _ in areas._AREAS]
+        self._parchar(areas, "_vigentes", lambda: catalogo)
 
         # Directorio de Microsoft 365 (cargos de firma, sincronización): vacío
         # y sin consultas reales, salvo que la prueba lo parche.
@@ -214,7 +223,13 @@ class PruebaIntegracion(unittest.TestCase):
                 # Los usuarios de las pruebas simulan una asignación real
                 # del App Role que habilita la entrada general.
                 usuario_sesion["app_roles"] = ["users.cm"]
-            datos = base64.b64encode(json.dumps({"user": usuario_sesion}).encode())
+            from app.services.sesiones import emitir
+            from app.models import Usuario
+            from sqlalchemy import select, func
+            usuario = self.db.scalar(select(Usuario).where(func.lower(Usuario.correo) == correo.lower()))
+            sid = emitir(self.db, usuario, es_admin)
+            datos = base64.b64encode(json.dumps({"user": usuario_sesion, "_sid": sid,
+                "_started_at": int(time.time()), "_last_seen": int(time.time())}).encode())
             # Mismo dominio con el que la guarda el servidor ("testserver.local"):
             # así la cookie renovada reemplaza a esta en lugar de convivir dos.
             cl.cookies.set("contratos_menores_session", signer.sign(datos).decode(), domain="testserver.local")

@@ -7,7 +7,7 @@ versión nueva es copiar el código y reiniciar: la base se actualiza sola.
 
 Reglas:
   * Cada script corre en una transacción: si falla, se deshace completo, se
-    registra en el log y no se aplican los siguientes (la app sigue arriba).
+    registra en el log y no se aplican los siguientes (el arranque se cancela).
   * Los scripts se dividen en sentencias por líneas "GO" y por ";" al final
     de línea (SQL Server no admite usar en el mismo lote una columna que se
     acaba de agregar).
@@ -82,6 +82,17 @@ def _aplicadas(con: Connection) -> set[str]:
     return set(con.execute(text("SELECT Archivo FROM cm.MigracionAplicada")).scalars().all())
 
 
+def _adquirir_candado(con: Connection) -> None:
+    codigo = con.execute(text(
+        "DECLARE @codigo INT; "
+        "EXEC @codigo = sp_getapplock @Resource = 'cm_migraciones', "
+        "@LockMode = 'Exclusive', @LockOwner = 'Session', @LockTimeout = 120000; "
+        "SELECT @codigo"
+    )).scalar()
+    if codigo is None or codigo < 0:
+        raise RuntimeError("No se obtuvo el candado exclusivo de migraciones.")
+
+
 def aplicar_pendientes(engine: Engine) -> dict[str, list[str]]:
     """Aplica las migraciones pendientes. Devuelve qué se ejecutó, qué se
     anotó como ya presente y qué falló (para el log y las pruebas)."""
@@ -92,10 +103,7 @@ def aplicar_pendientes(engine: Engine) -> dict[str, list[str]]:
 
     with engine.connect() as candado:
         # Candado de sesión: otro proceso que arranque a la vez espera aquí.
-        candado.execute(text(
-            "EXEC sp_getapplock @Resource = 'cm_migraciones', @LockMode = 'Exclusive', "
-            "@LockOwner = 'Session', @LockTimeout = 120000"
-        ))
+        _adquirir_candado(candado)
         try:
             with engine.begin() as con:
                 con.execute(text(_CREAR_CONTROL))

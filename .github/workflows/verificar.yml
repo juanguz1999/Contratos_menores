@@ -1,0 +1,61 @@
+name: Verificar aplicación
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: Y
+          MSSQL_SA_PASSWORD: ${{ secrets.CI_SQL_PASSWORD }}
+        ports: ["1433:1433"]
+    env:
+      APP_ENV: test
+      APP_DATABASE_ENABLED: "true"
+      APP_DATABASE_SERVER: localhost
+      APP_DATABASE_PORT: "1433"
+      APP_DATABASE_NAME: ContratosMenores_Test
+      CM_TEST_DATABASE_NAME: ContratosMenores_Test
+      APP_DATABASE_USERNAME: sa
+      APP_DATABASE_PASSWORD: ${{ secrets.CI_SQL_PASSWORD }}
+      ERP_ENABLED: "false"
+      ENTRA_ENABLED: "false"
+      AUTO_MIGRAR: "false"
+      GROQ_ENABLED: "false"
+      UPLOAD_DIR: ${{ runner.temp }}/uploads
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Verificar nombres de archivos privados
+        run: python scripts/verificar_secretos_versionados.py
+      - name: Instalar conversor
+        run: sudo apt-get update && sudo apt-get install -y libreoffice-writer fonts-liberation
+      - name: Instalar dependencias Python
+        run: python -m pip install -r requirements-dev.txt
+      - name: Verificar dependencias
+        run: |
+          python -m pip check
+          python scripts/auditar_dependencias.py
+      - name: Pruebas completas con SQL exclusivo
+        run: python -m pytest -q --tb=short
+      - name: Frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm test
+          npm audit --audit-level=high
+          npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frontend-verificado
+          path: app/static/vue/

@@ -7,7 +7,7 @@
    "Mis expedientes"; el resto, a la lista general. #}
 {% block crumb %}{% set _flecha %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-arrow-left"></use></svg>{% endset %}{% if can_manage | default(false) %}<a class="volver" href="/mis-expedientes" title="Volver a Mis expedientes">{{ _flecha }}Mis expedientes</a>{% elif nav_expedientes | default(false) %}<a class="volver" href="/expedientes" title="Volver a Expedientes">{{ _flecha }}Expedientes</a>{% else %}<a class="volver" href="/" title="Volver al inicio">{{ _flecha }}Inicio</a>{% endif %}{% endblock %}
 
-{% block page_styles %}<link rel="stylesheet" href="/static/documento_detalle.css?v={{ static_version('documento_detalle.css') }}"><link rel="stylesheet" href="/static/expediente_detalle.css?v={{ static_version('expediente_detalle.css') }}"><link rel="stylesheet" href="/static/vue/expediente_resumen.css?v={{ static_version('vue/expediente_resumen.css') }}">{% endblock %}
+{% block page_styles %}<link rel="stylesheet" href="/static/documento_detalle.css?v={{ static_version('documento_detalle.css') }}"><link rel="stylesheet" href="/static/expediente_detalle.css?v={{ static_version('expediente_detalle.css') }}"><link rel="stylesheet" href="/static/vue/expediente_resumen.css?v={{ static_version('vue/expediente_resumen.css') }}"><link rel="stylesheet" href="/static/vue/OrganizacionCreador.css?v={{ static_version('vue/OrganizacionCreador.css') }}">{% endblock %}
 {% block content %}
 
 {% set req = e.requirement or {} %}
@@ -728,19 +728,13 @@
 
 <!-- Cabecera Resumen (Summary) -->
 {% set objeto_texto = req.objeto or "Requerimiento sin descripción" %}
-<section class="summary-detail exp-header" data-tour="exp-cabecera">
-    <div class="exp-header-main">
-        <div class="exp-header-estado">
-            {# Igual que en los listados: "Devuelto con observaciones" / "Rechazado". #}
-            <span class="status {{ e.estado_color if e.estado_texto is defined else (estado | estado_clase) }}">{{ e.estado_texto or (estado | estado_label) }}</span>
-        </div>
-        <h2 class="exp-title" title="{{ objeto_texto }}">{{ objeto_texto }}</h2>
-        <div class="exp-meta" aria-label="Datos principales del expediente">
-            <span class="exp-meta-dato"><small>Requerimiento</small><b>{{ req.number or e.requisicion_numero }}</b></span>
-            <span class="exp-meta-dato"><small>Área usuaria</small><b>{{ req.area or "Área pendiente de identificar" }}</b></span>
-            <span class="exp-meta-dato"><small>Monto</small><strong class="summary-amount">{{ monto_texto }}</strong></span>
-        </div>
-    </div>
+{% set cabecera_vista = {"code": e.codigo, "title": objeto_texto, "number": req.number or e.requisicion_numero,
+    "area": req.area or "Área pendiente de identificar", "amount": monto_texto,
+    "statusLabel": e.estado_texto or (estado | estado_label),
+    "statusTone": e.estado_color if e.estado_texto is defined else (estado | estado_clase)} %}
+<section class="summary-detail exp-header exp-header--solid" data-tour="exp-cabecera">
+    <div id="expediente-cabecera-vue" data-state="{{ cabecera_vista | tojson | forceescape }}"></div>
+    <div id="expediente-creador-vue" data-state="{{ creador_vista | tojson | forceescape }}"></div>
 
     <!-- Avance del expediente -->
     {# Mismo lenguaje que la barra de etapas de los listados: completadas en
@@ -787,7 +781,7 @@
             {% if estado == "PENDIENTE_APROBACION" and not analista %}<p>Además, falta asignar analista; el administrador debe asignarlo.</p>{% endif %}
         </div>
         {% if ps.href and ps.boton %}
-        <a class="btn {{ '' if ps.quien.startswith('Le corresponde') else 'ghost' }}" href="{{ ps.href }}">{{ ps.boton }}</a>
+        <a class="btn {{ '' if ps.quien.startswith('Le corresponde') else 'ghost' }} {{ 'btn-signature' if ps.boton == 'Ir a firmar' else '' }}" href="{{ ps.href }}">{{ ps.boton }}</a>
         {% endif %}
     </div>
 </section>

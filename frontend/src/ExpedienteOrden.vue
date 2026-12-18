@@ -121,7 +121,7 @@ async function expandSavedOrderPdf() {
             <label class="exp-order__deadline">Fecha límite para devolverla firmada<input v-model="returnDeadline" type="date" name="fecha_limite_devolucion" :min="today" required /></label>
             <div class="exp-order__delivery-info"><strong>¿Qué recibirá el proveedor?</strong><p>Un enlace seguro para abrir la orden firmada por AMSAC y devolver su PDF firmado. El expediente quedará pendiente hasta recibirlo.</p></div>
           </div>
-          <div class="exp-order__delivery-footer"><div><input v-if="s.order?.service" type="hidden" name="configurar_copia_ssoma" value="1" /><label v-if="s.order?.service" class="dt-check"><input type="checkbox" name="copia_ssoma" value="1" :checked="s.copySsoma" /><span>Enviar también una copia de la notificación a SSOMA</span></label></div><Button type="submit"><Send :size="17" aria-hidden="true" /> Enviar orden al proveedor</Button></div>
+          <div class="exp-order__delivery-footer"><div><small v-if="s.order?.service">El aviso a SSOMA depende de lo solicitado por su revisor al aprobar el TDR y de la configuraci?n del administrador.</small></div><Button type="submit"><Send :size="17" aria-hidden="true" /> Enviar orden al proveedor</Button></div>
         </form>
         <form v-if="s.canResendOrder" :action="s.urls.resend" method="post" class="exp-order__resend-form" @submit="confirmClose">
           <p>Puede reenviar la orden o cambiar el plazo mientras espera la devolución firmada.</p>

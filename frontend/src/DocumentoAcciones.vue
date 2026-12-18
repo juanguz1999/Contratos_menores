@@ -2,16 +2,15 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import Button from 'primevue/button';
 import Textarea from 'primevue/textarea';
-import { CircleCheck, MessageSquareWarning, ClipboardCheck, CircleAlert, UserRound } from '@lucide/vue';
+import SSOMAOrdenChoice from './SSOMAOrdenChoice.vue';
+import { CircleCheck, MessageSquareWarning, ClipboardCheck, CircleAlert, UserRound, ChevronDown } from '@lucide/vue';
 
 const props = defineProps({ state: { type: Object, required: true } });
 const unlinkOpen = ref(false);
-const deadlineOpen = ref(false);
 const field = ref('general');
 const observation = ref('');
 const decision = ref(null);
-const days = ref(null);
-const reason = ref('');
+const notifySsoma = ref(false);
 function selectObservation(event) { decision.value = 'OBSERVADO'; field.value = event.detail?.field || 'general'; }
 onMounted(() => window.addEventListener('documento:observar', selectObservation));
 onBeforeUnmount(() => window.removeEventListener('documento:observar', selectObservation));
@@ -19,7 +18,21 @@ onBeforeUnmount(() => window.removeEventListener('documento:observar', selectObs
 
 <template>
   <div class="dv-actions-vue">
-    <section v-if="state.canUnlink" class="card tdr-link-correction"><Button type="button" severity="secondary" text :aria-expanded="unlinkOpen" @click="unlinkOpen = !unlinkOpen">Corregir vínculo con requerimiento <small>Solo administrador</small></Button><div v-if="unlinkOpen" class="tdr-link-correction-body"><p>El expediente vinculado aún no se ha enviado a aprobación. Al corregir el vínculo quedará cancelado como constancia y este TDR/EETT podrá vincularse al requerimiento correcto.</p><form method="post" :action="`/admin/tdr-eett/${state.id}/desvincular-expediente`" data-confirm="¿Cancelar el expediente vinculado y liberar este TDR/EETT? La corrección quedará registrada en auditoría." data-confirm-peligro><label for="motivo-desvincular">Motivo de la corrección</label><Textarea id="motivo-desvincular" name="motivo" required minlength="10" maxlength="2000" rows="3" placeholder="Indique qué requerimiento se seleccionó por error" /><div class="tdr-link-correction-actions"><Button type="submit" severity="danger">Cancelar vínculo y liberar TDR/EETT</Button></div></form></div></section>
+    <section v-if="state.canUnlink" class="card dv-admin-correction" aria-labelledby="dv-admin-correction-title">
+      <div class="dv-admin-correction__intro">
+        <span class="dv-admin-correction__icon" aria-hidden="true"><CircleAlert :size="21" /></span>
+        <div><span class="dv-admin-correction__eyebrow">HERRAMIENTA DEL ADMINISTRADOR</span><h2 id="dv-admin-correction-title">Corregir vínculo con requerimiento</h2><p>Úsela solo si se seleccionó el requerimiento equivocado.</p></div>
+        <Button type="button" severity="secondary" outlined class="dv-admin-correction__toggle" :aria-expanded="unlinkOpen" aria-controls="dv-admin-correction-content" @click="unlinkOpen = !unlinkOpen">{{ unlinkOpen ? 'Ocultar opción' : 'Revisar corrección' }} <ChevronDown :size="16" :class="{ 'is-open': unlinkOpen }" aria-hidden="true" /></Button>
+      </div>
+      <div v-if="unlinkOpen" id="dv-admin-correction-content" class="dv-admin-correction__content">
+        <div class="dv-admin-correction__impact"><strong>Qué ocurrirá</strong><p>El expediente vinculado se cancelará y el TDR/EETT quedará libre para asociarlo al requerimiento correcto.</p><small>El expediente cancelado se conserva como constancia. El cambio y su motivo quedan registrados en auditoría.</small></div>
+        <form class="dv-admin-correction__form" method="post" :action="`/admin/tdr-eett/${state.id}/desvincular-expediente`" data-confirm="¿Cancelar el expediente vinculado y liberar este TDR/EETT? La corrección quedará registrada en auditoría." data-confirm-peligro>
+          <label for="motivo-desvincular">Motivo de la corrección</label>
+          <Textarea id="motivo-desvincular" name="motivo" required minlength="10" maxlength="2000" rows="4" placeholder="Explique qué requerimiento se seleccionó por error y cuál corresponde" />
+          <div class="dv-admin-correction__actions"><Button type="submit" severity="danger">Cancelar vínculo y liberar TDR/EETT</Button></div>
+        </form>
+      </div>
+    </section>
     <section v-if="state.correction" class="card dv-correccion-principal" aria-labelledby="dv-correccion-titulo">
       <span class="dv-correction-icon" aria-hidden="true"><CircleAlert :size="22" /></span>
       <div class="dv-correction-body">
@@ -31,12 +44,31 @@ onBeforeUnmount(() => window.removeEventListener('documento:observar', selectObs
       <Button v-if="state.canEdit" as="a" :href="`/documentos-tecnicos/${state.id}/editar#${state.correction.field && state.correction.field !== 'general' ? state.correction.field : 'dt-respuesta'}`">{{ state.correction.field && state.correction.field !== 'general' ? 'Corregir este campo' : 'Atender observación' }}</Button>
       <p v-else class="dv-correccion-responsable">La corrección corresponde a <strong>{{ state.author }}</strong>.</p>
     </section>
-    <section v-if="state.canReview" id="revision-documento" class="card ux-revisar"><span class="ux-kicker">Su intervención</span><h2>Revisar como {{ state.reviewRole }}</h2><p class="dv-review-intro">Elija el resultado de su revisión después de comprobar el documento.</p><form :action="`/documentos-tecnicos/${state.id}/revisar`" method="post" data-revision-documento data-busy-text="Registrando revisión…"><input type="hidden" name="edicion" :value="state.edition" /><input type="hidden" name="version" :value="state.version" /><div class="dv-review-choice" role="group" aria-label="Resultado de la revisión"><button type="button" :class="{ selected: decision === 'CONFORME' }" :aria-pressed="decision === 'CONFORME'" @click="decision = 'CONFORME'"><span class="dv-review-choice__icon"><CircleCheck :size="21" /></span><strong>El documento está conforme</strong><small>No requiere correcciones.</small></button><button type="button" :class="{ selected: decision === 'OBSERVADO' }" :aria-pressed="decision === 'OBSERVADO'" @click="decision = 'OBSERVADO'"><span class="dv-review-choice__icon"><MessageSquareWarning :size="21" /></span><strong>Hay algo que corregir</strong><small>Indique el campo y explique el cambio.</small></button></div><div v-if="decision === 'OBSERVADO'" class="dv-review-observation"><div class="dv-review-observation__heading"><span class="dv-review-observation__icon"><ClipboardCheck :size="19" /></span><div><strong>Describa el cambio necesario</strong><p>Seleccione el apartado y explique lo que debe corregir el elaborador.</p></div></div><label for="campo">Campo de la observación</label><select id="campo" v-model="field" name="campo"><option v-for="option in state.fields" :key="option.value" :value="option.value">{{ option.label }}</option></select><label for="observacion">Detalle o corrección solicitada</label><Textarea id="observacion" v-model="observation" name="observacion" :required="decision === 'OBSERVADO'" rows="5" maxlength="4000" placeholder="Explique con claridad qué dato debe corregirse y cómo debe quedar." /></div><div v-if="decision" class="dt-acciones"><Button v-if="decision === 'OBSERVADO'" class="dv-observe-submit" type="submit" name="decision" value="OBSERVADO" @click="decision = 'OBSERVADO'" data-confirm="Se devolverá esta versión al elaborador con la observación indicada. Revise el campo y el motivo antes de continuar." data-confirm-titulo="¿Enviar observación?" data-confirm-boton="Sí, devolver al elaborador">Observar y devolver al elaborador</Button><Button v-if="decision === 'CONFORME'" type="submit" name="decision" value="CONFORME" @click="decision = 'CONFORME'" data-confirm="Confirmará esta versión y la revisión avanzará al siguiente responsable o a la firma. Compruebe el TDR/EETT antes de continuar." data-confirm-titulo="¿Dar conformidad a esta versión?" data-confirm-boton="Sí, dar conformidad">Dar conformidad a esta versión</Button></div></form></section>
-    <section v-if="state.canExtend" class="card dv-deadline-vue"><Button type="button" severity="secondary" text :aria-expanded="deadlineOpen" @click="deadlineOpen = !deadlineOpen">Administración del plazo de revisión</Button><form v-if="deadlineOpen" :action="`/documentos-tecnicos/${state.id}/ampliar`" method="post"><input type="hidden" name="edicion" :value="state.edition" /><label for="dias-extra">Días calendario adicionales</label><input id="dias-extra" v-model="days" name="dias" type="number" min="1" max="365" required /><label for="motivo">Motivo de la ampliación</label><Textarea id="motivo" v-model="reason" name="motivo" maxlength="2000" required /><Button type="submit">Ampliar y registrar motivo</Button></form></section>
+    <section v-if="state.canReview" id="revision-documento" class="card ux-revisar"><span class="ux-kicker">Su intervención</span><h2>Revisar como {{ state.reviewRole }}</h2><p class="dv-review-intro">Elija el resultado de su revisión después de comprobar el documento.</p><form :action="state.reviewUrl || `/documentos-tecnicos/${state.id}/revisar`" method="post" data-revision-documento data-busy-text="Registrando revisión…"><input type="hidden" name="edicion" :value="state.edition" /><input type="hidden" name="version" :value="state.version" /><div class="dv-review-choice" role="group" aria-label="Resultado de la revisión"><button type="button" :class="{ selected: decision === 'CONFORME' }" :aria-pressed="decision === 'CONFORME'" @click="decision = 'CONFORME'"><span class="dv-review-choice__icon"><CircleCheck :size="21" /></span><strong>El documento está conforme</strong><small>No requiere correcciones.</small></button><button type="button" :class="{ selected: decision === 'OBSERVADO' }" :aria-pressed="decision === 'OBSERVADO'" @click="decision = 'OBSERVADO'"><span class="dv-review-choice__icon"><MessageSquareWarning :size="21" /></span><strong>Hay algo que corregir</strong><small>Indique el campo y explique el cambio.</small></button></div><div v-if="decision === 'OBSERVADO'" class="dv-review-observation"><div class="dv-review-observation__heading"><span class="dv-review-observation__icon"><ClipboardCheck :size="19" /></span><div><strong>Describa el cambio necesario</strong><p>Seleccione el apartado y explique lo que debe corregir el elaborador.</p></div></div><label for="campo">Campo de la observación</label><select id="campo" v-model="field" name="campo"><option v-for="option in state.fields" :key="option.value" :value="option.value">{{ option.label }}</option></select><label for="observacion">Detalle o corrección solicitada</label><Textarea id="observacion" v-model="observation" name="observacion" :required="decision === 'OBSERVADO'" rows="5" maxlength="4000" placeholder="Explique con claridad qué dato debe corregirse y cómo debe quedar." /></div><SSOMAOrdenChoice v-if="state.ssomaNotificationOption && decision === 'CONFORME'" v-model="notifySsoma" /><div v-if="decision" class="dt-acciones"><Button v-if="decision === 'OBSERVADO'" class="dv-observe-submit" type="submit" name="decision" value="OBSERVADO" @click="decision = 'OBSERVADO'" data-confirm="Se registrará su observación. Las demás especialidades podrán seguir revisando; el documento se devolverá al elaborador cuando todas terminen." data-confirm-titulo="¿Registrar observación?" data-confirm-boton="Sí, registrar observación">Registrar observación</Button><Button v-if="decision === 'CONFORME'" type="submit" name="decision" value="CONFORME" @click="decision = 'CONFORME'" data-confirm="Se registrará su conformidad. La ronda seguirá abierta hasta que todas las especialidades terminen y solo pasará a firma si no hay observaciones." data-confirm-titulo="¿Dar conformidad a esta versión?" data-confirm-boton="Sí, dar conformidad">Dar conformidad a esta versión</Button></div></form></section>
   </div>
 </template>
 
 <style scoped>
+.dv-documento .dv-admin-correction{padding:0;overflow:hidden;border-color:var(--c-border);background:var(--c-surface)}
+.dv-admin-correction__intro{display:flex;align-items:center;gap:15px;padding:20px 22px}
+.dv-admin-correction__icon{display:grid;place-items:center;flex:none;width:42px;height:42px;border-radius:12px;background:var(--warning-bg);color:var(--warning-fg)}
+.dv-admin-correction__intro>div{min-width:0;flex:1}
+.dv-admin-correction__eyebrow{color:var(--warning-fg);font-size:10px;font-weight:800;letter-spacing:.06em}
+.dv-documento .dv-admin-correction h2{margin:4px 0 3px;font-size:16px;line-height:1.3}
+.dv-admin-correction__intro p{margin:0;color:var(--c-muted);font-size:12px}
+.dv-admin-correction__toggle.p-button{flex:none;display:inline-flex;align-items:center;gap:7px;white-space:nowrap;font-size:12px}
+.dv-admin-correction__toggle svg{transition:transform .2s}.dv-admin-correction__toggle svg.is-open{transform:rotate(180deg)}
+.dv-admin-correction__content{display:grid;grid-template-columns:minmax(220px,.9fr) minmax(0,1.1fr);gap:22px;align-items:start;padding:22px;border-top:1px solid var(--c-border);background:var(--c-surface-2)}
+.dv-admin-correction__impact{padding:18px;border:1px solid var(--c-border);border-left:3px solid var(--warning-fg);border-radius:10px;background:var(--c-surface)}
+.dv-admin-correction__impact strong{display:block;margin-bottom:8px;color:var(--c-text);font-size:13px}
+.dv-admin-correction__impact p{margin:0 0 12px;color:var(--c-text-2);font-size:13px;line-height:1.5}
+.dv-admin-correction__impact small{display:block;padding-top:12px;border-top:1px solid var(--c-border);color:var(--c-muted);font-size:11px;line-height:1.5}
+.dv-documento .dv-admin-correction__form{display:grid;grid-template-columns:minmax(0,1fr);gap:9px;min-width:0;margin:0}
+.dv-admin-correction__content label{color:var(--c-text);font-size:12px;font-weight:700}
+.dv-admin-correction__content :deep(textarea){box-sizing:border-box;width:100%;min-height:122px;padding:12px;border:1px solid var(--c-border-strong);border-radius:10px;background:var(--c-surface);color:var(--c-text);resize:vertical}
+.dv-admin-correction__actions{display:flex;justify-content:flex-start;margin-top:4px}
+.dv-admin-correction__actions :deep(.p-button){min-height:42px;font-weight:700}
+@media(max-width:700px){.dv-admin-correction__intro{align-items:flex-start;flex-wrap:wrap;padding:16px}.dv-admin-correction__intro>div{flex-basis:calc(100% - 57px)}.dv-admin-correction__toggle.p-button{margin-left:57px}.dv-admin-correction__content{grid-template-columns:1fr;gap:16px;padding:16px}.dv-admin-correction__actions .p-button{width:100%}}
 .dv-documento .dv-actions-vue .dv-correccion-principal{display:grid;grid-template-columns:44px minmax(0,760px);justify-content:center;align-items:start;column-gap:15px;row-gap:13px;padding:24px;border:1px solid var(--c-border);border-left:4px solid var(--warning-fg);border-radius:14px;background:linear-gradient(110deg,var(--warning-bg),var(--c-surface) 42%);box-shadow:0 3px 12px rgba(15,34,56,.05)}
 .dv-correction-icon{display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:var(--warning-bg);color:var(--warning-fg)}
 .dv-correction-body{min-width:0}

@@ -47,18 +47,15 @@ class RutaRevisionUnificada(BaseQA):
         ))
         self.assertEqual(pasos, [("ANALISTA_COMPRAS", 2), ("PRESUPUESTO", 3)])
         self.assertIn(self.compras.correo, self.correos[-1]["para"])
-        self.assertNotIn(self.presupuesto.correo, self.correos[-1]["para"])
+        self.assertIn(self.presupuesto.correo, self.correos[-1]["para"])
 
-        fuera_de_turno = self.presupuesto_cl.post(
+        presupuesto_primero = self.presupuesto_cl.post(
             f"/tdr-eett/{tid}/verificar", data={"decision": "CONFORME"}
         )
-        self.assertEqual(fuera_de_turno.status_code, 303)
+        self.assertEqual(presupuesto_primero.status_code, 303)
         self.assertEqual(self.leer_tdr(tid)["Estado"], "PENDIENTE_VERIFICACION")
 
         self.compras_cl.post(f"/tdr-eett/{tid}/verificar", data={"decision": "CONFORME"})
-        self.assertEqual(self.leer_tdr(tid)["Estado"], "PENDIENTE_VERIFICACION")
-        self.assertIn(self.presupuesto.correo, self.correos[-1]["para"])
-        self.presupuesto_cl.post(f"/tdr-eett/{tid}/verificar", data={"decision": "CONFORME"})
         self.assertEqual(self.leer_tdr(tid)["Estado"], "PENDIENTE_FIRMA")
 
     def test_pdf_observado_reinicia_la_misma_ruta_en_nueva_version(self):
@@ -67,6 +64,8 @@ class RutaRevisionUnificada(BaseQA):
             f"/tdr-eett/{tid}/verificar",
             data={"decision": "OBSERVADO", "observacion": "Corregir presupuesto"},
         )
+        self.assertEqual(self.leer_tdr(tid)["Estado"], "PENDIENTE_VERIFICACION")
+        self.presupuesto_cl.post(f"/tdr-eett/{tid}/verificar", data={"decision": "CONFORME"})
         self.assertEqual(self.leer_tdr(tid)["Estado"], "OBSERVADO")
         respuesta = self.autor_cl.post(
             f"/tdr-eett/{tid}/nueva-version", files={"file": self.pdf("v2.pdf")}

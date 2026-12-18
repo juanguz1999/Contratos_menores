@@ -1,8 +1,10 @@
 ﻿<script setup>
 import { computed, ref } from 'vue';
+import { ArrowLeft, ArrowRight, Download, FolderOpen, ListFilter, Search, X } from '@lucide/vue';
+import ExpedienteListItem from './ExpedienteListItem.vue';
 
 const props = defineProps({ state: { type: Object, required: true } });
-const q = ref(props.state.query);
+const q = ref(props.state.query || '');
 const year = ref(String(props.state.year));
 const status = ref(props.state.status);
 const selectedStage = ref(props.state.stage);
@@ -39,26 +41,29 @@ const emptyTitle = computed(() => {
 
 <template>
   <div class="exp-listado">
-    <div v-if="!state.erpAvailable" class="notice warning" role="status">No se pudo consultar el ERP Spring; el objeto, área y monto pueden aparecer incompletos.<span v-if="state.query"> La búsqueda por objeto o área no está disponible mientras tanto.</span></div>
-    <header class="exp-hero ds-page-feature" aria-label="Bandeja de expedientes">
-      <div class="exp-hero__copy"><span class="exp-eyebrow">BANDEJA DE CONTRATACIÓN</span><h2>Todos los expedientes, en un solo lugar</h2><p>Consulte el estado de cada contratación y encuentre rápidamente el expediente que necesita.</p><div class="exp-hero__actions"><a href="/mis-expedientes" class="btn">Mis expedientes</a><a href="/requerimientos" class="btn ghost">Ver requerimientos</a></div></div>
-      <div class="exp-hero__count" :aria-label="`${state.process.total} expedientes en el año seleccionado`"><strong>{{ state.process.total }}</strong><span>expedientes<br>{{ state.year === 'todos' ? 'de todos los años' : `de ${state.year}` }}</span></div>
+    <header class="exp-hero" aria-label="Bandeja de expedientes">
+      <span class="exp-hero__icon" aria-hidden="true"><FolderOpen :size="28" :stroke-width="1.6" /></span>
+      <div class="exp-hero__copy"><span class="exp-eyebrow">BANDEJA DE CONTRATACIÓN</span><h2>Encuentre su expediente y siga su avance</h2><p>Consulte el estado, el responsable y los documentos de cada contratación.</p></div>
+      <div class="exp-hero__actions"><a href="/mis-expedientes"><FolderOpen :size="17" aria-hidden="true" />Mis expedientes</a><a href="/requerimientos"><Search :size="17" aria-hidden="true" />Ver requerimientos</a></div>
     </header>
-    <form class="lt-filtros exp-filtros" aria-label="Filtros de expedientes" @submit.prevent="submit">
-      <div class="exp-busqueda"><div class="lt-campo lt-campo-buscar"><label for="vue-exp-q">Buscar</label><div class="lt-buscar"><svg class="lt-buscar-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use :href="'/static/vendor/lucide/icons.svg#lucide-search'" /></svg><input id="vue-exp-q" v-model="q" type="search" placeholder="Código, N.° de requerimiento, objeto o área"></div></div></div>
-      <div class="exp-filtros-sec"><div class="lt-campo lt-campo-xs"><label for="vue-exp-year">Año</label><select id="vue-exp-year" v-model="year"><option v-for="value in state.years" :key="value" :value="String(value)">{{ value }}</option><option value="todos">Todos</option></select></div><div class="lt-campo lt-campo-lg"><label for="vue-exp-status">Estado</label><select id="vue-exp-status" v-model="status"><option value="">Todos los estados</option><option v-for="value in state.statuses" :key="value.value" :value="value.value">{{ value.label }}</option></select></div><button class="btn exp-aplicar" type="submit">Mostrar resultados</button></div>
-      <div v-if="hasFilters" class="exp-filtros-pie"><a href="/expedientes">Limpiar filtros</a></div>
-    </form>
-    <nav v-if="state.statusGroups?.length || state.status" class="exp-state-filter" aria-label="Filtrar expedientes por estado">
-      <div class="exp-state-filter__title"><strong>Estados de los expedientes</strong><span>Filtre por el estado que aparece en cada expediente.</span></div>
-      <div class="exp-state-filter__list"><a :href="state.allStatusesUrl" :aria-current="!state.status && !state.stage ? 'page' : undefined" :class="{ active: !state.status && !state.stage }">Todos <b>{{ state.process.total }}</b></a><a v-for="group in state.statusGroups" :key="group.value" :href="group.url" :aria-current="group.active ? 'page' : undefined" :class="{ active: group.active }">{{ group.label }} <b>{{ group.count }}</b></a></div>
-    </nav>
-    <div v-if="state.items.length" class="exp-resultados-cab"><div><span class="exp-eyebrow">BANDEJA DE CONTRATACIÓN</span><h2>Expedientes registrados</h2></div><a v-if="total" class="btn ghost rpt-exportar" :href="state.exportUrl" download>Exportar a Excel</a></div>
-    <section class="card lt-tabla-card">
-      <div v-if="total" class="lt-tabla-bar"><p>{{ total }} expediente{{ total === 1 ? '' : 's' }}<span v-if="state.query || state.status"> encontrado{{ total === 1 ? '' : 's' }}</span><span v-if="state.query"> para «{{ state.query }}»</span><span v-if="state.stage"> en la etapa <b>{{ state.stageName }}</b></span><span v-if="totalPages > 1" class="lt-muted"> · página {{ page }} de {{ totalPages }}</span></p></div>
-      <ul v-if="state.items.length" class="exp-items" aria-label="Expedientes registrados"><li v-for="item in state.items" :key="item.id" class="exp-item"><div class="exp-item-head"><div class="exp-item-identidad"><a class="exp-item-code" :href="`/expedientes/${item.id}`">{{ item.codigo }}</a><span class="exp-item-req">Req. {{ item.requisicion }}</span></div><span class="status" :class="item.estado_color">{{ item.estado_texto }}</span></div><div class="exp-item-body"><div class="exp-item-objeto"><template v-if="item.erp_disponible"><strong :title="item.objeto">{{ item.objeto }}</strong><span :title="item.area">{{ item.area }}</span></template><strong v-else>Objeto no disponible</strong></div><div class="exp-item-datos"><div><small>Monto</small><strong>{{ item.monto }}</strong></div><div><small>Analista</small><strong>{{ item.analista }}</strong></div><div><small>Actualizado</small><strong>{{ item.actualizado }}</strong></div></div></div><div v-if="item.correccion_lista" class="exp-item-correccion">Corrección del área usuaria incorporada · pendiente de responder y reenviar a aprobación</div><div class="exp-item-foot"><a class="btn ghost exp-item-action" :href="`/expedientes/${item.id}`">Ver expediente →</a></div></li></ul>
-      <div v-else class="empty-state exp-vacio"><strong>{{ emptyTitle }}</strong><p>Revise los filtros o consulte los expedientes de otros años.</p><a v-if="!hasFilters" class="btn" href="/requerimientos">Ir a Requerimientos</a><a v-else class="btn secondary" href="/expedientes">Limpiar filtros</a></div>
+    <div v-if="!state.erpAvailable" class="exp-notice" role="status"><strong>No se pudo consultar el ERP Spring.</strong><p>El objeto, el área y el monto pueden aparecer incompletos.<span v-if="state.query"> La búsqueda por objeto o área no está disponible mientras tanto.</span></p></div>
+    <section class="exp-filter-panel" aria-label="Consulta de expedientes">
+      <div class="exp-filter-panel__heading"><ListFilter :size="18" aria-hidden="true" /><h2>Busque y filtre los expedientes</h2><a v-if="hasFilters" href="/expedientes" class="exp-clear"><X :size="14" aria-hidden="true" />Limpiar filtros</a></div>
+      <form class="exp-filtros" aria-label="Filtros de expedientes" @submit.prevent="submit">
+        <div class="exp-field exp-field--search"><label for="vue-exp-q">Buscar expediente</label><div class="exp-search"><Search :size="18" aria-hidden="true" /><input id="vue-exp-q" v-model="q" type="search" placeholder="Código, requerimiento, objeto o área"></div></div>
+        <div class="exp-field"><label for="vue-exp-year">Año</label><select id="vue-exp-year" v-model="year"><option v-for="value in state.years" :key="value" :value="String(value)">{{ value }}</option><option value="todos">Todos los años</option></select></div>
+        <div class="exp-field"><label for="vue-exp-status">Estado</label><select id="vue-exp-status" v-model="status"><option value="">Todos los estados</option><option v-for="value in state.statuses" :key="value.value" :value="value.value">{{ value.label }}</option></select></div>
+        <button class="exp-button exp-button--primary" type="submit"><Search :size="16" aria-hidden="true" />Buscar</button>
+      </form>
+      <nav v-if="state.statusGroups?.length || state.status" class="exp-state-filter" aria-label="Filtrar expedientes por estado">
+        <span class="exp-state-filter__label">Ver por estado</span><div class="exp-state-filter__list"><a :href="state.allStatusesUrl" :aria-current="!state.status && !state.stage ? 'page' : undefined" :class="{ active: !state.status && !state.stage }">Todos <b>{{ state.process.total }}</b></a><a v-for="group in state.statusGroups" :key="group.value" :href="group.url" :aria-current="group.active ? 'page' : undefined" :class="{ active: group.active }">{{ group.label }} <b>{{ group.count }}</b></a></div>
+      </nav>
     </section>
-    <nav v-if="totalPages > 1" class="lt-pag" aria-label="Páginas de expedientes"><a v-if="page > 1" class="lt-pag-btn" :href="urlForPage(page - 1)">‹</a><a v-for="number in pages" :key="number" class="lt-pag-btn" :class="{ active: number === page }" :href="urlForPage(number)" :aria-current="number === page ? 'page' : undefined">{{ number }}</a><a v-if="page < totalPages" class="lt-pag-btn" :href="urlForPage(page + 1)">›</a></nav>
+    <section class="exp-results" aria-labelledby="exp-results-title">
+      <header class="exp-resultados-cab"><div><h2 id="exp-results-title"><b>{{ total }}</b> {{ total === 1 ? 'expediente' : 'expedientes' }}</h2><p v-if="total">Mostrando {{ state.pagination.desde }}–{{ state.pagination.hasta }} de {{ total }} · {{ state.year === 'todos' ? 'Todos los años' : `Año ${state.year}` }}<span v-if="state.query"> · «{{ state.query }}»</span><span v-if="state.stage"> · Etapa: {{ state.stageName }}</span></p><p v-else>Resultados de la consulta</p></div><a v-if="total" class="exp-button" :href="state.exportUrl" download><Download :size="16" aria-hidden="true" />Exportar a Excel</a></header>
+      <ul v-if="state.items.length" class="exp-items" aria-label="Expedientes registrados"><ExpedienteListItem v-for="item in state.items" :key="item.id" :item="item" /></ul>
+      <div v-else class="exp-vacio"><span class="exp-vacio__icon" aria-hidden="true"><FolderOpen :size="30" :stroke-width="1.5" /></span><h3>{{ emptyTitle }}</h3><p>Revise los filtros o consulte los expedientes de otros años.</p><a v-if="!hasFilters" class="exp-button" href="/requerimientos">Ir a Requerimientos<ArrowRight :size="16" aria-hidden="true" /></a><a v-else class="exp-button" href="/expedientes">Limpiar filtros</a></div>
+      <nav v-if="totalPages > 1" class="exp-pagination" aria-label="Páginas de expedientes"><span class="exp-pagination__summary">Página {{ page }} de {{ totalPages }}</span><div><a v-if="page > 1" :href="urlForPage(page - 1)" rel="prev" aria-label="Página anterior"><ArrowLeft :size="16" aria-hidden="true" /></a><template v-for="number in pages" :key="number"><span v-if="number === page" class="active" aria-current="page" :aria-label="`Página ${number}`">{{ number }}</span><a v-else :href="urlForPage(number)" :aria-label="`Página ${number}`">{{ number }}</a></template><a v-if="page < totalPages" :href="urlForPage(page + 1)" rel="next" aria-label="Página siguiente"><ArrowRight :size="16" aria-hidden="true" /></a></div></nav>
+    </section>
   </div>
 </template>

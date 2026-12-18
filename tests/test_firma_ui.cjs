@@ -17,11 +17,13 @@ class Element {
   replaceChildren(...els) { this.children=els; }
   insertAdjacentElement(pos, el) { this.aviso = el; }
   querySelectorAll() { return this.children || []; }
+  closest() { return this; }
 }
 function fixture(navegador = {}, metodo = "firmaperu", opciones = {}) {
   const ids={};
   for (const id of ['fo-dialogo','fo-dialogo-icono','fo-dialogo-titulo','fo-dialogo-texto','fo-dialogo-boton','fo-dialogo-enlace','fo-dialogo-pasos','fo-dialogo-directa','fo-progreso','fo-equipo','fo-asistente','fo-guia-contenido','fo-chip-campo','fo-chip','fo-recordar','fo-recordar-fila','fo-ayuda-espera','fo-ayuda-texto','fo-ayuda-boton','fo-motivo-campo','fo-motivo']) ids[id]=new Element();
   ids['fo-motivo'].value=opciones.motivo || 'Doy V° B°';
+  ids['fo-estampa-vista']=new Element();
   ids['fo-progreso'].children=[1,2,3].map(n=>new Element({'data-etapa':String(n)}));
   const button=new Element({'data-firmar-url':'/firmas/fichas/1/iniciar','data-metodo':metodo});
   button.parentElement={classList:{add(){}}};
@@ -29,13 +31,14 @@ function fixture(navegador = {}, metodo = "firmaperu", opciones = {}) {
   const preferencias=new Map();
   if(opciones.preparado) preferencias.set('amsac-firma-guia-v2:'+(navegador.platform==='MacIntel'?'mac':'windows')+':'+metodo,'1');
   const window={localStorage:{getItem:k=>preferencias.get(k)||null,setItem:(k,v)=>preferencias.set(k,v)},addEventListener(){}, location:{reload(){reloads++;}}, startSignature(){starts++;},initInvoker(){invokers++;}};
-  const context={window, navigator:navegador, document:{getElementById:id=>ids[id],querySelectorAll:()=>[button],createElement:()=>new Element()},AbortController,
+  const documentListeners={};
+  const context={window, navigator:navegador, document:{getElementById:id=>ids[id],querySelectorAll:()=>[button],createElement:()=>new Element(),addEventListener:(type,fn)=>{documentListeners[type]=fn;}},AbortController,
     requestAnimationFrame(fn){fn();},
     setTimeout(fn,ms){const id=++seq;timers.set(id,{fn,ms});return id;},clearTimeout:id=>timers.delete(id),
     fetch:async url=>{requests++;urls.push(url);return {ok:true,json:async()=>url.includes('/iniciar')?{metodo,puerto:48596,param:'test',estado_url:'/firmas/pasos/1/estado'}:{firmada:signed}};}};
   vm.runInNewContext(script,context);
-  const aceptarMotivo=()=>{if(!ids['fo-motivo-campo'].hidden && ids['fo-dialogo-titulo'].textContent==='Seleccione el motivo')ids['fo-dialogo-boton'].listeners.click();};
-  const clickOriginal=button.listeners.click;
+  const aceptarMotivo=()=>{if(!ids['fo-motivo-campo'].hidden)ids['fo-dialogo-boton'].listeners.click();};
+  const clickOriginal=()=>documentListeners.click({target:button});
   button.listeners.click=function(){clickOriginal();if(opciones.autoMotivo!==false)aceptarMotivo();};
   const directaOriginal=ids['fo-dialogo-directa'].listeners.click;
   ids['fo-dialogo-directa'].listeners.click=function(){directaOriginal();if(opciones.autoMotivo!==false)aceptarMotivo();};
@@ -47,6 +50,7 @@ const flush=()=>new Promise(resolve=>setImmediate(resolve));
   eleccion.button.listeners.click();
   assert.equal(eleccion.requests(),0,'elige motivo antes de crear el intento');
   assert.equal(eleccion.ids['fo-motivo-campo'].hidden,false);
+  assert.match(eleccion.ids['fo-dialogo-boton'].className,/btn-signature/);
   eleccion.ids['fo-dialogo-boton'].listeners.click(); await flush();
   assert.match(eleccion.urls[0],/razon_firma=En%20se%C3%B1al%20de%20conformidad/);
   let f=fixture(); f.button.listeners.click(); await flush();
@@ -56,6 +60,7 @@ const flush=()=>new Promise(resolve=>setImmediate(resolve));
   assert.equal(f.ids['fo-dialogo-titulo'].textContent,'Confirmando la firma','callback no basta para éxito');
   f.setSigned(); f.window.signatureOk(); await flush();
   assert.equal(f.ids['fo-dialogo-titulo'].textContent,'Documento firmado');
+  assert.doesNotMatch(f.ids['fo-dialogo-boton'].className,/btn-signature/);
   assert.equal(f.button.disabled,false); assert.equal(f.timers.size,0,'limpia temporizadores');
   f.ids['fo-dialogo-boton'].listeners.click(); assert.equal(f.reloads(),1);
   f=fixture(); f.button.listeners.click(); await flush();
@@ -143,7 +148,8 @@ const flush=()=>new Promise(resolve=>setImmediate(resolve));
   assert.match(f.ids['fo-guia-contenido'].children[0].children[1].children[0].textContent,/ClickOnce/);
   f.ids['fo-dialogo-directa'].listeners.click();await flush();
   assert.equal(f.starts(),1,'Chrome puede continuar después de revisar el requisito ClickOnce');
-  assert.equal(f.ids['fo-dialogo-enlace'].textContent,'Descargar o abrir Firma Perú');
+  assert.equal(f.ids['fo-dialogo-enlace'].textContent,'Abrir Firma Perú en Chrome');
+  assert.match(f.ids['fo-dialogo-enlace'].className,/btn-signature/);
   assert.match(f.ids['fo-dialogo-texto'].textContent,/Chrome descarga FirmaPeruWeb\.application/);
   f=fixture(win);f.button.listeners.click();f.ids['fo-dialogo-boton'].listeners.click();await flush();
   assert.equal(f.requests(),0,'Ahora no cierra sin iniciar firma');

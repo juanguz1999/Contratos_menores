@@ -369,7 +369,7 @@
         requestAnimationFrame(function () { dialogo.scrollTop = 0; titulo.focus({preventScroll:true}); });
         boton.textContent=soloAyuda?"Actualizar estado":"Ahora no"; boton.className="btn ghost";
         if(soloAyuda) { alAceptar=recargar; return; }
-        directa.textContent="Mi equipo está listo · Continuar"; directa.className="btn"; directa.hidden=false;
+        directa.textContent="Mi equipo está listo · Continuar"; directa.className="btn btn-signature"; directa.hidden=false;
         alDirecta=function(){equiposPreparados[claveEquipo(metodoGuia)]=true;if(recordar.checked)guardarPreferencia(claveEquipo(metodoGuia),"1");iniciar(btn);};
     }
     function mostrarAyudaInicio(datos,metodo) {
@@ -381,7 +381,7 @@
         var puerto=Number(datos.puerto);
         if(metodo==="firmaperu" && Number.isInteger(puerto)&&puerto>0&&puerto<=65535) {
             extras(null,{texto:esChromeWindows()?"Abrir Firma Perú en Chrome":"Abrir Firma Perú"+(esMac()?" en mi Mac":" en Windows"),url:(sistema()!=="windows"?"jnlps://apps.firmaperu.gob.pe/web/jwslauncher.jsp":"https://resources.firmaperu.gob.pe/app/clickonce/clienteweb/FirmaPeruWeb.application")+"?port="+puerto,descargar:false,externo:sistema()==="windows"});
-            if (esChromeWindows()) enlace.className="btn";
+            enlace.className="btn btn-signature";
         }
     }
     ayudaBoton.addEventListener("click",function(){
@@ -422,6 +422,7 @@
             motivoCampo.hidden = false;
             estampaVista.src = "/mi-sello/estampa.png?motivo=" + encodeURIComponent(motivoSelect.value);
             boton.textContent = "Continuar para firmar";
+            boton.className = "btn btn-signature";
             motivoSelect.focus();
             return;
         }

@@ -27,7 +27,7 @@
     </div>
     <p class="tdr-leyenda">
         Los campos con <span class="req-mark" aria-hidden="true">*</span><span class="sr-only">asterisco</span> son obligatorios;
-        los marcados <span class="opt-ia">Opcional: la IA puede completarlo</span> puede dejarlos vacíos.
+        {% if completado_ia_habilitado %}los marcados <span class="opt-ia">Opcional: la IA puede completarlo</span> puede dejarlos vacíos.{% endif %}
         Lo que escriba se guarda automáticamente en este navegador.
     </p>
 </div>
@@ -47,7 +47,7 @@
         <li><a href="#secServicios" data-sec="secServicios">Datos del servicio <span class="tdr-indice-marca" aria-hidden="true">✓</span><span class="sr-only tdr-indice-estado"></span></a></li>
         <li><a href="#secBienes" data-sec="secBienes">Datos de los bienes <span class="tdr-indice-marca" aria-hidden="true">✓</span><span class="sr-only tdr-indice-estado"></span></a></li>
         <li><a href="#sec-normas" data-sec="sec-normas">Normas y prestaciones <span class="tdr-indice-marca" aria-hidden="true">✓</span><span class="sr-only tdr-indice-estado"></span></a></li>
-        <li><a href="#sec-ia" data-sec="sec-ia">Redacción con IA <span class="tdr-indice-marca" aria-hidden="true">✓</span><span class="sr-only tdr-indice-estado"></span></a></li>
+        {% if completado_ia_habilitado %}<li><a href="#sec-ia" data-sec="sec-ia">Redacción con IA <span class="tdr-indice-marca" aria-hidden="true">✓</span><span class="sr-only tdr-indice-estado"></span></a></li>{% endif %}
     </ol>
     <p class="tdr-indice-nota">✓ Sección con sus campos obligatorios completos.</p>
 </nav>
@@ -279,6 +279,7 @@
         </div>
     </div>
 
+    {% if completado_ia_habilitado %}
     <div class="card card-ai" id="sec-ia">
         <div class="ai-title-wrapper">
             <div class="ai-logo-box" aria-hidden="true">
@@ -313,6 +314,7 @@
         </div>
     </div>
 
+    {% endif %}
     {# Advertencia persistente: la IA falló o quedaron campos con [COMPLETAR MANUALMENTE]. #}
     <div class="notice warning" id="avisoPendientes" role="alert" hidden>
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-triangle-alert"></use></svg>
@@ -559,7 +561,7 @@
         if (tipo) tipo.checked = true;
         campos().forEach(function (el) {
             if (el.type === 'radio' || !(el.id in datos.campos)) return;
-            if (el.type === 'checkbox') el.checked = !!datos.campos[el.id];
+            if (el.type === 'checkbox') el.checked = !el.disabled && !!datos.campos[el.id];
             else el.value = datos.campos[el.id];
         });
         if (window.actualizarTipoTDR) window.actualizarTipoTDR();

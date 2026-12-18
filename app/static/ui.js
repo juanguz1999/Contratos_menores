@@ -683,144 +683,18 @@
     // =====================================================================
     // 5. AVISO DE VENCIMIENTO DE LA SESIÓN
     // =====================================================================
-    // La cookie de sesión dura el plazo configurado desde la última petición (SessionMiddleware
-    // la vuelve a emitir en cada respuesta). Cada carga de página la renueva;
-    // la marca se comparte entre pestañas con localStorage.
+    // Los plazos llegan del servidor: renovar actividad no amplía el límite total.
     function iniciarAvisoSesion() {
-        var segundos = parseInt(document.body.getAttribute("data-sesion-segundos") || "0", 10);
-        if (!segundos || !document.body.getAttribute("data-usuario")) return;
-        var CLAVE = "amsac-sesion-renovada";
-        var ANTICIPO = 5 * 60 * 1000;
-        var MARGEN = 30 * 1000;
-        var ultima = Date.now();
-        var actividad = ultima;
-        var intento = 0;
-        var renovando = false;
-        var sinSesion = false;
-        var INTERVALO = Math.min(5 * 60 * 1000, segundos * 1000 / 3);
-        var descartado = false;
-        var aviso = null;
-
-        function marcar() {
-            ultima = Date.now();
-            descartado = false;
-            try { localStorage.setItem(CLAVE, String(ultima)); } catch (e) { /* sin almacenamiento */ }
-        }
-        function vence() {
-            var otra = 0;
-            try { otra = parseInt(localStorage.getItem(CLAVE) || "0", 10) || 0; } catch (e) { otra = 0; }
-            return Math.max(ultima, otra) + segundos * 1000 - MARGEN;
-        }
-        function quitar() {
-            if (aviso) aviso.remove();
-            aviso = null;
-        }
-        function pintar(vencida, minutos, detalleError) {
-            if (!aviso || !document.body.contains(aviso)) {
-                aviso = crear("div", "amsac-sesion");
-                aviso.setAttribute("role", "alert");
-                aviso.innerHTML = '<span class="amsac-sesion-icono" aria-hidden="true">' + ICONO_RELOJ + '</span>' +
-                    '<div class="amsac-sesion-texto"><b class="amsac-sesion-titulo"></b><p class="amsac-sesion-detalle"></p>' +
-                    '<div class="amsac-sesion-acciones"></div></div>' +
-                    '<button type="button" class="amsac-sesion-cerrar" aria-label="Cerrar aviso" title="Cerrar">&times;</button>';
-                aviso.querySelector(".amsac-sesion-cerrar").addEventListener("click", function () {
-                    descartado = true;
-                    quitar();
-                });
-                document.body.appendChild(aviso);
-            }
-            var clave = (vencida ? "v" : "p" + minutos) + (detalleError || "");
-            if (aviso.getAttribute("data-estado") === clave) return;
-            aviso.setAttribute("data-estado", clave);
-            aviso.classList.toggle("vencida", vencida);
-            aviso.querySelector(".amsac-sesion-titulo").textContent = vencida
-                ? "Su sesión venció por inactividad."
-                : "Su sesión vencerá en " + (minutos <= 1 ? "1 minuto" : minutos + " minutos") + ". Guarde su trabajo.";
-            aviso.querySelector(".amsac-sesion-detalle").textContent = detalleError || (vencida
-                ? "Inicie sesión en otra pestaña para no perder lo que tiene en esta página; luego podrá enviarlo con normalidad."
-                : "Si sigue trabajando, renueve la sesión para no perder lo que está escribiendo.");
-            var acciones = aviso.querySelector(".amsac-sesion-acciones");
-            acciones.innerHTML = "";
-            if (!vencida) {
-                var seguir = crear("button", "btn sm", "Seguir conectado");
-                seguir.type = "button";
-                seguir.addEventListener("click", renovar);
-                acciones.appendChild(seguir);
-            }
-            var login = crear("a", vencida ? "btn sm" : "btn link sm", "Iniciar sesión en otra pestaña");
-            login.href = "/login";
-            login.target = "_blank";
-            login.rel = "noopener";
-            acciones.appendChild(login);
-        }
-        function renovar(automatica) {
-            automatica = automatica === true;
-            if (renovando) return;
-            renovando = true;
-            intento = Date.now();
-            var boton = aviso && aviso.querySelector(".amsac-sesion-acciones .btn");
-            if (boton) { boton.disabled = true; boton.textContent = "Renovando…"; }
-            fetch("/sesion/renovar", {
-                credentials: "same-origin", cache: "no-store",
-                headers: { "Accept": "application/json" }
-            }).then(function (r) {
-                if (r.ok) {
-                    sinSesion = false;
-                    marcar();
-                    quitar();
-                } else if (r.status === 401) {
-                    sinSesion = true;
-                    ultima = 0;
-                    try { localStorage.removeItem(CLAVE); } catch (e) { /* nada */ }
-                    pintar(true, 0);
-                } else {
-                    throw new Error("HTTP " + r.status);
-                }
-            }).catch(function () {
-                if (automatica) return;
-                pintar(false, Math.max(1, Math.ceil((vence() - Date.now()) / 60000)),
-                    "No se pudo renovar la sesión. Revise su conexión o inicie sesión en otra pestaña.");
-            }).finally(function () { renovando = false; });
-        }
-        function mantenerActiva() {
-            // Solo renueva con interacción reciente: una pestaña olvidada no basta.
-            if (document.hidden || sinSesion || renovando) return;
-            var ahora = Date.now();
-            if (ahora - actividad > 2 * 60 * 1000 || ahora - intento < 60000) return;
-            var otra = 0;
-            try { otra = Number(localStorage.getItem(CLAVE)) || 0; } catch (e) { /* sin almacenamiento */ }
-            if (ahora - Math.max(ultima, otra) >= INTERVALO) renovar(true);
-        }
-        function registrarActividad() {
-            if (document.hidden) return;
-            actividad = Date.now();
-            mantenerActiva();
-        }
-        function revisar() {
-            mantenerActiva();
-            if (sinSesion) return;
-            var restante = vence() - Date.now();
-            if (restante > ANTICIPO) { quitar(); descartado = false; return; }
-            if (descartado && restante > 0) return;
-            if (restante <= 0) { descartado = false; pintar(true, 0); return; }
-            pintar(false, Math.ceil(restante / 60000));
-        }
-
-        marcar();
-        revisar();
-        UI.timers.push(setInterval(revisar, 15000));
-        document.addEventListener("visibilitychange", function () { if (!document.hidden) revisar(); });
-        window.addEventListener("storage", function (event) { if (event.key === CLAVE) revisar(); });
-        ["pointerdown", "keydown", "input", "scroll"].forEach(function (nombre) {
-            document.addEventListener(nombre, registrarActividad, { passive: true, capture: true });
-        });
-        UI.limpiarSesion = function () {
-            ["pointerdown", "keydown", "input", "scroll"].forEach(function (nombre) {
-                document.removeEventListener(nombre, registrarActividad, true);
-            });
-        };
-        UI.renovarSesion = renovar;
-        UI.revisarSesion = revisar;
+        if (!document.body.dataset.usuario || !window.CMSesionActividad) return;
+        var aviso = new window.CMSesionAviso();
+        var control = new window.CMSesionActividad({
+            render: function (estado) { aviso.render(estado); },
+            clear: function () { aviso.clear(); }
+        }).start();
+        aviso.renew = function () { return control.renew(); };
+        UI.renovarSesion = aviso.renew;
+        UI.revisarSesion = function () { return control.check(); };
+        UI.limpiarSesion = function () { control.stop(); aviso.clear(); };
     }
 
     // =====================================================================

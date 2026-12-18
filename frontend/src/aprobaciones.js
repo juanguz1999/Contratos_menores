@@ -2,14 +2,14 @@ import { createApp } from 'vue';
 import Aprobaciones from './Aprobaciones.vue';
 
 const root = document.getElementById('ap-vue-root');
-const fallback = document.getElementById('ap-jinja-fallback');
-if (root && fallback) {
+if (root) {
   try {
     createApp(Aprobaciones, { state: JSON.parse(root.dataset.state || '{}') }).mount(root);
-    root.hidden = false;
-    fallback.hidden = true;
-    fallback.style.display = 'none';
+    root.removeAttribute('aria-busy');
   } catch (error) {
     console.error('No se pudo cargar Por aprobar en Vue.', error);
+    root.removeAttribute('aria-busy');
+    root.setAttribute('role', 'alert');
+    root.textContent = 'No se pudo cargar la bandeja de aprobación. Actualice la página para volver a intentarlo.';
   }
 }

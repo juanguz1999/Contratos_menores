@@ -1,13 +1,16 @@
-fastapi==0.116.1
+-c constraints-seguridad.txt
+-c requirements-lock.txt
+fastapi==0.167.0
 uvicorn[standard]==0.35.0
 sqlalchemy==2.0.43
 pydantic==2.11.7
 pydantic-settings==2.10.1
-python-multipart==0.0.20
+python-multipart==0.0.34
 jinja2==3.1.6
 PyMuPDF==1.26.4
 httpx==0.28.1
-msal==1.33.0
+PyJWT==2.15.1
+msal==1.40.0
 itsdangerous==2.2.0
 pyodbc==5.2.0
 pymssql==2.4.1
@@ -27,10 +30,9 @@ docxtpl==0.19.1
 openpyxl==3.1.5
 
 # Validación local de firmas digitales (PAdES) de los TDR/EETT firmados.
-# OJO: pyHanko >= 0.36 exige cryptography >= 48, incompatible con msal 1.33
-# (cryptography < 48); 0.35.0 es la última compatible con cryptography 47.
-pyHanko==0.35.0
-pyhanko-certvalidator==0.31.0
+# MSAL y pyHanko se actualizan juntos con cryptography (ver constraints).
+pyHanko==0.38.2
+pyhanko-certvalidator==0.33.0
 
 # OCR híbrido (PyMuPDF ya está arriba). PaddlePaddle CPU no está en PyPI:
 # instalar ANTES que el resto con:

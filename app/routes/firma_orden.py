@@ -50,6 +50,7 @@ settings = cfg()
 
 ROLES_FIRMA = (permissions.ANALISTA, permissions.JEFE_LOGISTICA, permissions.GERENTE, permissions.PRESUPUESTO)
 ROLES_VER = ROLES_FIRMA + (permissions.ADMIN, permissions.GERENTE_GENERAL)
+ROLES_LECTURA = tuple(sorted(set(ROLES_VER) | permissions.EXPEDIENTE_VIEW_ROLES))
 ETIQUETAS_TIPO = {"ORDEN_DE_SERVICIO": "Orden de servicio", "ORDEN_DE_COMPRA": "Orden de compra"}
 
 
@@ -75,6 +76,11 @@ def _ficha(db: Session, fid: int) -> FichaPresupuestal:
 
 
 def _puede_ver(usuario: Usuario, expediente: Expediente) -> bool:
+    from app.services import expedientes_area
+    if not usuario.activo:
+        return False
+    if expedientes_area.puede_ver(usuario, expediente):
+        return True
     roles = permissions.get_role_codes(usuario)
     if roles & {permissions.JEFE_LOGISTICA, permissions.GERENTE, permissions.PRESUPUESTO}:
         return True
@@ -183,14 +189,14 @@ def bandeja(request: Request, db: Session = Depends(get_db)):
 
 @router.get("/firmas/ordenes/{oid}/documentos/{tipo}")
 def ver_documento_orden(oid: int, tipo: str, request: Request, db: Session = Depends(get_db)):
-    usuario = permissions.require_roles(request, db, *ROLES_VER)
+    usuario = permissions.require_roles(request, db, *ROLES_LECTURA)
     orden = _orden(db, oid)
     return _documento_relacionado(db, usuario, orden.expediente, tipo)
 
 
 @router.get("/firmas/expedientes/{eid}/documentos/{tipo}")
 def ver_documento_expediente(eid: int, tipo: str, request: Request, db: Session = Depends(get_db)):
-    usuario = permissions.require_roles(request, db, *ROLES_VER)
+    usuario = permissions.require_roles(request, db, *ROLES_LECTURA)
     expediente = db.get(Expediente, eid)
     if expediente is None:
         raise HTTPException(status_code=404, detail="Expediente no encontrado.")
@@ -211,7 +217,7 @@ def _documento_relacionado(db: Session, usuario: Usuario, expediente: Expediente
 
 @router.get("/firmas/ordenes/{oid}/pdf")
 def ver_pdf(oid: int, request: Request, db: Session = Depends(get_db)):
-    usuario = permissions.require_roles(request, db, *ROLES_VER)
+    usuario = permissions.require_roles(request, db, *ROLES_LECTURA)
     orden = _orden(db, oid)
     if not _puede_ver(usuario, orden.expediente):
         raise HTTPException(status_code=403, detail="No tiene acceso a esta orden.")
@@ -224,7 +230,7 @@ def ver_pdf(oid: int, request: Request, db: Session = Depends(get_db)):
 @router.get("/firmas/fichas/{fid}/pdf")
 def ver_pdf_ficha(fid: int, request: Request, db: Session = Depends(get_db)):
     """PDF vigente de la ficha (con las firmas que lleve)."""
-    usuario = permissions.require_roles(request, db, *ROLES_VER)
+    usuario = permissions.require_roles(request, db, *ROLES_LECTURA)
     ficha = _ficha(db, fid)
     if not _puede_ver(usuario, ficha.expediente):
         raise HTTPException(status_code=403, detail="No tiene acceso a esta ficha.")

@@ -2,7 +2,8 @@
 import { computed, onMounted } from 'vue';
 import Button from 'primevue/button';
 import Tag from 'primevue/tag';
-import { ArrowLeft, ArrowRight, FileText, History, PenLine } from '@lucide/vue';
+import OrganizacionCreador from './OrganizacionCreador.vue';
+import { ArrowLeft, ArrowRight, CircleCheck, FileText, History, PenLine } from '@lucide/vue';
 
 const props = defineProps({ state: { type: Object, required: true } });
 const steps = ['Elaboración', 'Revisión', 'Firmas', 'Confirmar documentos opcionales', 'Generar expediente'];
@@ -31,14 +32,14 @@ const action = computed(() => {
   const s = props.state;
   if (s.canEdit) return { label: s.status === 'OBSERVADO' ? 'Corregir documento' : 'Continuar elaboración', href: `/documentos-tecnicos/${s.id}/editar` };
   if (s.canReview) return { label: 'Leer documento', href: '#documento-consulta' };
-  if (s.canSign) return { label: 'Ir a la firma', href: '#firma-tdr' };
+  if (s.canSign) return { label: 'Ir a la firma', href: '#firma-tdr', signing: true };
   if (s.expedienteId) return { label: 'Abrir expediente', href: `/expedientes/${s.expedienteId}` };
   if (s.status === 'CONFORME' && s.canLink && s.annexesConfirmed && (!s.providerFile || s.providerSigned)) return { label: s.candidate ? 'Revisar y generar expediente' : 'Consultar requerimientos', href: s.hasCandidates ? '#dv-vincular-titulo' : '/requerimientos' };
   return null;
 });
 const priority = computed(() => {
   const s = props.state;
-  if (s.expedienteId) return { title: 'Expediente vinculado', detail: 'Abra el expediente para continuar el proceso.' };
+  if (s.expedienteId) return { title: 'Expediente generado', detail: 'El documento técnico ya está incorporado al expediente.' };
   if (s.status === 'CONFORME' && s.candidate && s.canLink) return { title: 'Requerimiento aprobado', detail: s.candidate.objeto, code: s.candidate.numero, score: 'Afinidad 100/100' };
   if (s.status === 'CONFORME' && s.canLink) return { title: 'Verifique el requerimiento en SAFNET', detail: 'No encontramos un requerimiento aprobado con el mismo nombre. Compruebe si ya está inscrito y aprobado.' };
   if (s.canReview) return { title: 'Revisión a su cargo', detail: 'Revise el documento y registre su decisión.' };
@@ -46,7 +47,7 @@ const priority = computed(() => {
   return { title: 'Situación actual', detail: guidance.value };
 });
 const navigation = computed(() => [
-  ...(props.state.hasTracking ? [{ label: 'Seguimiento', href: props.state.hasReviews ? '#documento-revision-vue' : '#seguimiento-documento', icon: PenLine }] : []),
+  ...(props.state.hasTracking && !props.state.expedienteId ? [{ label: 'Seguimiento', href: props.state.hasReviews ? '#documento-revision-vue' : '#seguimiento-documento', icon: PenLine }] : []),
   { label: 'Documento', href: props.state.status === 'PENDIENTE_FIRMA' ? '#documentos-version' : '#documento-consulta', icon: FileText },
   { label: 'Historial', href: '#historial-documento', icon: History },
 ]);
@@ -77,7 +78,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="dv-overview">
+  <div class="dv-overview" :class="{ 'dv-overview--linked': state.expedienteId }">
     <section class="dv-overview-main ds-view-hero" aria-label="Estado del documento">
       <div class="dv-overview-top">
         <Button as="a" href="/tdr-eett" severity="secondary" outlined size="small"><ArrowLeft :size="16" /> Volver a documentos</Button>
@@ -86,22 +87,27 @@ onMounted(() => {
       <div class="dv-overview-copy">
         <span class="dv-overview-kicker">{{ state.type }} · {{ state.code }}</span>
         <h2 class="dv-overview-title">{{ state.title || headline }}</h2>
-        <p><strong>{{ headline }}.</strong> {{ guidance }}</p>
-        <Button v-if="action" as="a" :href="action.href" @click="navigate($event, action.href)">{{ action.label }} <ArrowRight :size="17" /></Button>
+        <p><strong>{{ state.expedienteId ? 'Expediente generado' : headline }}.</strong> {{ guidance }}</p>
+        <Button v-if="action" as="a" :href="action.href" :class="{ 'btn-signature': action.signing }" @click="navigate($event, action.href)">{{ action.label }} <ArrowRight :size="17" /></Button>
       </div>
     </section>
-    <section class="dv-overview-priority" aria-label="Información para continuar">
+    <section v-if="!state.expedienteId" class="dv-overview-priority" aria-label="Información para continuar">
       <span class="dv-overview-priority__eyebrow">PARA CONTINUAR</span>
       <h3>{{ priority.title }}</h3>
       <strong v-if="priority.code" class="dv-overview-priority__code">{{ priority.code }} <span>{{ priority.score }}</span></strong>
       <p>{{ priority.detail }}</p>
     </section>
+    <section v-if="state.expedienteId" class="dv-overview-complete" aria-label="Proceso del documento completado">
+      <div><CircleCheck :size="21" aria-hidden="true" /><strong>Revisión técnica conforme</strong></div>
+      <div><CircleCheck :size="21" aria-hidden="true" /><strong>Firmas completadas</strong></div>
+      <div><CircleCheck :size="21" aria-hidden="true" /><strong>Expediente generado</strong></div>
+    </section>
     <section class="dv-overview-facts" aria-label="Datos del documento">
       <div><span>Área usuaria</span><strong>{{ state.area || 'Sin registrar' }}</strong></div>
-      <div><span>Elaborado por</span><strong>{{ state.author }}</strong></div>
     </section>
-    <nav class="dv-overview-nav" aria-label="Secciones del documento"><a v-for="item in navigation" :key="item.href" :href="item.href" @click="navigate($event, item.href)"><component :is="item.icon" :size="17" />{{ item.label }}</a></nav>
-    <section class="dv-overview-flow" aria-label="Etapas del documento">
+    <OrganizacionCreador class="dv-overview-creator" :creador="state.creador" />
+    <nav v-if="!state.expedienteId" class="dv-overview-nav" aria-label="Secciones del documento"><a v-for="item in navigation" :key="item.href" :href="item.href" @click="navigate($event, item.href)"><component :is="item.icon" :size="17" />{{ item.label }}</a></nav>
+    <section v-if="!state.expedienteId" class="dv-overview-flow" aria-label="Etapas del documento">
       <h3>Avance del proceso</h3>
       <ol><li v-for="(step, index) in steps" :key="step" :class="{ current: index + 1 === phase && !state.expedienteId, done: index + 1 < phase || (index === 4 && state.expedienteId) }" :aria-current="index + 1 === phase && !state.expedienteId ? 'step' : undefined"><span>{{ index + 1 < phase || (index === 4 && state.expedienteId) ? '✓' : index + 1 }}</span><strong>{{ step }}</strong></li></ol>
     </section>
@@ -109,6 +115,14 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.dv-overview-creator{grid-column:1/-1}
+.dv-overview-facts{grid-template-columns:1fr}
+.dv-overview-complete{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:14px;border:1px solid var(--c-border);border-radius:14px;background:var(--c-surface)}
+.dv-overview-complete>div{display:flex;align-items:center;gap:10px;min-width:0;padding:12px 14px;border-radius:10px;background:var(--success-bg);color:var(--c-brand-text);font-size:13px}
+.dv-overview-complete svg{flex:none}.dv-overview-complete strong{line-height:1.3}
+.dv-overview--linked .dv-overview-main{grid-column:1/-1}
+.dv-overview--linked .dv-overview-main{min-height:0}
+.dv-overview--linked .dv-overview-facts{margin-top:0}
 .dv-overview-title {
   font-size: clamp(17px, 1vw + 5px, 21px) !important;
   line-height: 1.35 !important;
@@ -117,6 +131,7 @@ onMounted(() => {
   overflow-wrap: break-word;
 }
 @media (max-width: 760px) {
+  .dv-overview-complete{grid-template-columns:1fr}
   .dv-overview-title { font-size: clamp(17px, 3.5vw, 20px) !important; }
   .dv-overview-copy { padding-top: 18px; }
 }

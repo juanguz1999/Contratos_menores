@@ -20,6 +20,8 @@ from docx.oxml.ns import qn
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.shared import Pt
 from docxtpl import DocxTemplate, RichText
+from app.services.tdr.word_lists import WordLists, linea_lista
+from docx.text.paragraph import Paragraph
 
 _PLANTILLAS_USUARIO = Path(__file__).resolve().parents[3] / "Plantilla"
 TEMPLATES_DIR = _PLANTILLAS_USUARIO if _PLANTILLAS_USUARIO.is_dir() else Path(__file__).resolve().parents[2] / "assets" / "tdr_templates"
@@ -57,6 +59,11 @@ CAMPOS_RICHTEXT = {
     "sistema_entrega",
     "formula_reajuste",
     "plazo_entrega_detalle",
+    "caracteristicas_condiciones", "informacion_disponible",
+    "prestaciones_accesorias_principal", "prestaciones_accesorias_mantenimientop",
+    "prestaciones_accesorias_soportet", "prestaciones_accesorias_capacitacion",
+    "inicio_plazo", "plazo_minimo", "actividades_personalc", "perfil_personalc",
+    "constancias_personalc", "perfil_otropersonal", "garantias",
 }
 
 # Marcadores internos para tablas dinámicas
@@ -86,7 +93,9 @@ def limpiar_nombre_archivo(texto: str, max_len: int = 30) -> str:
 
 def _agregar_linea_richtext(rt: RichText, linea: str, es_primera: bool) -> None:
     if not es_primera:
-        rt.add("\n")
+        rt.add("\a")
+    prefijo, contenido = linea_lista(linea)
+    linea = prefijo + contenido
     formato = re.match(r"^\[\[p:([a-z0-9;,=.]+)\]\]", linea)
     if formato:
         rt.add(formato.group(0), font=FONT_NAME, size=FONT_SIZE)
@@ -96,6 +105,11 @@ def _agregar_linea_richtext(rt: RichText, linea: str, es_primera: bool) -> None:
         linea = linea.lstrip("\t")
     if linea.startswith("## "):
         _agregar_fragmentos(rt, linea[3:], bold=True)
+        return
+    if formato:
+        # Una elección explícita del editor prevalece sobre las heurísticas
+        # utilizadas para documentos antiguos sin formato de párrafo.
+        _agregar_fragmentos(rt, linea)
         return
     is_bullet = linea.startswith("- ") or linea.startswith("• ")
     if is_bullet:
@@ -167,23 +181,28 @@ def _texto_a_richtext(texto: Any) -> RichText:
 def _aplicar_formatos_parrafo(doc) -> None:
     """Aplica al DOCX las opciones de párrafo guardadas por el editor Vue."""
     patron = re.compile(r"\[\[p:([a-z0-9;,=.]+)\]\]")
+    document = getattr(doc, "docx", doc)
+    listas = WordLists(document)
 
     def visitar(paragraph):
         runs = paragraph.runs
         completo = "".join(run.text for run in runs)
-        match = patron.search(completo)
-        if not match:
+        marcadores = list(patron.finditer(completo))
+        if not marcadores:
+            listas.apply(paragraph, {})
             return
-        formato = dict(item.split("=", 1) for item in match.group(1).split(";") if "=" in item)
-        inicio, fin = match.span()
-        posicion = 0
-        for run in runs:
-            siguiente = posicion + len(run.text)
-            corte_inicio = max(0, inicio - posicion)
-            corte_fin = min(len(run.text), fin - posicion)
-            if corte_inicio < corte_fin:
-                run.text = run.text[:corte_inicio] + run.text[corte_fin:]
-            posicion = siguiente
+        formato = dict(item.split("=", 1) for item in marcadores[0].group(1).split(";") if "=" in item)
+        listas.apply(paragraph, formato)
+        for match in reversed(marcadores):
+            inicio, fin = match.span()
+            posicion = 0
+            for run in runs:
+                siguiente = posicion + len(run.text)
+                corte_inicio = max(0, inicio - posicion)
+                corte_fin = min(len(run.text), fin - posicion)
+                if corte_inicio < corte_fin:
+                    run.text = run.text[:corte_inicio] + run.text[corte_fin:]
+                posicion = siguiente
 
         alineacion = {
             "left": WD_ALIGN_PARAGRAPH.LEFT,
@@ -193,7 +212,7 @@ def _aplicar_formatos_parrafo(doc) -> None:
         }
         if formato.get("a") in alineacion:
             paragraph.alignment = alineacion[formato["a"]]
-        if formato.get("i", "").isdigit():
+        if re.fullmatch(r"[0-9]{1,2}", formato.get("i", "")) and "l" not in formato:
             paragraph.paragraph_format.left_indent = Pt(min(5, int(formato["i"])) * 16.5)
         if formato.get("s") in {"1", "1.5", "2"}:
             paragraph.paragraph_format.line_spacing = float(formato["s"])
@@ -212,18 +231,8 @@ def _aplicar_formatos_parrafo(doc) -> None:
                 bordes.append(borde)
             p_pr.append(bordes)
 
-    def visitar_tabla(table):
-        for row in table.rows:
-            for cell in row.cells:
-                for paragraph in cell.paragraphs:
-                    visitar(paragraph)
-                for nested in cell.tables:
-                    visitar_tabla(nested)
-
-    for paragraph in doc.paragraphs:
-        visitar(paragraph)
-    for table in doc.tables:
-        visitar_tabla(table)
+    for element in document.element.body.iter(qn("w:p")):
+        visitar(Paragraph(element, document))
 
 
 # ============================================================
@@ -291,6 +300,30 @@ def _parsear_filas(texto: str, num_columnas: int) -> list[list[str]]:
     return filas
 
 
+def _ajustar_tabla_entregables(table) -> None:
+    """Reserva espacio legible para las condiciones de plazo en texto."""
+    grid = table._tbl.tblGrid
+    columnas = list(grid)
+    if len(columnas) != 4:
+        return
+    total = sum(int(col.get(qn("w:w"), "0")) for col in columnas)
+    if not total:
+        return
+    cantidad = "cantidad" in table.rows[0].cells[1].text.casefold()
+    proporciones = (20, 12, 38, 30) if cantidad else (20, 23, 27, 30)
+    anchos = [total * proporcion // 100 for proporcion in proporciones]
+    anchos[-1] += total - sum(anchos)
+    table.autofit = False
+    for columna, ancho in zip(columnas, anchos):
+        columna.set(qn("w:w"), str(ancho))
+    for indice, fila in enumerate(table.rows):
+        for celda, ancho in zip(fila.cells, anchos):
+            celda._tc.get_or_add_tcPr().get_or_add_tcW().set(qn("w:w"), str(ancho))
+            if indice:
+                for parrafo in celda.paragraphs:
+                    parrafo.alignment = WD_ALIGN_PARAGRAPH.LEFT
+
+
 def _llenar_tabla_recursiva(tables, marcador: str, filas_datos: list[list[str]]) -> bool:
     if not tables:
         return False
@@ -298,6 +331,8 @@ def _llenar_tabla_recursiva(tables, marcador: str, filas_datos: list[list[str]])
         for row in table.rows:
             found_marker = any(marcador in cell.text for cell in row.cells)
             if found_marker:
+                if marcador == MARKER_ENTREGABLE:
+                    _ajustar_tabla_entregables(table)
                 if not filas_datos:
                     for c in row.cells:
                         for p in c.paragraphs:
@@ -373,6 +408,9 @@ def generar_documento(params: dict[str, Any], tipo: str) -> tuple[bytes, str]:
     bienes_items_raw = str(params.get("descripcion_bienes_items", ""))
 
     doc = DocxTemplate(str(plantilla))
+    doc.init_docx()
+    from app.services.tdr.template_layout import normalizar_disposicion
+    normalizar_disposicion(doc.docx)
     contexto = _preparar_contexto(params)
     doc.render(contexto)
 
@@ -395,6 +433,7 @@ def generar_documento(params: dict[str, Any], tipo: str) -> tuple[bytes, str]:
         _llenar_tabla_recursiva(doc.tables, MARKER_PENALIDAD, penalidades)
 
     _aplicar_formatos_parrafo(doc)
+    normalizar_disposicion(doc.docx)
 
     prefijo = "TDR" if tipo == "servicios" else "EETT"
     denominacion_limpia = limpiar_nombre_archivo(params.get("denominacion", "documento"))

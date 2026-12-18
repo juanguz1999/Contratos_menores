@@ -25,7 +25,7 @@ onBeforeUnmount(() => window.removeEventListener('documento:navigate', onNavigat
 <template>
   <section id="documento-consulta" class="card dv-final-files" aria-labelledby="dv-final-files-title">
     <div class="dv-final-files__heading">
-      <div><span class="dv-final-files__eyebrow">DOCUMENTOS DEL PROCESO</span><h2 id="dv-final-files-title">Consulte los documentos</h2><p>Un documento principal y dos opciones adicionales. Abra los PDF que se presentaron.</p></div>
+      <div><span class="dv-final-files__eyebrow">{{ state.linked ? 'EXPEDIENTE GENERADO' : 'ETAPA 3 · DOCUMENTOS OPCIONALES' }}</span><h2 id="dv-final-files-title">{{ state.linked ? 'Documentos del expediente' : 'Documentos opcionales confirmados' }}</h2><p>Consulte el documento principal y los anexos presentados.</p></div>
       <span class="dv-final-files__status">{{ optionalCount }} de 2 opcionales presentados</span>
     </div>
     <div id="documentos-version" class="dv-final-files__list">

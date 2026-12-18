@@ -10,6 +10,20 @@ from unittest.mock import Mock, patch
 from app.services import firma_orden
 
 
+def rutas_publicadas(app):
+    """Incluye los routers anidados de FastAPI 0.167, aunque no tengan path propio."""
+    pendientes, rutas = list(app.routes), set()
+    while pendientes:
+        ruta = pendientes.pop()
+        if hasattr(ruta, "path"):
+            rutas.add(ruta.path)
+        if hasattr(ruta, "original_router"):
+            pendientes.extend(ruta.original_router.routes)
+        elif hasattr(ruta, "routes"):
+            pendientes.extend(ruta.routes)
+    return rutas
+
+
 class CredencialesFirmaPeru(unittest.TestCase):
     def setUp(self) -> None:
         self.settings_anteriores = {
@@ -110,7 +124,8 @@ class CredencialesFirmaPeru(unittest.TestCase):
         from app.main import app
 
         self.assertNotIn("prueba", firma_orden.metodos_disponibles())
-        rutas = {ruta.path for ruta in app.routes}
+        rutas = rutas_publicadas(app)
+        self.assertIn("/auth/login", rutas)
         self.assertNotIn("/firmas/certificado-prueba.pfx", rutas)
         self.assertNotIn("/firmas/certificado/{token}", rutas)
 

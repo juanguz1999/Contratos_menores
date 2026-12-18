@@ -1,0 +1,28 @@
+/* Review actions share the editor's theme-aware surfaces and readable text. */
+.de-panel:has(.de-review-layout) {
+  --de-review-muted: color-mix(in srgb, var(--de-ink) 80%, var(--de-bg));
+  --de-review-accent: color-mix(in srgb, var(--c-brand-text) 85%, var(--de-ink));
+}
+.de-review-layout .de-review-section__name small,
+.de-review-layout .de-review-ai p { color: var(--de-review-muted); }
+.de-app .de-panel:has(.de-review-layout) .de-eyebrow {
+  color: var(--de-review-accent);
+}
+.de-app .de-review-layout .de-btn--ai.p-button {
+  border-color: var(--de-line); background: var(--de-bg); color: var(--de-review-accent);
+}
+.de-app .de-review-layout .de-btn--ai.p-button:not(:disabled):hover,
+.de-app .de-review-layout .de-btn--download.p-button:not(:disabled):hover,
+.de-app .de-panel:has(.de-review-layout) .de-actions :is(.de-btn--back, .de-btn--save).p-button:not(:disabled):hover {
+  border-color: var(--de-review-accent); background: var(--de-preview-fill); color: var(--de-review-accent);
+}
+.de-app .de-review-layout :is(.de-btn--ai, .de-btn--download).p-button svg {
+  color: var(--de-review-accent);
+}
+.de-app .de-review-ai [role="alert"] { color: var(--danger-fg); }
+.de-app .de-panel:has(.de-review-layout) .de-actions .de-btn--primary.p-button {
+  border-color: var(--de-accent); background: var(--de-accent); color: #fff;
+}
+.de-app .de-panel:has(.de-review-layout) .de-actions .de-btn--primary.p-button:not(:disabled):hover {
+  border-color: var(--de-accent-dark); background: var(--de-accent-dark); color: #fff;
+}

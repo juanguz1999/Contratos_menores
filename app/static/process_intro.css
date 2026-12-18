@@ -22,3 +22,14 @@
 .editor-entry__steps small { color:#d7e8ed; font-size:11px; line-height:1.35; }
 @media(max-width:760px) { .editor-entry__body { grid-template-columns:1fr; gap:20px; } .editor-entry__steps { grid-template-columns:repeat(3,minmax(0,1fr)); } .editor-entry__steps li { align-items:flex-start; } }
 @media(max-width:560px) { .editor-entry__top { flex-wrap:wrap; padding:8px 12px; } .editor-entry__top .p-button { min-width:0; padding:8px 10px; font-size:12px; white-space:normal; line-height:1.2; } .editor-entry__top .ds-back-button { flex:0 0 auto; justify-content:center; } .editor-entry__body { padding:18px; gap:16px; } .editor-entry__copy h2 { font-size:25px; } .editor-entry__copy p { font-size:12px; } .editor-entry__steps { grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; } .editor-entry__steps li { display:grid; justify-items:center; gap:5px; min-height:65px; padding:8px 4px; text-align:center; } .editor-entry__steps li > span { width:23px; height:23px; font-size:11px; } .editor-entry__steps strong { font-size:11px; } .editor-entry__steps small { display:none; } }
+
+/* One solid introduction for creating, editing and uploading TDR/EETT. */
+body:not(.login):not(.portal) main .documento-editor-intro.ds-view-hero { background:#12354a; border-color:#31566b; color:#fff; }
+body:not(.login):not(.portal) main .documento-editor-intro .editor-entry__top { background:var(--c-surface); }
+body:not(.login):not(.portal) main .documento-editor-intro.ds-view-hero .editor-entry__body { background:none; color:#fff; }
+body:not(.login):not(.portal) main .documento-editor-intro.ds-view-hero :is(.editor-entry__copy h2,.editor-entry__steps strong,.editor-entry__progress strong) { color:#fff; }
+body:not(.login):not(.portal) main .documento-editor-intro.ds-view-hero :is(.editor-entry__copy p,.editor-entry__steps small,.editor-entry__progress span) { color:#d0e0eb; }
+body:not(.login):not(.portal) main .documento-editor-intro.ds-view-hero .editor-entry__eyebrow { color:#b6eee0; }
+body:not(.login):not(.portal) main .documento-editor-intro.ds-view-hero :is(.editor-entry__steps li,.editor-entry__progress) { background:#1b455b; border-color:#41677b; color:#fff; }
+body:not(.login):not(.portal) main .documento-editor-intro .editor-entry__progress .p-progressbar { background:#41677b; }
+body:not(.login):not(.portal) main .documento-editor-intro .editor-entry__progress .p-progressbar-value { background:#78d8c5; }

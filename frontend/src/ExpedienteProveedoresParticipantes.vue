@@ -56,7 +56,7 @@ function nextAction(provider) {
 <style scoped>
 .exp-participants__heading{align-items:end}
 .exp-participants__heading p{margin:4px 0 0;color:var(--c-muted);font-size:13px}
-:global(#tab-proveedores) .exp-participants__card{padding:0;overflow:hidden;border-left:1px solid var(--c-border-strong)}
+:global(#tab-proveedores .exp-participants__card){padding:0;overflow:hidden;border-left:1px solid var(--c-border-strong)}
 .exp-participants__card :deep(.exp-provider-head){padding:20px 22px 16px}
 .exp-participants__card :deep(.provider-invitar){padding:14px 16px!important;margin-top:16px!important;border:1px solid var(--c-border)!important;border-radius:10px;background:var(--c-surface-2)}
 .exp-participants__card :deep(.provider-card-top strong){font-size:17px!important}

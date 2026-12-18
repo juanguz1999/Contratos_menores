@@ -68,10 +68,11 @@ def _consultar() -> list[tuple[str, str]]:
 
 
 def area_de_usuario(dni: str = "") -> tuple[str, str] | None:
-    """Resuelve el área activa por DNI en PersonaMast."""
+    """Resuelve el área activa por DNI o correo en PersonaMast."""
     global _usuarios_cache
-    dni_clave = "".join(ch for ch in str(dni or "") if ch.isdigit())
-    if not dni_clave:
+    identificador = str(dni or "").strip().lower()
+    clave = identificador if "@" in identificador else "".join(ch for ch in identificador if ch.isdigit())
+    if not clave:
         return None
 
     import time
@@ -81,7 +82,7 @@ def area_de_usuario(dni: str = "") -> tuple[str, str] | None:
         if _usuarios_cache is not None:
             guardado, usuarios, error = _usuarios_cache
             if ahora - guardado < (_TTL_ERROR if error else _TTL_OK):
-                return usuarios.get(dni_clave)
+                return usuarios.get(clave)
         try:
             from app.integrations.erp import get_erp_connection
 
@@ -130,7 +131,7 @@ def area_de_usuario(dni: str = "") -> tuple[str, str] | None:
             usuarios = {}
             error = True
         _usuarios_cache = (ahora, usuarios, error)
-        return usuarios.get(dni_clave)
+        return usuarios.get(clave)
 
 
 def obtener() -> list[tuple[str, str]]:

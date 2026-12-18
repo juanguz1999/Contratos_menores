@@ -41,7 +41,7 @@ function keyTab(event) {
       <article v-for="item in list" :key="item.key" class="firmas-row card">
         <div class="firmas-row-main"><span class="firmas-type">{{ item.title }}</span><h3>{{ item.object }}</h3><p>{{ item.code }}<span v-if="item.area"> · {{ item.area }}</span><span v-if="item.supplier"> · {{ item.supplier }}</span></p><a class="firmas-exp-link" :href="item.expedientUrl">Ver expediente ↗</a></div>
         <div class="firmas-row-meta"><small>{{ tab === 'pending' ? 'Le toca firmar como' : 'Documento firmado' }}</small><strong>{{ tab === 'pending' ? item.role : item.date }}</strong><span>{{ item.amount }}</span></div>
-        <button type="button" class="btn firmas-open" @click="open(item)">{{ tab === 'pending' ? 'Revisar y firmar' : 'Ver documento' }} →</button>
+        <button type="button" class="btn firmas-open" :class="{ 'btn-signature': tab === 'pending' }" @click="open(item)">{{ tab === 'pending' ? 'Revisar y firmar' : 'Ver documento' }} →</button>
       </article>
     </section>
 

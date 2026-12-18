@@ -6,10 +6,11 @@ del proyecto. Los secretos no deben escribirse en este archivo.
 """
 
 import logging
+import secrets
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 logger = logging.getLogger(__name__)
@@ -25,6 +26,7 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
         case_sensitive=False,
+        hide_input_in_errors=True,
     )
 
     # =========================================================
@@ -32,10 +34,10 @@ class Settings(BaseSettings):
     # =========================================================
 
     app_env: str = "development"
-    app_secret_key: str = "cambiar-antes-de-produccion"
+    app_secret_key: str = ""
 
-    # 0: sin caducidad automática de la sesión en la aplicación.
-    session_max_age_seconds: int = 0
+    # Cero heredado se interpreta como ocho horas; nunca como sesión ilimitada.
+    session_max_age_seconds: int = 28800
 
     @field_validator("session_max_age_seconds")
     @classmethod
@@ -44,6 +46,18 @@ class Settings(BaseSettings):
             raise ValueError("SESSION_MAX_AGE_SECONDS debe ser 0 o estar entre 300 y 2592000")
         return value
 
+
+    @model_validator(mode="after")
+    def _seguridad_produccion(self):
+        if self.app_env.strip().lower() == "production":
+            self.app_env = "production"
+            if len(self.app_secret_key) < 32:
+                raise ValueError("Producción requiere APP_SECRET_KEY explícita de al menos 32 caracteres")
+            if not self.app_base_url.startswith("https://"):
+                raise ValueError("Producción requiere APP_BASE_URL con HTTPS")
+        elif not self.app_secret_key:
+            self.app_secret_key = secrets.token_urlsafe(48)
+        return self
 
     # Usada para armar enlaces "Ver expediente" en los correos de aviso.
     # Todos los enlaces de correo se arman con esta URL: en producción debe
@@ -59,6 +73,12 @@ class Settings(BaseSettings):
     upload_dir: Path = Path("./uploads")
     max_pdf_mb: int = 25
     max_excel_mb: int = 20
+
+    # El motor de documentos se instala y publica por separado de la aplicación.
+    word_editor_enabled: bool = False
+    onlyoffice_public_url: str = ""
+    onlyoffice_internal_url: str = ""
+    onlyoffice_jwt_secret: str = Field(default="", repr=False)
 
     # Conversión del Word institucional a PDF, sin reconstruir su diseño.
     libreoffice_path: str = ""
