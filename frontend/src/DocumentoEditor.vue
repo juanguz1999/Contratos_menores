@@ -15,7 +15,15 @@ import DocumentoEditorIntro from './DocumentoEditorIntro.vue';
 import DocumentoWordActions from './DocumentoWordActions.vue';
 import DocumentoLoadingDialog from './DocumentoLoadingDialog.vue';
 import DocumentoRecursosFinancieros from './DocumentoRecursosFinancieros.vue';
-const DocumentoWordEditor = defineAsyncComponent(() => import('./DocumentoWordEditor.vue'));
+const DocumentoWordEditor = defineAsyncComponent({
+  loader: () => import('./DocumentoWordEditor.vue'),
+  onError(error, retry, fail) {
+    wordOpen.value = false;
+    message.value = 'No se pudo cargar el editor Word. Lo escrito permanece en el formulario. Vuelva a intentar.';
+    wordErrorVisible.value = true;
+    fail();
+  },
+});
 import { richFields } from './documentRichFields.js';
 import { inlineRichText } from './documentRichCodec.js';
 import { requestCurrentProposal } from './documentAiProposal.js';
@@ -64,6 +72,7 @@ const highlightedField = ref('');
 let highlightTimer = null;
 const form = ref(null);
 const wordOpen = ref(false), discardWord = ref(false), confirmWordReset = ref(false);
+const wordErrorVisible = ref(false), wordErrorField = ref('');
 const pendingField = ref('');
 const wordDocument = ref({ tid: c.tid, edition: Number(c.edicion) });
 const protectWord = computed(() => c.word_editado && !discardWord.value);
@@ -346,7 +355,8 @@ async function post(action, openAfterSave = false) {
   if (operationBusy.value) return;
   saveRecovery();
   busy.value = true;
-  busyTitle.value = action === 'enviar' ? 'Enviando documento a revisión' : 'Guardando borrador';
+  busyTitle.value = openAfterSave ? 'Guardando borrador para abrir Word'
+    : action === 'enviar' ? 'Enviando documento a revisión' : 'Guardando borrador';
   try {
     await nextTick();
     await verifyEditorSession(c.autor_id);
@@ -362,6 +372,8 @@ async function post(action, openAfterSave = false) {
   } catch (error) {
     busy.value = false; message.value = error.message;
     if (openAfterSave) {
+      wordErrorField.value = error.field || '';
+      wordErrorVisible.value = true;
       await nextTick();
       form.value?.closest('.de-app')?.querySelector('.de-alert')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
     }
@@ -519,7 +531,7 @@ onBeforeUnmount(() => { saveRecovery(); window.removeEventListener('beforeunload
         <main class="de-panel">
           <div class="de-panel__head"><div><span class="de-eyebrow">{{ step < 4 ? `PASO ${step + 1} DE 4` : 'COMPROBACIÓN FINAL' }}</span><h2>{{ steps[step].name }}</h2><p>{{ steps[step].detail }}</p></div><Button v-if="step < 4" :label="allSections ? 'Ver por pasos' : 'Ver todo'" severity="secondary" outlined size="small" @click="go(step, !allSections)" /></div>
           <DocumentoWordActions v-if="protectWord || (step === 4 && c.word_editor_disponible)"
-            :manual="protectWord" :available="!!c.word_editor_disponible" :busy="busy || aiBusy || !!exportBusy"
+            :manual="protectWord" :available="!!c.word_editor_disponible" :busy="operationBusy"
             @edit="openWord" @reset="confirmWordReset = true" />
           <div v-show="step < 4" :inert="protectWord" :aria-disabled="protectWord || undefined"><div v-if="completionEnabled && step > 0 && !allSections" class="de-assist"><div><strong>Asistencia para este paso</strong><p>La IA propone contenido para campos vacíos. Revíselo antes de guardar.</p></div><Button type="button" label="Completar con IA" :disabled="!canAi || !c.ia_disponible || aiBusy" :loading="aiBusy" @click="suggest" /></div><p v-if="completionEnabled && aiMessage" class="de-ai-message" role="status">{{ aiMessage }}</p>
             <div v-for="group in groups" v-show="allSections || group.index === step" :key="group.name" v-memo="[tipo, step, allSections, protectWord, highlightedField, JSON.stringify(group.sections.map(section => section[2].map(key => values[key])))]"><section v-for="section in group.sections" :key="section[0]" class="de-section" :id="`sec-${section[0]}`"><h3 v-if="!duplicateTitle(section) && section[0] !== 'generales'">{{ cleanTitle(section[1]) }}</h3><div class="de-section__workspace" :class="{ 'de-section__workspace--guided': c.vista_editor?.[tipo]?.[section[0]]?.length, 'de-section__workspace--table': !!fixedTables[section[0]]?.length || section[2].some(key => tableFields.has(key)) }"><div class="de-section__inputs"><p v-if="c.vista_editor?.[tipo]?.[section[0]]?.length" class="de-section__column-label">Escriba los datos de este apartado</p><p v-if="section[0] === 'consideraciones'" class="de-section__note">Complete solo los datos que correspondan a su contratación.</p>
@@ -547,6 +559,10 @@ onBeforeUnmount(() => { saveRecovery(); window.removeEventListener('beforeunload
         </main></div>
     </form>
     <DocumentoWordEditor v-if="wordOpen" :tid="wordDocument.tid" :edition="wordDocument.edition" :user="Number(c.autor_id)" @closed="closeWord" @saved="closeWord" />
+    <Dialog v-model:visible="wordErrorVisible" modal header="No se pudo abrir Word" :style="{ width: 'min(540px, 94vw)' }" @after-hide="focusPendingField">
+      <p>{{ message }}</p><p>Lo escrito permanece en este formulario.</p>
+      <template #footer><Button type="button" label="Revisar formulario" severity="secondary" outlined @click="pendingField = wordErrorField; wordErrorVisible = false" /><Button type="button" label="Reintentar abrir Word" @click="wordErrorVisible = false; openWord()" /></template>
+    </Dialog>
     <Dialog v-model:visible="confirmWordReset" modal header="Volver al formulario" :style="{ width: 'min(520px, 94vw)' }" @after-hide="discardWord ? focusPendingField() : pendingField = ''">
       <p>Al guardar, el documento se generará de nuevo desde los campos del formulario. Los cambios realizados directamente en Word dejarán de usarse; su copia anterior permanecerá en el historial.</p>
       <template #footer><Button type="button" label="Conservar Word editado" severity="secondary" outlined @click="confirmWordReset = false; pendingField = ''" /><Button type="button" label="Editar desde el formulario" @click="editForm" /></template>

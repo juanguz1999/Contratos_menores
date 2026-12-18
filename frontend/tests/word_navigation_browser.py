@@ -89,11 +89,13 @@ def check(browser, tipo, existing, reject=False):
     page.evaluate('window.__qaEditorPage = "original"')
     page.get_by_role('button', name='Editar Word', exact=True).click()
     if reject:
+        failure = page.get_by_role('dialog', name='No se pudo abrir Word', exact=True)
+        expect(failure).to_be_visible()
         expect(page.get_by_role('alert')).to_contain_text('Revise el plazo de prueba.')
         expect(page.get_by_role('navigation', name='Pasos de elaboración').get_by_role('button').nth(4)).to_have_attribute('aria-current', 'step')
         expect(page.locator('[name="denominacion"]')).to_have_value('Documento cambiado antes de abrir Word')
         assert server.opens == 0
-        page.get_by_role('button', name='Editar Word', exact=True).click()
+        failure.get_by_role('button', name='Reintentar abrir Word', exact=True).click()
     dialog = page.get_by_role('dialog', name='Editar documento Word')
     expect(dialog).to_be_visible()
     expect(dialog.get_by_role('button', name='Guardar y volver')).to_be_visible()
@@ -124,6 +126,8 @@ def main():
         check_legacy_entry(browser)
         for tipo in ('TDR', 'EETT'):
             check_manual_reload(browser, tipo)
+        for mode in ('error', 'timeout', 'sin-documento', 'solicitud'):
+            check_engine_failure(browser, mode)
         browser.close()
 
 
@@ -168,6 +172,43 @@ def check_manual_reload(browser, tipo):
     expect(navigation.nth(4)).to_have_attribute('aria-current', 'step')
     context.close()
     print(f'{tipo}: recarga y reapertura de Word conservado mantienen el paso 5')
+
+
+def check_engine_failure(browser, mode):
+    context = browser.new_context()
+    page = context.new_page()
+    server = NavigationServer('TDR', True, manual=True)
+    prepare(page, server)
+    pending = []
+    if mode == 'solicitud':
+        page.route('**/documentos-tecnicos/6227/word/abrir', lambda route: route.abort('timedout'))
+    pattern = '**/__qa/word-engine/web-apps/apps/api/documents/api.js'
+    if mode == 'error':
+        page.route(pattern, lambda route: route.abort())
+    elif mode == 'timeout':
+        page.route(pattern, lambda route: pending.append(route))
+    else:
+        page.route(pattern, lambda route: route.fulfill(
+            body='window.DocsAPI={DocEditor:class{constructor(){window.__qaConstructed=true}destroyEditor(){}}}', content_type='application/javascript'))
+    page.clock.install()
+    page.goto('http://127.0.0.1:5177/documentos-tecnicos/6227/editar', wait_until='networkidle')
+    page.get_by_role('navigation', name='Pasos de elaboración').get_by_role('button').nth(4).click()
+    page.get_by_role('button', name='Editar Word', exact=True).click()
+    dialog = page.get_by_role('dialog', name='Editar documento Word')
+    expect(dialog).to_be_visible()
+    if mode == 'timeout':
+        page.wait_for_timeout(100)
+        assert pending
+        page.clock.fast_forward(21000)
+    elif mode == 'sin-documento':
+        page.wait_for_function('() => !!window.__qaConstructed')
+        page.clock.fast_forward(46000)
+    expect(dialog.locator('.dw-error')).to_be_visible()
+    expect(dialog.get_by_role('button', name='Volver al formulario')).to_be_enabled()
+    for route in pending:
+        route.abort()
+    context.close()
+    print(f'Word {mode}: aviso visible y salida disponible sin perder el borrador')
 
 
 if __name__ == '__main__':

@@ -54,6 +54,18 @@ class EditorWordReal(BaseQA):
         buffer = BytesIO(); doc.save(buffer)
         return buffer.getvalue()
 
+    def test_reintentar_nuevo_borrador_para_word_regresa_al_editor(self):
+        data = {'accion': 'guardar', 'tipo': 'TDR', 'denominacion': 'Reintento QA Word',
+                'objetivo': 'Contenido conservado del reintento', 'clave': 'reintento-word-sintetico-123456789',
+                'abrir_word': '1', 'paso_ui': 'envio'}
+        first = self.cl.post('/documentos-tecnicos/guardar', data=data, follow_redirects=False)
+        self.assertEqual(first.status_code, 303)
+        second = self.cl.post('/documentos-tecnicos/guardar', data=data, follow_redirects=False)
+        self.assertEqual(second.status_code, 303)
+        self.assertEqual(second.headers['location'], first.headers['location'])
+        page = self.cl.get(second.headers['location'].split('#')[0])
+        self.assertEqual(page.context['editor_vue_config']['datos']['objetivo'], data['objetivo'])
+
     def guardar(self, bootstrap, raw, status=6):
         config = bootstrap["config"]
         url = config["editorConfig"]["callbackUrl"]

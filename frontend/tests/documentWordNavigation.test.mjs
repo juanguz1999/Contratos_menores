@@ -57,6 +57,12 @@ test('un error de validación se muestra sin abrir Word ni consumir los campos',
   assert.equal(data.get('objetivo'), 'Texto pendiente');
 });
 
+test('el error conserva el campo a corregir antes de abrir Word', async () => {
+  await assert.rejects(saveWordDraft(new FormData(), options(async () => response({
+    ...config, error: 'Seleccione los recursos financieros.', campo_error: 'centro_costo',
+  }, false))), error => error.field === 'centro_costo' && /recursos financieros/.test(error.message));
+});
+
 test('rechaza respuestas de otro documento, usuario, edición inválida o un motor deshabilitado', async () => {
   for (const change of [{ tid: 99 }, { autor_id: 99 }, { edicion: null }, { tid: 0 }, { word_editor_disponible: false }]) {
     await assert.rejects(saveWordDraft(new FormData(), options(async () => response({ ...config, ...change }))));

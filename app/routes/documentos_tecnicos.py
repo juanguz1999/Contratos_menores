@@ -307,6 +307,13 @@ async def guardar(request: Request, background_tasks: BackgroundTasks, db: Sessi
         return await run_in_threadpool(_guardar, request, background_tasks, db, usuario, form)
 
 
+def _respuesta_reintento(tdr, usuario, abrir_word):
+    destino = f'/documentos-tecnicos/{tdr.id}'
+    if abrir_word and puede_editar(tdr, usuario) and editor_word.disponible():
+        destino += '/editar?word=1#paso-envio'
+    return RedirectResponse(destino, status_code=303)
+
+
 def _guardar(request, background_tasks, db, usuario, form):
     if pt.actualizar_esquema_si_cambio():
         dt.CAMPOS = pt.CAMPOS
@@ -329,7 +336,7 @@ def _guardar(request, background_tasks, db, usuario, form):
         if not tid:
             existente = db.scalar(select(TdrFirmado).where(TdrFirmado.clave_creacion == clave_hash))
             if existente:
-                return RedirectResponse(f"/documentos-tecnicos/{existente.id}", status_code=303)
+                return _respuesta_reintento(existente, usuario, form.get('abrir_word') == '1')
         if not puede_editar(tdr, usuario):
             raise HTTPException(409, "El documento ya no admite cambios.")
         # Las reglas de revisión pertenecen a Administración, no al formulario del elaborador.
@@ -439,7 +446,7 @@ def _guardar(request, background_tasks, db, usuario, form):
             ruta.unlink(missing_ok=True)
         existente = db.scalar(select(TdrFirmado).where(TdrFirmado.clave_creacion == hashlib.sha256(f"{usuario.id}:{clave}".encode()).hexdigest()))
         if existente:
-            return RedirectResponse(f"/documentos-tecnicos/{existente.id}", status_code=303)
+            return _respuesta_reintento(existente, usuario, form.get('abrir_word') == '1')
         raise HTTPException(409, "Hubo un conflicto de edición. Actualice la página.") from None
     except (dt.ErrorDocumento, ValueError) as error:
         db.rollback()

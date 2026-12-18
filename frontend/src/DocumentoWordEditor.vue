@@ -9,12 +9,14 @@ const emit = defineEmits(['closed', 'saved']);
 const ready = ref(false), busy = ref(false), error = ref(''), pending = ref(false);
 const documentTitle = ref('');
 let editor, alive = true, lastRenewal = 0;
+let readyTimeout = null;
 const containerId = `word-document-${props.tid}`;
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 async function request(action, method = 'GET', body) {
   const response = await fetch(`/documentos-tecnicos/${props.tid}/word/${action}`, {
     method, body, credentials: 'same-origin', cache: 'no-store', headers: { 'X-Sesion-Pasiva': '1' },
+    signal: AbortSignal.timeout(action === 'abrir' ? 60000 : 15000),
   });
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(typeof result.detail === 'string' ? result.detail : 'No se pudo comunicar con el editor de Word.');
@@ -30,9 +32,17 @@ function loadApi(server) {
   if (window.DocsAPI?.DocEditor) return Promise.resolve();
   return new Promise((resolve, reject) => {
     const script = document.createElement('script');
+    const timeout = setTimeout(() => {
+      script.remove();
+      reject(new Error('El editor Word está tardando en responder. El borrador está guardado. Cierre el editor y vuelva a intentar.'));
+    }, 20000);
     script.src = `${server}/web-apps/apps/api/documents/api.js`;
-    script.onload = resolve;
-    script.onerror = () => { script.remove(); reject(new Error('No se pudo cargar el editor de Word. El borrador permanece guardado.')); };
+    script.onload = () => {
+      clearTimeout(timeout);
+      if (window.DocsAPI?.DocEditor) resolve();
+      else reject(new Error('El servicio Word no devolvió un editor válido. El borrador permanece guardado.'));
+    };
+    script.onerror = () => { clearTimeout(timeout); script.remove(); reject(new Error('No se pudo cargar el editor de Word. El borrador permanece guardado.')); };
     document.head.append(script);
   });
 }
@@ -45,11 +55,14 @@ async function open() {
     await loadApi(result.server);
     await nextTick();
     if (!alive) return;
+    readyTimeout = setTimeout(() => { error.value = 'Word no terminó de abrir. El borrador está guardado. Cierre el editor y vuelva a intentar.'; }, 45000);
     editor = new window.DocsAPI.DocEditor(containerId, { ...result.config, width: '100%', height: '100%',
-      events: { onDocumentReady: () => { ready.value = true; }, onDocumentStateChange: activity,
-        onError: () => { error.value = 'El editor encontró un problema. Manténgalo abierto para conservar sus cambios y vuelva a intentar guardar.'; } },
+      events: { onDocumentReady: () => { clearTimeout(readyTimeout); error.value = ''; ready.value = true; }, onDocumentStateChange: activity,
+        onError: () => { clearTimeout(readyTimeout); error.value = 'El editor encontró un problema. Manténgalo abierto para conservar sus cambios y vuelva a intentar guardar.'; } },
     });
-  } catch (failure) { error.value = failure.message; }
+  } catch (failure) { clearTimeout(readyTimeout); error.value = ['TimeoutError', 'AbortError'].includes(failure.name)
+    ? 'No se pudo conectar con Word a tiempo. El borrador permanece guardado. Cierre el editor y vuelva a intentar.'
+    : failure instanceof TypeError ? 'No se pudo iniciar Word. El borrador permanece guardado. Cierre el editor y vuelva a intentar.' : failure.message; }
 }
 async function saveAndClose() {
   if (busy.value) return;
@@ -80,7 +93,7 @@ function warnUnload(event) {
   event.preventDefault(); event.returnValue = '';
 }
 onMounted(() => { window.addEventListener('beforeunload', warnUnload); open(); });
-onBeforeUnmount(() => { alive = false; editor?.destroyEditor(); window.removeEventListener('beforeunload', warnUnload); });
+onBeforeUnmount(() => { alive = false; clearTimeout(readyTimeout); editor?.destroyEditor(); window.removeEventListener('beforeunload', warnUnload); });
 </script>
 
 <template>

@@ -6,7 +6,11 @@ function savedConfiguration(response, html) {
   let config;
   try { config = payload ? JSON.parse(payload.textContent) : null; }
   catch { throw new Error('No se pudo interpretar la confirmación del guardado. Conserve esta página y vuelva a intentarlo.'); }
-  if (config?.error) throw new Error(config.error);
+  if (config?.error) {
+    const failure = new Error(config.error);
+    failure.field = config.campo_error || '';
+    throw failure;
+  }
   if (!response.ok || !config) {
     throw new Error('No se pudo confirmar el guardado para abrir Word. Sus datos siguen en el formulario; revise el aviso o vuelva a intentarlo.');
   }
