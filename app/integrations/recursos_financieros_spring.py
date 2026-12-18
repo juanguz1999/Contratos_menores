@@ -7,10 +7,19 @@ SQL = """
 SELECT DISTINCT RTRIM(b.CentroCosto) centro_costo, RTRIM(c.LocalName) centro_nombre,
     RTRIM(b.Referencia02) clasificador, cl.DescripcionLocal clasificador_nombre,
     RTRIM(b.ReferenciaFiscal03) fuente_financiamiento, fu.DescripcionLocal fuente_nombre,
-    RTRIM(b.CuentaContable) cuenta_contable, RTRIM(a.LocalName) cuenta_nombre
+    RTRIM(b.CuentaContable) cuenta_contable, RTRIM(a.LocalName) cuenta_nombre,
+    RTRIM(b.Proyecto) cod_proyecto, RTRIM(af.EnglishName) proyecto_nombre,
+    RTRIM(b.ReferenciaFiscal01) componente, co.DescripcionLocal componente_nombre
 FROM dbo.BU_Presupuesto b
 JOIN dbo.AC_CostCenterMst c ON c.CostCenter=b.CentroCosto AND c.Status='A'
 JOIN dbo.accountmst a ON a.Account=b.CuentaContable
+LEFT JOIN dbo.afemst af ON af.Afe=b.Proyecto
+OUTER APPLY (
+ SELECT TOP 1 RTRIM(r.DescripcionLocal) DescripcionLocal FROM dbo.AC_ReferenciaFiscal r
+ WHERE r.CompaniaSocio=b.CompaniaSocio AND r.Ano=b.Ano AND r.Estado='A'
+ AND r.TipoReferenciaFiscal='01' AND r.ReferenciaFiscal=b.ReferenciaFiscal01
+ ORDER BY r.Version DESC
+) co
 OUTER APPLY (
  SELECT TOP 1 RTRIM(r.DescripcionLocal) DescripcionLocal FROM dbo.AC_ReferenciaFiscal r
  WHERE r.CompaniaSocio=b.CompaniaSocio AND r.Ano=b.Ano AND r.Estado='A'

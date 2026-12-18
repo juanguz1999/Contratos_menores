@@ -10,7 +10,8 @@ def run(browser, width):
     page.on('pageerror', lambda failure: errors.append(str(failure)))
     rows = [dict(centro_costo=c, centro_nombre='Centro QA', clasificador=k,
                  clasificador_nombre='Clasificador QA', fuente_financiamiento='F1',
-                 fuente_nombre='Fuente QA', cuenta_contable='A1', cuenta_nombre='Cuenta QA')
+                 fuente_nombre='Fuente QA', cuenta_contable='A1', cuenta_nombre='Cuenta QA',
+                 cod_proyecto='P1', proyecto_nombre='Proyecto QA', componente='X1', componente_nombre='Etapa QA')
             for c, k in [('C1', 'K1'), ('C2', 'K2')]]
     page.route('**/tdr-eett/catalogos/recursos-financieros', lambda route: route.fulfill(json={'anio': 2026, 'recursos': rows}))
     mount(page, full_config('TDR'))
@@ -26,11 +27,23 @@ def run(browser, width):
     clasificador.select_option('K1')
     fuente.select_option('F1')
     cuenta.select_option('A1')
+    proyecto = page.locator('#finance-cod_proyecto')
+    componente = page.locator('#finance-componente')
+    expect(proyecto).to_be_enabled()
+    expect(componente).to_be_disabled()
+    proyecto.select_option('P1')
+    componente.select_option('X1')
+    expect(page.locator('[name="cod_proyecto"]')).to_have_value('P1')
+    expect(page.locator('[name="componente"]')).to_have_value('X1')
+    expect(page.locator('#sec-consideraciones .de-live-preview')).to_contain_text('P1')
+    expect(page.locator('#sec-consideraciones .de-live-preview')).to_contain_text('X1')
     expect(page.locator('[name="cuenta_contable"]')).to_have_value('A1')
     centro.select_option('C2')
     expect(clasificador).to_have_value('')
     expect(fuente).to_be_disabled()
     expect(page.locator('[name="cuenta_contable"]')).to_have_value('')
+    expect(page.locator('[name="cod_proyecto"]')).to_have_value('')
+    expect(page.locator('[name="componente"]')).to_have_value('')
     assert clasificador.locator('option').all_text_contents() == ['Seleccione una opción', 'K2 · Clasificador QA']
     assert not errors, errors
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')

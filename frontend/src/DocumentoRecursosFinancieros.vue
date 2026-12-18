@@ -5,9 +5,9 @@ import Button from 'primevue/button';
 const props = defineProps({ values: { type: Object, required: true }, readonly: Boolean });
 const emit = defineEmits(['update-field']);
 const records = ref([]), loading = ref(false), error = ref(''), year = ref('');
-const keys = ['centro_costo', 'clasificador', 'fuente_financiamiento', 'cuenta_contable'];
-const labels = ['Centro de costo', 'Clasificador', 'Fuente de financiamiento', 'Cuenta contable'];
-const names = ['centro_nombre', 'clasificador_nombre', 'fuente_nombre', 'cuenta_nombre'];
+const keys = ['centro_costo', 'clasificador', 'fuente_financiamiento', 'cuenta_contable', 'cod_proyecto', 'componente'];
+const labels = ['Centro de costo', 'Clasificador', 'Fuente de financiamiento', 'Cuenta contable', 'Código de proyecto', 'Componente (etapa)'];
+const names = ['centro_nombre', 'clasificador_nombre', 'fuente_nombre', 'cuenta_nombre', 'proyecto_nombre', 'componente_nombre'];
 const historical = ref(keys.some(key => !!props.values[key]));
 const original = Object.fromEntries(keys.map(key => [key, props.values[key] || '']));
 const hasOriginal = Object.values(original).some(Boolean);
@@ -15,10 +15,14 @@ let request = null;
 function options(index) {
   const rows = records.value.filter(row => keys.slice(0, index).every(key => row[key] === props.values[key]));
   return [...new Map(rows.map(row => [row[keys[index]], {
-    code: row[keys[index]], label: `${row[keys[index]]} · ${row[names[index]]}`,
+    code: row[keys[index]], label: row[keys[index]] ? `${row[keys[index]]} · ${row[names[index]] || 'Sin descripción en SPRING'}` : 'Sin asignación en SPRING',
   }])).values()].sort((a, b) => a.label.localeCompare(b.label, 'es'));
 }
 const choices = computed(() => keys.map((_, index) => options(index)));
+function enabled(index) {
+  return keys.slice(0, index).every((key, previous) => !!props.values[key]
+    || (previous >= 4 && choices.value[previous].length === 1 && choices.value[previous][0].code === ''));
+}
 function select(index, value) {
   emit('update-field', keys[index], value);
   keys.slice(index + 1).forEach(key => emit('update-field', key, ''));
@@ -66,9 +70,9 @@ onBeforeUnmount(() => request?.abort());
       <div class="de-financial-catalog__grid">
         <div v-for="(key, index) in keys" :key="key" :data-field-key="key">
           <label :for="`finance-${key}`">{{ labels[index] }}</label>
-          <select :id="`finance-${key}`" :value="values[key] || ''" :disabled="readonly || loading || !!error || (index > 0 && !values[keys[index - 1]])" @change="select(index, $event.target.value)">
-            <option value="">{{ index > 0 && !values[keys[index - 1]] ? `Primero seleccione ${labels[index - 1].toLowerCase()}` : 'Seleccione una opción' }}</option>
-            <option v-for="choice in choices[index]" :key="choice.code" :value="choice.code">{{ choice.label }}</option>
+          <select :id="`finance-${key}`" :value="values[key] || ''" :disabled="readonly || loading || !!error || !enabled(index)" @change="select(index, $event.target.value)">
+            <option value="">{{ !enabled(index) ? `Primero seleccione ${labels[index - 1].toLowerCase()}` : choices[index].some(choice => choice.code === '') ? 'Sin asignación en SPRING' : 'Seleccione una opción' }}</option>
+            <option v-for="choice in choices[index].filter(choice => choice.code)" :key="choice.code" :value="choice.code">{{ choice.label }}</option>
           </select>
           <small v-if="!loading && !error && (index === 0 || values[keys[index - 1]]) && !choices[index].length">Sin opciones relacionadas disponibles.</small>
         </div>

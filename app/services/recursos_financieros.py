@@ -10,7 +10,7 @@ from app.integrations.recursos_financieros_spring import consultar
 _lock = Lock()
 _cache: CatalogoFinanciero | None = None
 _vence = 0.0
-CAMPOS = ('centro_costo', 'clasificador', 'fuente_financiamiento', 'cuenta_contable')
+CAMPOS = ('centro_costo', 'clasificador', 'fuente_financiamiento', 'cuenta_contable', 'cod_proyecto', 'componente')
 
 
 class CatalogoNoDisponible(ValueError):
@@ -34,12 +34,16 @@ def catalogo() -> CatalogoFinanciero:
         return _cache
 
 
-def validar(nuevos: tuple[str, ...], anteriores: tuple[str, ...] = ('', '', '', ''), *, completo: bool = False) -> None:
+def validar(nuevos: tuple[str, ...], anteriores: tuple[str, ...] = ('',) * 6, *, completo: bool = False) -> None:
     if nuevos == anteriores or not any(nuevos):
         return
-    if len(nuevos) != 4 or (completo and not all(nuevos)):
-        raise ValueError('Seleccione centro de costo, clasificador, fuente y cuenta del presupuesto aprobado.')
-    if any(value and not all(nuevos[:index]) for index, value in enumerate(nuevos)):
+    if len(nuevos) != 6 or (completo and not all(nuevos[:4])):
+        raise ValueError('Seleccione los recursos financieros del presupuesto aprobado.')
+    if any(value and not all(nuevos[:min(index, 4)]) for index, value in enumerate(nuevos)):
         raise ValueError('Seleccione los recursos financieros en orden desde el centro de costo.')
-    if not any(all(not value or getattr(row, campo) == value for campo, value in zip(CAMPOS, nuevos)) for row in catalogo().recursos):
+    compatibles = [row for row in catalogo().recursos
+                   if all(not value or getattr(row, campo) == value for campo, value in zip(CAMPOS, nuevos))]
+    if not compatibles:
         raise ValueError('La combinación financiera no pertenece al presupuesto aprobado. Selecciónela de nuevo.')
+    if completo and not any(all(getattr(row, campo) == value for campo, value in zip(CAMPOS, nuevos)) for row in compatibles):
+        raise ValueError('Complete el proyecto y componente relacionados con los recursos financieros seleccionados.')

@@ -22,19 +22,37 @@ def test_ruta_catalogo_no_es_interceptada_por_detalle_documento():
 
 def test_combinacion_relacionada_y_no_mezclada():
     with patch.object(rf, 'catalogo', return_value=CatalogoFinanciero(2026, (ROW,))):
-        rf.validar(('C1', 'K1', 'F1', 'A1'))
-        rf.validar(('C1', '', '', ''))
+        rf.validar(('C1', 'K1', 'F1', 'A1', '', ''))
+        rf.validar(('C1', '', '', '', '', ''))
         with pytest.raises(ValueError, match='combinación'):
-            rf.validar(('C2', 'K1', 'F1', 'A1'))
+            rf.validar(('C2', 'K1', 'F1', 'A1', '', ''))
         with pytest.raises(ValueError, match='Seleccione'):
-            rf.validar(('C1', '', '', ''), completo=True)
+            rf.validar(('C1', '', '', '', '', ''), completo=True)
 
 
 def test_historico_inalterado_no_consulta_spring():
     with patch.object(rf, 'catalogo') as consulta:
-        rf.validar(('viejo', 'texto', '', ''), ('viejo', 'texto', '', ''))
-        rf.validar(('', '', '', ''))
+        rf.validar(('viejo', 'texto', '', '', '', ''), ('viejo', 'texto', '', '', '', ''))
+        rf.validar(('', '', '', '', '', ''))
         consulta.assert_not_called()
+
+
+def test_proyecto_y_componente_pertenecen_a_la_misma_combinacion():
+    from dataclasses import replace
+    rows = (replace(ROW, cod_proyecto='P1', componente='X1'),
+            replace(ROW, cod_proyecto='P2', componente='X2'))
+    with patch.object(rf, 'catalogo', return_value=CatalogoFinanciero(2026, rows)):
+        rf.validar(('C1', 'K1', 'F1', 'A1', 'P1', 'X1'), completo=True)
+        rf.validar(('C1', 'K1', 'F1', 'A1', '', ''))
+        with pytest.raises(ValueError, match='proyecto y componente'):
+            rf.validar(('C1', 'K1', 'F1', 'A1', '', ''), completo=True)
+        with pytest.raises(ValueError, match='combinación'):
+            rf.validar(('C1', 'K1', 'F1', 'A1', 'P1', 'X2'), completo=True)
+
+
+def test_combinacion_sin_asignacion_no_inventa_proyecto():
+    with patch.object(rf, 'catalogo', return_value=CatalogoFinanciero(2026, (ROW,))):
+        rf.validar(('C1', 'K1', 'F1', 'A1', '', ''), completo=True)
 
 
 def test_error_spring_no_expone_detalles_de_conexion(monkeypatch):

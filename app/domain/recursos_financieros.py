@@ -12,6 +12,10 @@ class RecursoFinanciero:
     fuente_nombre: str
     cuenta_contable: str
     cuenta_nombre: str
+    cod_proyecto: str = ''
+    proyecto_nombre: str = ''
+    componente: str = ''
+    componente_nombre: str = ''
 
 
 @dataclass(frozen=True)
