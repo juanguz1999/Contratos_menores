@@ -97,6 +97,23 @@ onMounted(() => {
       <strong v-if="priority.code" class="dv-overview-priority__code">{{ priority.code }} <span>{{ priority.score }}</span></strong>
       <p>{{ priority.detail }}</p>
     </section>
+    <section v-if="!state.expedienteId" class="dv-overview-flow" aria-labelledby="avance-titulo">
+      <header class="flow-heading">
+        <h3 id="avance-titulo">Avance del proceso</h3>
+        <strong>Etapa {{ phase }} de {{ steps.length }}</strong>
+      </header>
+      <ol>
+        <li v-for="(step, index) in steps" :key="step"
+            :class="{ current: index + 1 === phase, done: index + 1 < phase }"
+            :aria-current="index + 1 === phase ? 'step' : undefined">
+          <span aria-hidden="true"><CircleCheck v-if="index + 1 < phase" :size="18" />{{ index + 1 < phase ? '' : index + 1 }}</span>
+          <div>
+            <small>{{ index + 1 < phase ? 'Completada' : index + 1 === phase ? (state.status === 'OBSERVADO' ? 'Requiere corrección' : 'En curso') : index === phase ? 'Siguiente' : 'Pendiente' }}</small>
+            <strong>{{ step }}</strong>
+          </div>
+        </li>
+      </ol>
+    </section>
     <section v-if="state.expedienteId" class="dv-overview-complete" aria-label="Proceso del documento completado">
       <div><CircleCheck :size="21" aria-hidden="true" /><strong>Revisión técnica conforme</strong></div>
       <div><CircleCheck :size="21" aria-hidden="true" /><strong>Firmas completadas</strong></div>
@@ -107,14 +124,41 @@ onMounted(() => {
     </section>
     <OrganizacionCreador class="dv-overview-creator" :creador="state.creador" />
     <nav v-if="!state.expedienteId" class="dv-overview-nav" aria-label="Secciones del documento"><a v-for="item in navigation" :key="item.href" :href="item.href" @click="navigate($event, item.href)"><component :is="item.icon" :size="17" />{{ item.label }}</a></nav>
-    <section v-if="!state.expedienteId" class="dv-overview-flow" aria-label="Etapas del documento">
-      <h3>Avance del proceso</h3>
-      <ol><li v-for="(step, index) in steps" :key="step" :class="{ current: index + 1 === phase && !state.expedienteId, done: index + 1 < phase || (index === 4 && state.expedienteId) }" :aria-current="index + 1 === phase && !state.expedienteId ? 'step' : undefined"><span>{{ index + 1 < phase || (index === 4 && state.expedienteId) ? '✓' : index + 1 }}</span><strong>{{ step }}</strong></li></ol>
-    </section>
   </div>
 </template>
 
 <style scoped>
+.dv-overview-flow {
+  background: var(--c-surface-2);
+  border-top: 4px solid var(--c-brand-text);
+}
+.flow-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 16px;
+  margin-bottom: 16px;
+}
+.flow-heading h3 { margin: 0; font-size: 18px; }
+.flow-heading > strong { color: var(--c-brand-text); font-size: 13px; }
+.dv-overview-flow li {
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+  align-items: flex-start;
+  padding: 12px;
+}
+.dv-overview-flow li.current { background: #104b58; color: #fff; border-color: #104b58; }
+.dv-overview-flow li.current > span { background: #fff; color: #104b58; }
+.dv-overview-flow li.done { background: var(--success-bg); color: var(--success-fg); }
+.dv-overview-flow li small { display: block; margin-bottom: 3px; font-size: 12px; }
+.dv-overview-flow li strong { overflow-wrap: anywhere; }
+.dv-overview-priority { background: var(--c-surface-2); border-inline-start: 4px solid var(--c-brand-text); }
+@media (max-width: 980px) {
+  .dv-overview-flow ol { grid-template-columns: 1fr; }
+  .dv-overview-flow li { align-items: center; }
+}
+
 .dv-overview-creator{grid-column:1/-1}
 .dv-overview-facts{grid-template-columns:1fr}
 .dv-overview-complete{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:14px;border:1px solid var(--c-border);border-radius:14px;background:var(--c-surface)}
