@@ -100,9 +100,12 @@ onBeforeUnmount(() => window.removeEventListener('documento:navigate', onNavigat
 </template>
 
 <style scoped>
+.dv-secondary-vue__toggle.p-button { background: #d5dfee; color: #19374a; }
+.dv-secondary-vue__toggle.p-button:is(:hover, :focus-visible) { background: #c1d2e7; }
+.dv-secondary-vue__toggle :is(strong, small) { color: #19374a; }
 .dv-secondary-vue__chevron{flex:none;color:var(--c-muted);transition:transform .2s}
 .dv-secondary-vue__chevron.is-open{transform:rotate(180deg)}
-.dv-secondary-vue__toggle:hover{background:var(--c-surface-2)}
+
 .dv-history-layout{grid-template-columns:minmax(0,1fr)}
 .dv-history-layout>.dv-history,.dv-history-notices{grid-column:1}
 .dv-history-layout .dv-history-summary{min-height:74px}

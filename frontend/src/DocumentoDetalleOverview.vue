@@ -87,7 +87,7 @@ onMounted(() => {
       <div class="dv-overview-copy">
         <span class="dv-overview-kicker">{{ state.type }} · {{ state.code }}</span>
         <h2 class="dv-overview-title">{{ state.title || headline }}</h2>
-        <p><strong>{{ state.expedienteId ? 'Expediente generado' : headline }}.</strong> {{ guidance }}</p>
+        <p><strong>{{ state.expedienteId ? 'Expediente generado' : headline }}.</strong> <template v-if="state.expedienteId || priority.detail !== guidance"> {{ guidance }}</template></p>
         <Button v-if="action" as="a" :href="action.href" :class="{ 'btn-signature': action.signing }" @click="navigate($event, action.href)">{{ action.label }} <ArrowRight :size="17" /></Button>
       </div>
     </section>
@@ -129,8 +129,9 @@ onMounted(() => {
 
 <style scoped>
 .dv-overview-flow {
-  background: var(--c-surface-2);
-  border-top: 4px solid var(--c-brand-text);
+  background: #203e54;
+  border-color: #203e54;
+  padding: clamp(16px, 2vw, 26px);
 }
 .flow-heading {
   display: flex;
@@ -140,20 +141,30 @@ onMounted(() => {
   gap: 6px 16px;
   margin-bottom: 16px;
 }
-.flow-heading h3 { margin: 0; font-size: 18px; }
-.flow-heading > strong { color: var(--c-brand-text); font-size: 13px; }
+.flow-heading h3 { margin: 0; font-size: 20px; color: #fff; }
+.flow-heading > strong { color: #deedf5; font-size: 13px; }
 .dv-overview-flow li {
-  background: var(--c-surface);
-  border: 1px solid var(--c-border);
+  background: #dae4eb;
+  color: #243d50;
+  border: 1px solid transparent;
   align-items: flex-start;
   padding: 12px;
 }
-.dv-overview-flow li.current { background: #104b58; color: #fff; border-color: #104b58; }
-.dv-overview-flow li.current > span { background: #fff; color: #104b58; }
-.dv-overview-flow li.done { background: var(--success-bg); color: var(--success-fg); }
+.dv-overview-flow li.current { background: #ffcf70; color: #412c06; border-color: #ffcf70; }
+.dv-overview-flow li.current > span { background: #533909; color: #fff; }
+.dv-overview-flow li.done { background: #b4dfcf; color: #104938; }
 .dv-overview-flow li small { display: block; margin-bottom: 3px; font-size: 12px; }
-.dv-overview-flow li strong { overflow-wrap: anywhere; }
-.dv-overview-priority { background: var(--c-surface-2); border-inline-start: 4px solid var(--c-brand-text); }
+.dv-overview-flow li strong { font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
+.dv-overview-priority { background: #0e615d; border-color: #0e615d; }
+.dv-overview-priority :is(h3, p, strong, .dv-overview-priority__eyebrow) { color: #fff; }
+.dv-overview-priority p { font-size: 14px; }
+.dv-overview-facts > div, .dv-overview .dv-overview-creator { background: #dbe8f0; color: #183449; }
+.dv-overview-creator :deep(:is(dt, p, .creator-origin__label, .creator-origin__missing)) { color: #345267; }
+.dv-overview-creator :deep(:is(strong, dd)), .dv-overview-facts strong { color: #183449; }
+.dv-overview-facts span { color: #345267; }
+.dv-overview-nav { background: #314d62; border-color: #314d62; }
+.dv-overview-nav a { color: #fff; }
+.dv-overview-nav a:is(:hover, :focus-visible) { background: #dcebf3; color: #183449; }
 @media (max-width: 980px) {
   .dv-overview-flow ol { grid-template-columns: 1fr; }
   .dv-overview-flow li { align-items: center; }
@@ -161,14 +172,14 @@ onMounted(() => {
 
 .dv-overview-creator{grid-column:1/-1}
 .dv-overview-facts{grid-template-columns:1fr}
-.dv-overview-complete{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:14px;border:1px solid var(--c-border);border-radius:14px;background:var(--c-surface)}
-.dv-overview-complete>div{display:flex;align-items:center;gap:10px;min-width:0;padding:12px 14px;border-radius:10px;background:var(--success-bg);color:var(--c-brand-text);font-size:13px}
+.dv-overview-complete{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:14px;border:1px solid var(--c-border);border-radius:14px;background:#205448}
+.dv-overview-complete>div{display:flex;align-items:center;gap:10px;min-width:0;padding:12px 14px;border-radius:10px;background:#b4dfcf;color:#104938;font-size:13px}
 .dv-overview-complete svg{flex:none}.dv-overview-complete strong{line-height:1.3}
 .dv-overview--linked .dv-overview-main{grid-column:1/-1}
 .dv-overview--linked .dv-overview-main{min-height:0}
 .dv-overview--linked .dv-overview-facts{margin-top:0}
 .dv-overview-title {
-  font-size: clamp(17px, 1vw + 5px, 21px) !important;
+  font-size: clamp(21px, 1.2vw + 10px, 28px) !important;
   line-height: 1.35 !important;
   letter-spacing: -.01em !important;
   text-wrap: pretty !important;
@@ -176,11 +187,11 @@ onMounted(() => {
 }
 @media (max-width: 760px) {
   .dv-overview-complete{grid-template-columns:1fr}
-  .dv-overview-title { font-size: clamp(17px, 3.5vw, 20px) !important; }
+  .dv-overview-title { font-size: clamp(20px, 3.5vw, 24px) !important; }
   .dv-overview-copy { padding-top: 18px; }
 }
 @media (max-width: 480px) {
-  .dv-overview-title { font-size: 17px !important; line-height: 1.4 !important; }
+  .dv-overview-title { font-size: 20px !important; line-height: 1.35 !important; }
   .dv-overview-top { align-items: flex-start; flex-wrap: wrap; }
 }
 </style>

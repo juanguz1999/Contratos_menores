@@ -22,12 +22,12 @@ function statusLabel(step) { return step.current ? 'Por revisar' : step.status =
   <div class="dv-revision-vue" :class="{ 'dv-revision-vue--single': state.steps.length === 1 }">
     <Button v-if="state.steps.length && state.phase >= 3" type="button" severity="secondary" outlined class="card dv-revision-compacta dv-revision-compacta-vue" :aria-expanded="expanded" aria-controls="dv-revision-content" @click="expanded = !expanded">
       <span class="dv-revision-compacta-icono" aria-hidden="true"><Check :size="18" /></span>
-      <span><strong>1. Revisión técnica completada</strong><small>{{ completed }} de {{ state.steps.length }} especialidades dieron conformidad</small></span>
+      <span><strong>Revisión técnica completada</strong><small>{{ completed }} de {{ state.steps.length }} especialidades dieron conformidad</small></span>
       <span class="dv-revision-compacta-accion">{{ expanded ? 'Ocultar recorrido' : 'Ver recorrido' }}</span><ChevronDown :size="16" class="dv-revision-chevron" :class="{ open: expanded }" aria-hidden="true" />
     </Button>
     <section v-if="state.steps.length && expanded" id="dv-revision-content" class="dv-seguimiento" aria-labelledby="dv-seguimiento-titulo">
       <div class="dv-tracking-header">
-        <div class="dv-section-heading"><span class="dv-eyebrow">ETAPA 1 · REVISIÓN TÉCNICA</span><h2 id="dv-seguimiento-titulo">{{ state.phase < 3 ? `Revisiones de la versión ${state.version}` : 'Recorrido de revisión' }}</h2><p>Las especialidades revisan en paralelo. Las observaciones se reúnen al finalizar todas las revisiones; si todas dan conformidad, el documento pasa a firma.</p></div>
+        <div class="dv-section-heading"><span class="dv-eyebrow">REVISIÓN TÉCNICA</span><h2 id="dv-seguimiento-titulo">{{ state.phase < 3 ? `Revisiones de la versión ${state.version}` : 'Recorrido de revisión' }}</h2><p>Las especialidades revisan en paralelo. Las observaciones se reúnen al finalizar todas las revisiones; si todas dan conformidad, el documento pasa a firma.</p></div>
         <div class="dv-avance"><span class="dv-avance-anillo" :style="{ '--dv-avance': `${progress}%` }" aria-hidden="true"><strong>{{ completed }}<small>/{{ state.steps.length }}</small></strong></span><div><strong>{{ completed }} de {{ state.steps.length }} revisiones conformes</strong><progress :value="completed" :max="state.steps.length" aria-label="Revisiones conformes" /></div></div>
       </div>
       <ol class="dv-revisiones" :class="{ 'dv-revisiones-unica': state.steps.length === 1 }" :style="{ '--dv-etapas': state.steps.length }">
@@ -79,4 +79,11 @@ function statusLabel(step) { return step.current ? 'Por revisar' : step.status =
 .dv-revision-vue--single .dv-tracking-nota{text-align:center}
 @media(max-width:700px){.dv-revision-vue .dv-revisiones{grid-auto-columns:minmax(220px,80%);grid-auto-flow:column;grid-template-columns:none;scroll-snap-type:x proximity}.dv-revision-vue .dv-revision{scroll-snap-align:start}}
 @media(max-width:700px){.dv-revision-vue--single .dv-revisiones-unica{display:grid;grid-auto-flow:row;grid-template-columns:minmax(0,1fr)}.dv-documento .dv-revision-vue--single .dv-revisiones-unica .dv-revision{grid-template-columns:40px minmax(0,1fr);gap:10px}.dv-documento .dv-revision-vue--single .dv-revisiones-unica .dv-revision-marker{width:40px;height:40px}}
+.dv-tracking-header {
+  padding: clamp(14px, 2vw, 22px);
+  border-radius: 12px;
+  background: #d5e4f1;
+  color: #19374a;
+}
+.dv-tracking-header :is(h2, p, .dv-eyebrow, .dv-final-files__eyebrow) { color: #19374a; }
 </style>

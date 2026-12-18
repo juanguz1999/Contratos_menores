@@ -39,6 +39,9 @@ onBeforeUnmount(() => window.removeEventListener('documento:navigate', onNavigat
 </template>
 
 <style scoped>
+.dv-consulta-vue__toggle.p-button { background: #c6e5e2; color: #19374a; }
+.dv-consulta-vue__toggle.p-button:is(:hover, :focus-visible) { background: #afd9d5; }
+.dv-consulta-vue__toggle :is(strong, small) { color: #19374a; }
 .dv-consulta-intro,.dv-consulta-next{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 20px;border-top:1px solid var(--c-border)}
 .dv-consulta-intro{display:grid;justify-content:start;background:var(--success-bg)}
 .dv-consulta-intro strong{color:var(--c-brand-text)}

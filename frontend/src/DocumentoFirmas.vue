@@ -28,12 +28,12 @@ function statusLabel(step, index) {
   <section id="firma-tdr" class="card ux-firma-seccion dv-firma-principal dv-signatures" :class="{ 'dv-firma-completa': complete }" aria-labelledby="dv-signatures-title">
     <Button v-if="complete" type="button" severity="secondary" outlined class="card dv-revision-compacta dv-revision-compacta-vue dv-signatures__complete-toggle" :aria-expanded="expanded" aria-controls="dv-firma-pasos-vue" @click="expanded = !expanded">
       <span class="dv-revision-compacta-icono" aria-hidden="true"><Check :size="18" /></span>
-      <span><strong id="dv-signatures-title">2. Firmas del documento completadas</strong><small>{{ signed }} de {{ state.steps.length }} firmas registradas</small></span>
+      <span><strong id="dv-signatures-title">Firmas del documento completadas</strong><small>{{ signed }} de {{ state.steps.length }} firmas registradas</small></span>
       <span class="dv-revision-compacta-accion">{{ expanded ? 'Ocultar firmantes' : 'Ver firmantes' }}</span><ChevronDown :size="16" class="dv-revision-chevron" :class="{ open: expanded }" aria-hidden="true" />
     </Button>
     <div v-else class="dv-signatures__header">
       <div class="dv-signatures__heading">
-        <span class="dv-eyebrow">ETAPA 2 · FIRMA DIGITAL</span>
+        <span class="dv-eyebrow">FIRMA DIGITAL</span>
         <h2 id="dv-signatures-title">{{ complete ? 'Firmas del documento completadas' : 'Firmas del documento principal' }}</h2>
         <p>{{ documentName }} · {{ state.code }}. Las firmas se realizan en el orden mostrado.</p>
       </div>
@@ -92,4 +92,11 @@ function statusLabel(step, index) {
 @media(max-width:950px){.dv-signatures__header{align-items:flex-start;flex-direction:column}.dv-signatures__header-right{width:100%;justify-content:space-between}.dv-documento .dv-signatures .dv-signatures__steps{gap:10px}.dv-signatures__card{padding-inline:12px}.dv-signatures__card-top{margin-inline:-12px;padding-inline:12px}}
 @media(max-width:700px){.dv-signatures__header,.dv-signatures__body{padding:16px}.dv-signatures__document :deep(.dv-pdf-visor){height:70vh;min-height:400px}.dv-documento .dv-signatures .dv-signatures__steps,.dv-documento .dv-signatures .dv-signatures__steps--single{grid-template-columns:1fr;gap:12px}.dv-signatures__step{display:grid;grid-template-columns:42px minmax(0,1fr);align-items:center;gap:10px}.dv-signatures__step:not(:last-child)::after{top:42px;left:20px;width:2px;height:calc(100% + 12px)}.dv-signatures__marker{width:42px;height:42px;margin:0}.dv-signatures__card{min-height:0}.dv-signatures__footer{align-items:stretch;flex-direction:column}.dv-signatures__actions{justify-content:flex-start}}
 @media(max-width:420px){.dv-signatures__header-right{align-items:flex-start;flex-direction:column;gap:5px}.dv-signatures__progress{min-width:0}}
+.dv-signatures__header {
+  padding: clamp(14px, 2vw, 22px);
+  border-radius: 12px;
+  background: #c6e5e2;
+  color: #19374a;
+}
+.dv-signatures__header :is(h2, p, .dv-eyebrow, .dv-final-files__eyebrow) { color: #19374a; }
 </style>
