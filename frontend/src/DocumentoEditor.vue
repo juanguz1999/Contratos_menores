@@ -13,6 +13,7 @@ import DocumentoEditableTable from './DocumentoEditableTable.vue';
 import DocumentoReviewSections from './DocumentoReviewSections.vue';
 import DocumentoEditorIntro from './DocumentoEditorIntro.vue';
 import DocumentoWordActions from './DocumentoWordActions.vue';
+import DocumentoLoadingDialog from './DocumentoLoadingDialog.vue';
 const DocumentoWordEditor = defineAsyncComponent(() => import('./DocumentoWordEditor.vue'));
 import { richFields } from './documentRichFields.js';
 import { inlineRichText } from './documentRichCodec.js';
@@ -34,10 +35,18 @@ const tipo = ref(c.datos.tipo || 'TDR');
 const stepIds = ['inicio', 'objeto', 'entrega', 'condiciones', 'envio'];
 const initialStep = stepIds.indexOf(location.hash.replace(/^#paso-/, ''));
 const step = ref(Math.max(0, initialStep)), allSections = ref(false), preview = ref(false), reviewed = ref(false);
+const visitedSteps = ref(new Set([step.value]));
+watch(step, index => visitedSteps.value.add(index));
+watch(allSections, expanded => { if (expanded) [0, 1, 2, 3].forEach(index => visitedSteps.value.add(index)); });
 const responsePrompt = 'Explique cómo atendió la observación';
 const responseDialog = ref(!!c.observado && c.error === responsePrompt);
 const responseError = ref(false);
 const busy = ref(false), aiBusy = ref(false), message = ref(c.error === responsePrompt ? '' : c.error || ''), aiMessage = ref('');
+const busyTitle = ref('Guardando borrador');
+const navigationBusy = ref(false);
+const operationBusy = computed(() => busy.value || aiBusy.value || !!exportBusy.value || navigationBusy.value);
+const operationTitle = computed(() => navigationBusy.value ? 'Abriendo apartados del documento' : busy.value ? busyTitle.value : exportBusy.value
+  ? `Preparando descarga ${exportBusy.value === 'word' ? 'Word' : 'PDF'}` : 'Preparando asistencia con IA');
 const response = ref(c.datos.respuesta || '');
 const chief = ref(String(c.datos.jefe_area_id || ''));
 const needsChief = (c.firma_roles || []).includes('JEFE_AREA');
@@ -54,10 +63,11 @@ const highlightedField = ref('');
 let highlightTimer = null;
 const form = ref(null);
 const wordOpen = ref(false), discardWord = ref(false), confirmWordReset = ref(false);
+const pendingField = ref('');
 const wordDocument = ref({ tid: c.tid, edition: Number(c.edicion) });
 const protectWord = computed(() => c.word_editado && !discardWord.value);
 function openWord() {
-  if (!c.word_editor_disponible || busy.value || aiBusy.value) return;
+  if (!c.word_editor_disponible || operationBusy.value) return;
   if (dirty.value || discardWord.value || !c.tid) {
     submit('guardar', true);
   } else showWord();
@@ -160,7 +170,7 @@ function restoreRecovery() {
   recovery.value = null; dirty.value = true; saveRecovery();
 }
 function discardRecovery() { draftStore.discard(); recovery.value = null; recoveryStatus.value = ''; }
-watch(tipo, next => { values.tipo = next; step.value = 0; allSections.value = false; });
+watch(tipo, next => { values.tipo = next; step.value = 0; allSections.value = false; visitedSteps.value = new Set([0]); });
 function rows(key) {
   if (!Array.isArray(values[key]) || !values[key].length) values[key] = [Array(c.columnas[tipo.value][key].length).fill('')];
   return values[key];
@@ -241,7 +251,18 @@ function previewTableTitle(section, index) {
   const previous = previewRows(section)[index - 1];
   return !previous?.startsWith('## ');
 }
-function go(index) { step.value = index; allSections.value = false; window.scrollTo({ top: 0, behavior: 'smooth' }); }
+async function go(index, expand = false) {
+  if (operationBusy.value) return;
+  navigationBusy.value = true;
+  try {
+    await nextTick();
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    step.value = index;
+    allSections.value = expand;
+    await nextTick();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  } finally { navigationBusy.value = false; }
+}
 function focusField(key) {
   if (!key || key === 'general' || key === 'dt-respuesta') {
     step.value = 4;
@@ -251,20 +272,36 @@ function focusField(key) {
   }
   const found = sections.value.find(section => section[2].includes(key));
   if (!found) return;
+  if (protectWord.value) {
+    pendingField.value = key;
+    confirmWordReset.value = true;
+    return;
+  }
   const index = steps.findIndex(item => item.keys.includes(found[0]));
   if (index < 0) return;
   step.value = index;
   allSections.value = false;
   highlightedField.value = '';
   clearTimeout(highlightTimer);
-  nextTick(() => {
+  nextTick(async () => {
+    await nextTick();
     const element = [...document.querySelectorAll('[data-field-key]')].find(node => node.dataset.fieldKey === key);
-    const input = element?.querySelector('.de-rich__content, input, textarea, select');
+    const input = element?.querySelector('.de-rich__content, input:not([type="hidden"]), textarea, select');
     highlightedField.value = key;
     input?.focus({ preventScroll: true });
     element?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     highlightTimer = setTimeout(() => { highlightedField.value = ''; }, 3200);
   });
+}
+function editForm() {
+  discardWord.value = true;
+  confirmWordReset.value = false;
+  changed();
+}
+function focusPendingField() {
+  const key = pendingField.value;
+  pendingField.value = '';
+  if (key) focusField(key);
 }
 function validate() {
   const errors = [];
@@ -287,6 +324,7 @@ function validate() {
   return errors;
 }
 function submit(action, openAfterSave = false) {
+  if (operationBusy.value) return;
   message.value = '';
   if (firstInputError.value) { message.value = firstInputError.value.message; focusField(firstInputError.value.key); return; }
   if (action === 'enviar') {
@@ -304,10 +342,12 @@ function continueWithResponse() {
   submit('enviar');
 }
 async function post(action, openAfterSave = false) {
-  if (busy.value) return;
+  if (operationBusy.value) return;
   saveRecovery();
   busy.value = true;
+  busyTitle.value = action === 'enviar' ? 'Enviando documento a revisión' : 'Guardando borrador';
   try {
+    await nextTick();
     await verifyEditorSession(c.autor_id);
     form.value.querySelector('[name="accion"]').value = action;
     form.value.querySelector('[name="revision_confirmada"]').value = action === 'enviar' ? '1' : '';
@@ -327,7 +367,7 @@ async function post(action, openAfterSave = false) {
   }
 }
 async function suggest() {
-  if (!completionEnabled || !c.ia_disponible || !canAi.value || aiBusy.value) return;
+  if (!completionEnabled || !c.ia_disponible || !canAi.value || operationBusy.value) return;
   aiBusy.value = true; aiMessage.value = 'Preparando la propuesta…';
   let applied = 0;
   try {
@@ -367,6 +407,7 @@ async function loadReviewAi() {
 async function currentDocument(format) {
   const response = await fetch(`/tdr-eett/editor/descargar/${format}`, {
     method: 'POST', credentials: 'same-origin', body: new FormData(form.value),
+    signal: AbortSignal.timeout(60000),
   });
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
@@ -383,7 +424,7 @@ async function currentDocument(format) {
   return blob;
 }
 async function downloadDocument(format) {
-  if (exportBusy.value) return;
+  if (operationBusy.value) return;
   exportBusy.value = format; exportError.value = ''; exportErrorVisible.value = false;
   try {
     const blob = await currentDocument(format);
@@ -393,7 +434,8 @@ async function downloadDocument(format) {
     document.body.append(link); link.click(); link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 30000);
   } catch (error) {
-    exportError.value = error.message;
+    exportError.value = ['AbortError', 'TimeoutError'].includes(error.name)
+      ? 'La descarga está tardando demasiado. Sus datos siguen en el formulario; vuelva a intentar.' : error.message;
     exportErrorField.value = error.field || '';
     exportErrorFormat.value = format;
     exportErrorVisible.value = true;
@@ -401,7 +443,7 @@ async function downloadDocument(format) {
   finally { exportBusy.value = ''; }
 }
 async function startReviewAi() {
-  if (!c.ia_disponible || aiBusy.value) return;
+  if (!c.ia_disponible || operationBusy.value) return;
   reviewAiError.value = '';
   clearTimeout(reviewPoll);
   reviewAi.value = null;
@@ -411,13 +453,14 @@ async function startReviewAi() {
     const data = new FormData();
     data.set('tipo_documento', tipo.value);
     data.set('file', new File([pdf], `${tipo.value}_borrador_actual.pdf`, { type: 'application/pdf' }));
-    const response = await fetch('/tdr-eett/revision-ia-previa', { method: 'POST', credentials: 'same-origin', body: data });
+    const response = await fetch('/tdr-eett/revision-ia-previa', { method: 'POST', credentials: 'same-origin', body: data, signal: AbortSignal.timeout(60000) });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || 'No se pudo iniciar la revisión.');
     reviewAi.value = result;
     reviewToken.value = result.token;
     clearTimeout(reviewPoll); reviewPoll = setTimeout(loadReviewAi, 4000);
-  } catch (error) { reviewAiError.value = error.message; }
+  } catch (error) { reviewAiError.value = ['AbortError', 'TimeoutError'].includes(error.name)
+    ? 'La preparación está tardando demasiado. Sus datos siguen aquí; vuelva a intentar.' : error.message; }
   finally { aiBusy.value = false; }
 }
 onMounted(async () => {
@@ -432,7 +475,10 @@ onMounted(async () => {
   const index = stepIds.indexOf(hash.replace(/^paso-/, ''));
   if (index >= 0) step.value = index;
   else if (hash && (allKeys.value.includes(hash) || hash === 'dt-respuesta')) focusField(hash);
-  else if (c.observado && c.campo_observado) focusField(c.campo_observado);
+  else if (c.observado && c.campo_observado) {
+    if (protectWord.value) step.value = 4;
+    else focusField(c.campo_observado);
+  }
   if (c.word_editor_disponible && c.tid && new URLSearchParams(location.search).get('word') === '1') {
     step.value = 4;
     wordOpen.value = true;
@@ -461,7 +507,7 @@ onBeforeUnmount(() => { saveRecovery(); window.removeEventListener('beforeunload
       </div>
       <Button v-if="c.campo_observado && c.campo_observado !== 'general'" type="button" class="de-correction-banner__action" severity="secondary" outlined @click="focusField(c.campo_observado)"><span>Ir al campo observado</span><ArrowRight :size="16" aria-hidden="true" /></Button>
     </section>
-    <form ref="form" action="/documentos-tecnicos/guardar" method="post" :inert="busy" :aria-busy="busy" novalidate @submit.prevent="submit('guardar')">
+    <form ref="form" action="/documentos-tecnicos/guardar" method="post" :inert="operationBusy" :aria-busy="operationBusy" novalidate @submit.prevent="submit('guardar')">
       <input type="hidden" name="abrir_word" value=""><input type="hidden" name="descartar_word" :value="discardWord ? '1' : ''">
       <input type="hidden" name="accion" value="guardar"><input type="hidden" name="revision_previa" value="1"><input type="hidden" name="revision_confirmada" value=""><input type="hidden" name="paso_ui" :value="stepIds[step]"><input type="hidden" name="tid" :value="c.tid || ''"><input type="hidden" name="edicion" :value="c.edicion"><input type="hidden" name="clave" :value="creationKey"><input type="hidden" name="dias" :value="c.revision[tipo].dias"><input type="hidden" name="revisar_ssoma" :value="c.revision[tipo].revisar_ssoma ? '1' : '0'"><input type="hidden" name="jefe_area_id" :value="chief"><input type="hidden" name="respuesta" :value="response">
       <div class="de-type"><div><strong>Tipo de documento</strong><span>Elija según el objeto de contratación.</span></div><div class="de-type__choices"><button type="button" :class="{active: tipo === 'TDR'}" :disabled="!!c.tid" @click="tipo = 'TDR'"><b>TDR</b><small>Servicios</small></button><button type="button" :class="{active: tipo === 'EETT'}" :disabled="!!c.tid" @click="tipo = 'EETT'"><b>EETT</b><small>Bienes</small></button></div><input type="hidden" name="tipo" :value="tipo"></div>
@@ -470,8 +516,8 @@ onBeforeUnmount(() => { saveRecovery(); window.removeEventListener('beforeunload
       <nav class="de-steps" aria-label="Pasos de elaboración"><button v-for="(item, index) in steps" :key="item.name" type="button" :class="{active: step === index}" :aria-current="step === index ? 'step' : undefined" @click="go(index)"><span>{{ index + 1 }}</span><strong>{{ item.name }}</strong><small>{{ item.detail }}</small></button></nav>
       <div class="de-layout">
         <main class="de-panel">
-          <div class="de-panel__head"><div><span class="de-eyebrow">{{ step < 4 ? `PASO ${step + 1} DE 4` : 'COMPROBACIÓN FINAL' }}</span><h2>{{ steps[step].name }}</h2><p>{{ steps[step].detail }}</p></div><Button v-if="step < 4" :label="allSections ? 'Ver por pasos' : 'Ver todo'" severity="secondary" outlined size="small" @click="allSections = !allSections" /></div>
-          <DocumentoWordActions v-if="step === 4 && (protectWord || c.word_editor_disponible)"
+          <div class="de-panel__head"><div><span class="de-eyebrow">{{ step < 4 ? `PASO ${step + 1} DE 4` : 'COMPROBACIÓN FINAL' }}</span><h2>{{ steps[step].name }}</h2><p>{{ steps[step].detail }}</p></div><Button v-if="step < 4" :label="allSections ? 'Ver por pasos' : 'Ver todo'" severity="secondary" outlined size="small" @click="go(step, !allSections)" /></div>
+          <DocumentoWordActions v-if="protectWord || (step === 4 && c.word_editor_disponible)"
             :manual="protectWord" :available="!!c.word_editor_disponible" :busy="busy || aiBusy || !!exportBusy"
             @edit="openWord" @reset="confirmWordReset = true" />
           <div v-show="step < 4" :inert="protectWord" :aria-disabled="protectWord || undefined"><div v-if="completionEnabled && step > 0 && !allSections" class="de-assist"><div><strong>Asistencia para este paso</strong><p>La IA propone contenido para campos vacíos. Revíselo antes de guardar.</p></div><Button type="button" label="Completar con IA" :disabled="!canAi || !c.ia_disponible || aiBusy" :loading="aiBusy" @click="suggest" /></div><p v-if="completionEnabled && aiMessage" class="de-ai-message" role="status">{{ aiMessage }}</p>
@@ -480,7 +526,7 @@ onBeforeUnmount(() => { saveRecovery(); window.removeEventListener('beforeunload
               <div class="de-fields" :class="{'de-fields--general': section[0] === 'generales'}"><div v-for="key in section[2].filter(key => !fixedKeys(section[0]).has(key))" :key="key" :data-field-key="key" class="de-field" :class="{'de-field--wide': !shortFields.has(key) || tableFields.has(key), 'de-field--rich': richFields.has(key), 'de-field--flash': highlightedField === key, 'de-field--invalid': fieldError(key) || (tableFields.has(key) && rows(key).some((row, ri) => row.some((_, ci) => cellError(key, ri, ci))))}"><label :for="key">{{ c.etiquetas[key] }}</label>
                 <DocumentoEditableTable v-if="tableFields.has(key)" :field="key" :label="c.etiquetas[key]" :columns="c.columnas[tipo][key]" :rows="rows(key)" :numbered="!!c.tablas_numeradas?.[tipo]?.includes(key)" :can-add="rows(key).length < 150" :cell-error="(ri, ci) => cellError(key, ri, ci)" @update-cell="(ri, ci, value) => values[key][ri][ci] = value" @add="addRow(key)" @remove="removeRow(key, $event)" />
                 <template v-else-if="key === 'area_usuaria'"><select :id="key" v-model="values[key]" :name="key"><option value="">Seleccione un área</option><option v-for="area in c.areas" :key="area.valor" :value="area.valor">{{ area.etiqueta }}</option></select></template>
-                <template v-else-if="richFields.has(key)"><DocumentoRichField :id="key" v-model="values[key]" :label="c.etiquetas[key]" /><input type="hidden" :name="key" :value="values[key] || ''"></template>
+                <template v-else-if="richFields.has(key)"><DocumentoRichField v-if="visitedSteps.has(group.index)" :id="key" v-model="values[key]" :label="c.etiquetas[key]" /><input type="hidden" :name="key" :value="values[key] || ''"></template>
                 <InputText v-else-if="shortFields.has(key) || numericFields.has(key)" :id="key" v-model="values[key]" :name="key" :type="'text'" :maxlength="numericFields.has(key) ? undefined : 500" :min="numericFields.has(key) ? 1 : undefined" :max="numericFields.has(key) ? 3650 : undefined" :step="numericFields.has(key) ? 1 : undefined" :inputmode="numericFields.has(key) ? 'numeric' : key === 'monto' ? 'decimal' : undefined" :aria-invalid="!!fieldError(key)" :aria-describedby="fieldError(key) ? `${key}-error` : undefined" :class="{ 'de-input-invalid': fieldError(key) }" />
                 <Textarea v-else :id="key" v-model="values[key]" :name="key" rows="4" maxlength="12000" autoResize />
                 <small v-if="fieldError(key)" :id="`${key}-error`" class="de-field__error" role="alert">{{ fieldError(key) }}</small><small v-else-if="key !== 'area_usuaria'" class="de-field__format">{{ formatHint(key) }}</small>
@@ -500,9 +546,9 @@ onBeforeUnmount(() => { saveRecovery(); window.removeEventListener('beforeunload
         </main></div>
     </form>
     <DocumentoWordEditor v-if="wordOpen" :tid="wordDocument.tid" :edition="wordDocument.edition" :user="Number(c.autor_id)" @closed="closeWord" @saved="closeWord" />
-    <Dialog v-model:visible="confirmWordReset" modal header="Volver al formulario" :style="{ width: 'min(520px, 94vw)' }">
+    <Dialog v-model:visible="confirmWordReset" modal header="Volver al formulario" :style="{ width: 'min(520px, 94vw)' }" @after-hide="discardWord ? focusPendingField() : pendingField = ''">
       <p>Al guardar, el documento se generará de nuevo desde los campos del formulario. Los cambios realizados directamente en Word dejarán de usarse; su copia anterior permanecerá en el historial.</p>
-      <template #footer><Button type="button" label="Conservar Word editado" severity="secondary" outlined @click="confirmWordReset = false" /><Button type="button" label="Editar desde el formulario" @click="discardWord = true; confirmWordReset = false; changed()" /></template>
+      <template #footer><Button type="button" label="Conservar Word editado" severity="secondary" outlined @click="confirmWordReset = false; pendingField = ''" /><Button type="button" label="Editar desde el formulario" @click="editForm" /></template>
     </Dialog>
     <Dialog v-model:visible="responseDialog" modal class="de-response-dialog" :style="{ width: 'min(600px, 94vw)' }" @show="nextTick(() => document.getElementById('respuesta-modal')?.focus())">
       <template #header><div class="de-response-dialog__header"><span class="de-response-dialog__header-icon" aria-hidden="true"><MessageSquareWarning :size="22" /></span><div><span class="de-response-dialog__eyebrow">DOCUMENTO OBSERVADO</span><h2>Explique cómo atendió la observación</h2><p>Describa el cambio realizado antes de volver a enviar el documento.</p></div></div></template>
@@ -530,13 +576,14 @@ onBeforeUnmount(() => { saveRecovery(); window.removeEventListener('beforeunload
       </div>
       <template #footer><Button type="button" label="Seguir revisando" severity="secondary" outlined @click="preview = false" /><Button type="button" label="Confirmar y enviar" :disabled="!reviewed || busy" :loading="busy" @click="post('enviar')" /></template>
     </Dialog>
-    <Dialog v-model:visible="exportErrorVisible" modal :header="`No se pudo descargar el ${exportErrorFormat === 'pdf' ? 'PDF' : 'Word'}`" class="de-export-error-dialog" :style="{ width: 'min(520px, 94vw)' }">
+    <Dialog v-model:visible="exportErrorVisible" modal :header="`No se pudo descargar el ${exportErrorFormat === 'pdf' ? 'PDF' : 'Word'}`" class="de-export-error-dialog" :style="{ width: 'min(520px, 94vw)' }" @after-hide="focusPendingField">
       <div class="de-export-error-dialog__content" role="alert">
         <span class="de-export-error-dialog__icon" aria-hidden="true"><AlertCircle :size="25" /></span>
         <div><strong>{{ exportErrorField ? 'Hay un dato que necesita corregir' : 'No pudimos generar el documento' }}</strong><p>{{ exportError }}</p><small v-if="exportErrorField">Corrija ese dato y vuelva a descargar el documento. Lo que escribió permanece en el formulario.</small><small v-else>Sus datos permanecen en el formulario. Puede volver a intentarlo.</small></div>
       </div>
-      <template #footer><Button type="button" :label="exportErrorField ? 'Cerrar' : 'Entendido'" severity="secondary" outlined @click="exportErrorVisible = false" /><Button v-if="exportErrorField" type="button" label="Ir al campo" @click="exportErrorVisible = false; focusField(exportErrorField)" /></template>
+      <template #footer><Button type="button" :label="exportErrorField ? 'Cerrar' : 'Entendido'" severity="secondary" outlined @click="exportErrorVisible = false" /><Button v-if="exportErrorField" type="button" label="Ir al campo" @click="pendingField = exportErrorField; exportErrorVisible = false" /></template>
     </Dialog>
+    <DocumentoLoadingDialog :visible="operationBusy" :title="operationTitle" />
   </div>
 </template>
 
