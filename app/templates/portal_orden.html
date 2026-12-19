@@ -9,19 +9,19 @@
   <link rel="stylesheet" href="/static/design-system.css?v={{ static_version('design-system.css') }}">
   <style>
     .orden-portal{max-width:960px;margin:36px auto;padding:0 20px 64px}
-    .orden-portal__hero{background:linear-gradient(120deg,#e9f7f4,#fff);border:1px solid #c8e4dd;border-radius:18px;padding:28px;margin-bottom:20px}
-    .orden-portal__hero h1{margin:7px 0;font-size:clamp(24px,3vw,34px);color:#10243b}
-    .orden-portal__hero p{margin:7px 0;color:#4d647d}
-    .orden-portal__card{background:#fff;border:1px solid #d9e2ed;border-radius:16px;padding:24px;margin-top:18px;box-shadow:0 4px 18px #10243b0b}
-    .orden-portal__card h2{margin:0 0 10px;font-size:21px;color:#10243b}
+    .orden-portal__hero{background:var(--c-surface-2);border:1px solid var(--c-border);border-radius:18px;padding:28px;margin-bottom:20px}
+    .orden-portal__hero h1{margin:7px 0;font-size:clamp(24px,3vw,34px);color:var(--c-text)}
+    .orden-portal__hero p{margin:7px 0;color:var(--c-text-2)}
+    .orden-portal__card{background:var(--c-surface);border:1px solid var(--c-border);border-radius:16px;padding:24px;margin-top:18px;box-shadow:0 4px 18px #10243b0b}
+    .orden-portal__card h2{margin:0 0 10px;font-size:21px;color:var(--c-text)}
     .orden-portal__card p{line-height:1.55}
     .orden-portal__actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:20px 0}
-    .orden-portal__deadline{display:inline-block;background:#e8f5f1;color:#056b5b;border-radius:999px;padding:8px 13px;font-weight:700}
+    .orden-portal__deadline{display:inline-block;background:var(--success-bg);color:var(--success-fg);border-radius:999px;padding:8px 13px;font-weight:700}
     .orden-portal__form{display:grid;gap:13px;max-width:650px}
     .orden-portal__form label{font-weight:700}
-    .orden-portal__form input{width:100%;min-height:44px;padding:10px 12px;border:1px solid #aebed0;border-radius:9px;font:inherit}
+    .orden-portal__form input{width:100%;min-height:44px;padding:10px 12px;border:1px solid var(--c-border);background:var(--c-surface);color:var(--c-text);border-radius:9px;font:inherit}
     .orden-portal__form button{justify-self:start}
-    .orden-portal__hint{color:#58708b;font-size:14px}
+    .orden-portal__hint{color:var(--c-muted);font-size:14px}
   </style>
 </head>
 <body class="portal">

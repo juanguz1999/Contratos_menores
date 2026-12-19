@@ -55,8 +55,8 @@ if (mobile) {
   if (!selected) return;
   const current = ++generation;
   if (rendering) { rendering.cancel(); rendering = null; }
-  if (loading) { loading.destroy(); loading = null; }
-  if (documentPdf) { documentPdf.destroy(); documentPdf = null; }
+  if (loading) { loading.destroy().catch(() => {}); loading = null; }
+  if (documentPdf) { documentPdf.destroy().catch(() => {}); documentPdf = null; }
   canvas.width = 0;
   page = 1; zoom = 1;
   error.hidden = true;
@@ -66,7 +66,7 @@ if (mobile) {
   try {
    loading = pdfjs.getDocument({url:selected.dataset.pdfUrl, withCredentials:true});
    const pdf = await loading.promise;
-   if (current !== generation) { pdf.destroy(); return; }
+   if (current !== generation) { pdf.destroy().catch(() => {}); return; }
    documentPdf = pdf;
    update();
    await draw();
@@ -88,7 +88,7 @@ if (mobile) {
  more.addEventListener('click', () => { zoom = Math.min(3, +(zoom + .25).toFixed(2)); update(); draw(); });
  fit.addEventListener('click', () => { zoom = 1; update(); draw(); });
  tabs.forEach(tab => tab.addEventListener('click', () => queueMicrotask(load)));
- media.addEventListener('change', event => { if (event.matches) load(); else if (loading) loading.destroy(); });
+ media.addEventListener('change', event => { if (event.matches) load(); else if (loading) loading.destroy().catch(() => {}); });
  window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(draw, 160); });
  window.addEventListener('pdfviewerresize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(draw, 60); });
  if (media.matches) load();

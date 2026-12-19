@@ -733,7 +733,7 @@
     "statusLabel": e.estado_texto or (estado | estado_label),
     "statusTone": e.estado_color if e.estado_texto is defined else (estado | estado_clase)} %}
 <section class="summary-detail exp-header exp-header--solid" data-tour="exp-cabecera">
-    <div id="expediente-cabecera-vue" data-state="{{ cabecera_vista | tojson | forceescape }}"></div>
+    <div id="expediente-cabecera-vue" data-state="{{ cabecera_vista | tojson | forceescape }}"><span class="status {{ cabecera_vista.statusTone }}">{{ cabecera_vista.statusLabel }}</span></div>
     <div id="expediente-creador-vue" data-state="{{ creador_vista | tojson | forceescape }}"></div>
 
     <!-- Avance del expediente -->

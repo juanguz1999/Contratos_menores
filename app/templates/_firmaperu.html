@@ -11,7 +11,7 @@
 <div id="addComponent" style="display:none;"></div>
 {% if "firmaperu" in metodos %}
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-<script>var jqFirmaPeru = jQuery.noConflict(true);</script>
+<script>var jqFirmaPeru = window.jQuery ? window.jQuery.noConflict(true) : null;</script>
 <script src="https://apps.firmaperu.gob.pe/web/clienteweb/firmaperu.min.js"></script>
 {% endif %}
 {% if "refirma" in metodos %}

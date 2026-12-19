@@ -11,6 +11,10 @@ from app.routes.web.orden import _fecha_devolucion
 
 
 class PlazoDevolucionOrden(unittest.TestCase):
+    def setUp(self):
+        from app.template_filters import registrar
+        registrar(templates.env)
+
     def test_acepta_hoy_y_futuro(self):
         hoy = date.today()
         self.assertEqual(_fecha_devolucion(hoy.isoformat()), hoy)
@@ -27,6 +31,12 @@ class PlazoDevolucionOrden(unittest.TestCase):
         self.assertFalse(_plazo_orden_vencido(None, date(2026, 12, 9)))
         self.assertFalse(_plazo_orden_vencido(limite, limite))
         self.assertTrue(_plazo_orden_vencido(limite, limite + timedelta(days=1)))
+
+    def test_portal_orden_adapta_tarjetas_y_campos_al_tema(self):
+        fuente = templates.env.loader.get_source(templates.env, "portal_orden.html")[0]
+        self.assertIn("background:var(--c-surface);color:var(--c-text)", fuente)
+        self.assertIn("background:var(--c-surface-2)", fuente)
+        self.assertNotIn("background:#fff", fuente)
 
     def test_portal_orden_no_muestra_cotizacion(self):
         plantilla = templates.env.get_template("portal_orden.html")
