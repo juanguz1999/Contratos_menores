@@ -11,7 +11,7 @@ const field = ref('general');
 const observation = ref('');
 const decision = ref(null);
 const notifySsoma = ref(false);
-function selectObservation(event) { decision.value = 'OBSERVADO'; field.value = event.detail?.field || 'general'; }
+function selectObservation(event) { decision.value = 'OBSERVADO'; field.value = props.state.manualWord ? 'general' : event.detail?.field || 'general'; }
 onMounted(() => window.addEventListener('documento:observar', selectObservation));
 onBeforeUnmount(() => window.removeEventListener('documento:observar', selectObservation));
 </script>

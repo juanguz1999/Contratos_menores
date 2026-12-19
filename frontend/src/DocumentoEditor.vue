@@ -584,9 +584,9 @@ onBeforeUnmount(() => { saveRecovery(); window.removeEventListener('beforeunload
     <Dialog v-model:visible="preview" modal header="Confirmar envío a revisión" class="de-send-dialog" :style="{ width: 'min(620px, 96vw)' }">
       <div class="de-send-dialog__body">
         <p class="de-send-dialog__lead">Revise estos datos antes de enviar. Se guardará el contenido actual y comenzará la revisión técnica de su {{ tipo === 'TDR' ? 'TDR de servicios' : 'EETT de bienes' }}.</p>
-        <div class="de-send-dialog__facts">
-          <div class="de-send-dialog__facts--wide"><span>{{ protectWord ? 'Contratación registrada en el formulario' : 'Contratación' }}</span><strong>{{ String(values.denominacion || '').trim() || 'Sin denominación' }}</strong><small v-if="c.codigo">{{ c.codigo }} · {{ tipo }}</small><small v-else>{{ tipo }} · Se asignará un código al guardar</small></div>
-          <div><span>Área usuaria</span><strong>{{ c.areas.find(area => area.valor === values.area_usuaria)?.etiqueta || values.area_usuaria || 'Sin seleccionar' }}</strong></div>
+        <p v-if="protectWord">Se enviará el PDF generado desde el Word guardado. Compruebe en ese PDF la denominación, el área usuaria y el contenido antes de confirmar.</p><div class="de-send-dialog__facts">
+          <div v-if="!protectWord" class="de-send-dialog__facts--wide"><span>{{ protectWord ? 'Contratación registrada en el formulario' : 'Contratación' }}</span><strong>{{ String(values.denominacion || '').trim() || 'Sin denominación' }}</strong><small v-if="c.codigo">{{ c.codigo }} · {{ tipo }}</small><small v-else>{{ tipo }} · Se asignará un código al guardar</small></div>
+          <div v-if="!protectWord"><span>Área usuaria</span><strong>{{ c.areas.find(area => area.valor === values.area_usuaria)?.etiqueta || values.area_usuaria || 'Sin seleccionar' }}</strong></div>
           <div v-if="!protectWord"><span>Contenido completado</span><strong>{{ filled }} de {{ allKeys.length }} apartados</strong></div>
           <div class="de-send-dialog__facts--wide"><span>Jefe seleccionado para la firma posterior</span><strong>{{ chief ? c.jefes.find(j => String(j.id) === chief)?.nombre : 'Sin jefe seleccionado' }}</strong></div>
         </div>

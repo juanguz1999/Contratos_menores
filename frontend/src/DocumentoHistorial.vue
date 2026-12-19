@@ -54,8 +54,8 @@ onBeforeUnmount(() => window.removeEventListener('documento:navigate', onNavigat
                 <a v-if="edition.sent || edition.word" :href="`/documentos-tecnicos/${state.id}/word?edicion=${edition.number}`">Descargar Word conservado</a>
                 <a v-if="edition.providers" :href="`/documentos-tecnicos/${state.id}/proveedores?edicion=${edition.number}`">Ver documento de proveedores</a>
               </div>
-              <p v-if="!edition.changes.length" class="dv-history-empty">{{ edition.word ? 'Este guardado conserva el contenido y el formato de la copia Word. Puede descargarla para consultarla.' : 'No hubo cambios de contenido en este guardado.' }}</p>
-              <details v-for="(change, changeIndex) in edition.changes" :key="changeIndex" class="dv-compact-change">
+              <p v-if="edition.word || !edition.changes.length" class="dv-history-empty">{{ edition.word ? 'Este guardado conserva el contenido y el formato de la copia Word. Puede descargarla para consultarla.' : 'No hubo cambios de contenido en este guardado.' }}</p>
+              <details v-for="(change, changeIndex) in (edition.word ? [] : edition.changes)" :key="changeIndex" class="dv-compact-change">
                 <summary><span>{{ change.label }}</span><span>Ver antes y después</span><ChevronDown :size="15" aria-hidden="true" /></summary>
                 <div class="dv-compact-change__values"><div><small>Antes</small><pre>{{ change.before ?? 'Sin dato' }}</pre></div><div><small>Después</small><pre>{{ change.after ?? 'Sin dato' }}</pre></div></div>
               </details>
