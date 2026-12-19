@@ -127,6 +127,9 @@ def registrar(db: Session, tdr: TdrFirmado, usuario: Usuario, entrada: DecisionR
         raise dt.ErrorDocumento("Indique qué debe corregirse antes de registrar una observación.")
     if tdr.estado != "PENDIENTE_VERIFICACION":
         raise dt.ErrorDocumento("Este documento ya fue validado o devuelto. Actualice la página.")
+    if (entrada.decision == "OBSERVADO" and entrada.campo not in (None, "", "general")
+            and dt.cargar(tdr.datos_json).get("_word_manual")):
+        raise dt.ErrorDocumento("Esta versión se editó en Word. Indique la página o el apartado del PDF en una observación general.")
     dt.reservar_revision(db, tdr, entrada.version)
     db.expire(tdr, ["revision_pasos", "revisiones"])
     personas = [] if dt.pasos_vigentes(tdr) else flujos.pasos(db, "TDR")

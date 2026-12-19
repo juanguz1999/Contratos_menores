@@ -51,6 +51,26 @@ class RevisionParalela(BaseQA):
         self.db.expire_all()
         self.assertEqual([p.estado for p in dt.pasos_vigentes(self.tdr)], ["CONFORME"] * 4)
 
+    def test_word_editado_admite_observacion_en_pdf_y_rechaza_campo_anterior(self):
+        self.tdr.datos_json = dt.serializar({"tipo": "TDR", "numero_cmn": "123",
+                                            "_word_manual": {"archivo": "word_qa.docx"}})
+        self.db.commit()
+        cliente = self.cliente(self.revisores[0].correo)
+        ruta = f"/documentos-tecnicos/{self.tdr.id}"
+        import html
+        import re
+        detalle = cliente.get(ruta)
+        self.assertEqual(detalle.status_code, 200)
+        consulta = json.loads(html.unescape(re.search(
+            r"id=\"documento-consulta-vue\" data-state='([^']+)'", detalle.text)[1]))
+        self.assertTrue(consulta["manualWord"])
+        self.assertEqual(consulta["dataState"]["values"], {})
+        datos = {"version": self.tdr.version, "edicion": self.tdr.edicion, "decision": "OBSERVADO",
+                 "observacion": "Página 1, corrija el CMN 1234.", "campo": "denominacion"}
+        self.assertEqual(cliente.post(ruta + "/revisar", data=datos).status_code, 409)
+        datos["campo"] = "general"
+        self.assertEqual(cliente.post(ruta + "/revisar", data=datos).status_code, 303)
+
     def test_solo_el_rol_pendiente_puede_decidir(self):
         ajeno = self.usuario("GERENTE", "Sin rol de revisión")
         self.assertFalse(dt.puede_revisar(self.tdr, ajeno))

@@ -20,7 +20,7 @@ defineEmits(['edit', 'reset']);
           <span v-if="manual" class="de-word-card__status"><Check :size="13" aria-hidden="true" /> Cambios conservados</span>
         </div>
         <h3>Últimos ajustes antes de enviar</h3>
-        <p>{{ manual ? 'El PDF se generará con sus cambios en Word. Puede seguir editando esta versión.' : 'Revise el documento completo y ajuste el contenido o su presentación en Word.' }}</p>
+        <p>{{ manual ? 'El Word guardado es la versión vigente. Los revisores verán su PDF y podrán indicar la página o el apartado que requiere corrección.' : 'Si guarda cambios en Word, el PDF se generará desde ese archivo. La revisión por campos solo está disponible para las versiones elaboradas desde el formulario.' }}</p>
       </div>
       <Button v-if="available" type="button" class="de-word-card__edit" :disabled="busy" @click="$emit('edit')">
         <span>Editar Word</span><ArrowRight :size="17" aria-hidden="true" />

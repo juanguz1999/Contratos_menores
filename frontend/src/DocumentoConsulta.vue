@@ -33,12 +33,13 @@ onBeforeUnmount(() => window.removeEventListener('documento:navigate', onNavigat
 
 <template>
   <section id="documento-consulta" class="dv-consulta-disclosure dv-consulta-vue">
-    <Button type="button" severity="secondary" text class="dv-consulta-vue__toggle" :aria-expanded="open" aria-controls="dv-consulta-vue-body" @click="toggle"><span class="dv-consulta-disclosure__icon" aria-hidden="true"><FileText :size="19" /></span><span><strong>Consultar documento</strong><small>Abra el PDF o revise los apartados de esta versión.</small></span><span class="dv-consulta-disclosure__action">{{ open ? 'Cerrar consulta' : 'Abrir consulta' }}</span></Button>
-    <div v-if="mounted" v-show="open" id="dv-consulta-vue-body"><div v-if="state.dataState.canReview" class="dv-consulta-intro"><strong>1. Lea el documento</strong><span>Revise el PDF y los apartados registrados. Si encuentra un dato que corregir, use “Observar” junto al campo.</span></div><div class="dv-reading-grid"><DocumentoPdf :state="state.pdfState" /><DocumentoData :state="state.dataState" /></div><div v-if="state.dataState.canReview" class="dv-consulta-next"><span>¿Terminó de comprobar esta versión?</span><a class="btn" href="#revision-documento">Registrar mi decisión</a></div></div>
+    <Button type="button" severity="secondary" text class="dv-consulta-vue__toggle" :aria-expanded="open" aria-controls="dv-consulta-vue-body" @click="toggle"><span class="dv-consulta-disclosure__icon" aria-hidden="true"><FileText :size="19" /></span><span><strong>Consultar documento</strong><small>{{ state.manualWord ? 'Consulte el PDF generado desde el Word editado.' : 'Abra el PDF o revise los apartados de esta versión.' }}</small></span><span class="dv-consulta-disclosure__action">{{ open ? 'Cerrar consulta' : 'Abrir consulta' }}</span></Button>
+    <div v-if="mounted" v-show="open" id="dv-consulta-vue-body"><div v-if="state.dataState.canReview" class="dv-consulta-intro"><strong>1. Lea el documento</strong><span v-if="state.manualWord">Esta versión se editó en Word. Para solicitar un cambio, indique la página o el título del apartado en su observación.</span><span v-else>Revise el PDF y los apartados registrados. Si encuentra un dato que corregir, use “Observar” junto al campo.</span></div><div class="dv-reading-grid" :class="{ 'dv-reading-grid--pdf': state.manualWord }"><DocumentoPdf :state="state.pdfState" /><DocumentoData v-if="!state.manualWord" :state="state.dataState" /></div><div v-if="state.dataState.canReview" class="dv-consulta-next"><span>¿Terminó de comprobar esta versión?</span><a class="btn" href="#revision-documento">Registrar mi decisión</a></div></div>
   </section>
 </template>
 
 <style scoped>
+#dv-consulta-vue-body > .dv-reading-grid--pdf { grid-template-columns: minmax(0, 1fr); }
 .dv-consulta-vue__toggle.p-button { background: var(--c-surface-2); color: var(--c-text); }
 .dv-consulta-vue__toggle.p-button:is(:hover, :focus-visible) { background: var(--c-hover); }
 .dv-consulta-vue__toggle :is(strong, small) { color: var(--c-text); }
