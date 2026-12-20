@@ -305,6 +305,10 @@ class CargaTdr(BaseQA):
         self.assertEqual(self.sql("SELECT COUNT(*) FROM cm.TdrFirmado").scalar(), antes + 1)
         self.assertEqual(self.acciones_tdr(tid), ["CARGA"])
         # Aviso a los analistas (sin flujo: todos) + campana
+        self.assertEqual(self.correos, [])
+        from app.services.documentos_tecnicos import procesar_avisos
+        import anyio
+        anyio.run(anyio.to_thread.run_sync, procesar_avisos)
         self.assertTrue(any(self.analista.correo in c["para"] for c in self.correos))
         notis = self.notificaciones_de(self.analista.id)
         self.assertEqual(len(notis), 1)

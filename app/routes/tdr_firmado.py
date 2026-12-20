@@ -43,9 +43,8 @@ from app.flash import flash
 from app.integrations import graph_directory, graph_mail
 from app.models import Auditoria, FirmaOrden, TdrFirmado, TdrFirmadoRevision, TdrRevisionPaso, TipoDocumento, Usuario, UsuarioRol
 from app.routes.web import _correo_aviso_html, _marcar_expedientes_de_requerimientos, ctx
-from app.routes.web.comun import _reservar_correlativo
 from app.services import cargos_firma, emparejar_tdr, expedientes_area, flujos, gerente_tdr, save_pdf
-from app.services import firma_digital, avisos_ssoma
+from app.services import firma_digital, avisos_ssoma, carga_tdr
 from app.services import firma_orden as fo
 from app.services import revision_documento_ia
 
@@ -91,22 +90,10 @@ def _nombres_tipos_tdr(db: Session) -> dict[str, str]:
 
 
 def _next_codigo(db: Session, tipo: str) -> str:
-    """Correlativo por tipo y año: TDR-2026-000001, EETT-2026-000001."""
-    _reservar_correlativo(db, f"tdr.{tipo}")
-    prefix = f"{tipo}-{datetime.now().year}-"
-    last_code = db.scalar(
-        select(TdrFirmado.codigo)
-        .where(TdrFirmado.codigo.like(f"{prefix}%"))
-        .order_by(TdrFirmado.codigo.desc())
-        .limit(1)
-    )
-    sequence = 1
-    if last_code:
-        try:
-            sequence = int(last_code.rsplit("-", 1)[1]) + 1
-        except (ValueError, IndexError):
-            sequence = 1
-    return f"{prefix}{sequence:06d}"
+    try:
+        return carga_tdr.nuevo_codigo(db, tipo)
+    except carga_tdr.ErrorCarga as error:
+        raise HTTPException(error.status, str(error)) from error
 
 
 def _cargar_tdr(db: Session, tid: int, usuario: Usuario) -> TdrFirmado:
@@ -163,60 +150,13 @@ def _auditar(request: Request, db: Session, usuario: Usuario, tdr: TdrFirmado, e
 
 
 def _revisar_pdf(file: UploadFile) -> bytes:
-    """Comprueba que el archivo sea un PDF dentro del límite de tamaño y
-    devuelve su contenido. Son las mismas reglas que aplica `save_pdf` al
-    guardar, pero antes y con un mensaje que dice qué hacer: la usan la carga
-    y la validación previa al elegir cada archivo (`validar_archivo`)."""
-    if not file.filename or not file.filename.lower().endswith(".pdf"):
-        raise ValueError("Solo se permiten archivos PDF. Elija el documento en formato PDF.")
-    file.file.seek(0)
-    raw = file.file.read()
-    file.file.seek(0)
-    if not raw.startswith(b"%PDF"):
-        raise ValueError(
-            "El archivo no es un PDF válido (puede estar dañado o ser otro formato "
-            "renombrado). Vuelva a exportarlo a PDF y elíjalo de nuevo."
-        )
-    if len(raw) > settings.max_pdf_mb * 1024 * 1024:
-        raise ValueError(
-            f"El PDF pesa {len(raw) / (1024 * 1024):.1f} MB y el máximo es "
-            f"{settings.max_pdf_mb} MB. Redúzcalo (p. ej. escaneando a menor resolución) "
-            "y elíjalo de nuevo."
-        )
-    # `save_pdf` abre el PDF para contar sus páginas: uno dañado fallaría
-    # recién al guardar (con un error genérico), por eso se prueba aquí.
-    try:
-        fitz.open(stream=raw, filetype="pdf").close()
-    except Exception:
-        raise ValueError(
-            "El PDF está dañado y no se puede abrir. Vuelva a generarlo o exportarlo "
-            "a PDF y elíjalo de nuevo."
-        ) from None
-    return raw
+    from app.services.carga_tdr_archivos import leer_pdf
+    return leer_pdf(file)
 
 
 def _validar_firma(file: UploadFile) -> dict:
-    """Revisa el PDF antes de guardarlo y devuelve el análisis de firma.
-
-    El TDR se carga SIN FIRMAR: se firma en el aplicativo cuando ya está
-    validado. Rechaza (ValueError) los archivos que no son PDF o superan el
-    límite y cualquier PDF que ya tenga firma digital. También rechaza los
-    archivos cuya ausencia de firmas no se pueda comprobar.
-    """
-    raw = _revisar_pdf(file)
-
-    analisis = firma_digital.validar_pdf(raw, file.filename)
-    if analisis["estado"] != "SIN_FIRMA":
-        if analisis["estado"] == "NO_VERIFICABLE":
-            raise ValueError(
-                "No se pudo comprobar que el TDR/EETT esté sin firmar. "
-                "Exporte nuevamente el PDF sin firmas digitales e inténtelo de nuevo."
-            )
-        raise ValueError(
-            "No se puede registrar un TDR/EETT que ya contiene firmas digitales. "
-            "Suba el PDF sin firmar; se firmará en el aplicativo después de la validación."
-        )
-    return analisis
+    from app.services.carga_tdr_archivos import validar_sin_firma
+    return validar_sin_firma(file)
 
 
 def _guardar_archivo(file: UploadFile, codigo: str, version: int, fecha_creacion: datetime) -> tuple[str, str, Optional[int]]:
@@ -308,7 +248,7 @@ BANDEJA_POR_PAGINA = 25
 # Clave de sesión con lo escrito en el formulario de carga cuando el PDF fue
 # rechazado (p. ej. sin firma digital), para precargarlo y no perderlo.
 _FORM_PREVIO_KEY = "tdr_firmado_form_previo"
-_CAMPOS_FORM = ("tipo_documento", "denominacion", "area_usuaria", "jefe_area_id")
+_CAMPOS_FORM = ("tipo_documento", "denominacion", "area_usuaria", "jefe_area_id", "clave")
 # Campos del formulario de carga que pueden causar el rechazo; la pantalla
 # pone el foco en el que falló (no siempre en el TDR firmado).
 _CAMPOS_ERROR = {"tipo_documento", "denominacion", "area_usuaria", "jefe_area_id", "file", "proveedores", "informe"}
@@ -785,7 +725,11 @@ def listado(
     tipos_carga = _tipos_tdr(db, solo_activos=True)
     if upload_only and not puede_cargar:
         return RedirectResponse(url="/tdr-eett", status_code=303)
+    requisitos_carga = carga_tdr.requisitos_firma(db)
     vue_state = {
+        "uploadKey": previo.get("clave") or secrets.token_urlsafe(24),
+        "supervisorRequired": requisitos_carga.jefe_requerido,
+        "managerRequired": requisitos_carga.gerente_requerido,
         "uploadOnly": upload_only, "lists": vue_listas, "canUpload": puede_cargar, "showQueue": ve_bandeja,
         "isReviewer": bool(roles & set(ROLES_VALIDAN)),
         "summary": resumen, "filters": {"q": q, "estado": estado, "tipo": tipo},
@@ -812,148 +756,35 @@ def listado(
 
 @router.post("/tdr-eett/subir")
 def subir(
-    request: Request,
-    db: Session = Depends(get_db),
-    tipo_documento: str = Form(""),
-    denominacion: str = Form(...),
-    area_usuaria: Optional[str] = Form(None),
-    jefe_area_id: Optional[str] = Form(None),
-    file: UploadFile = File(...),
-    proveedores: Optional[UploadFile] = File(None),
-    informe: Optional[UploadFile] = File(None),
+    request: Request, db: Session = Depends(get_db),
+    tipo_documento: str = Form(""), denominacion: str = Form(...),
+    area_usuaria: Optional[str] = Form(None), jefe_area_id: Optional[str] = Form(None),
+    file: UploadFile = File(...), proveedores: Optional[UploadFile] = File(None),
+    informe: Optional[UploadFile] = File(None), clave: str = Form(""),
 ):
     usuario = permissions.require_login(request, db)
-    if not permissions.puede_cargar_tdr(usuario):
-        raise HTTPException(
-            status_code=403,
-            detail=(
-                "Su perfil actual no permite cargar TDR/EETT "
-                "sin firmar. Los registra el área usuaria que genera el requerimiento."
-            ),
-        )
-
-    tipo = tipo_documento.strip().upper()
-    denominacion = denominacion.strip()
-    valores = {
-        "tipo_documento": tipo,
-        "denominacion": denominacion,
-        "area_usuaria": area_usuaria,
-        "jefe_area_id": jefe_area_id,
-    }
-    if tipo not in {t.codigo for t in _tipos_tdr(db, solo_activos=True)}:
-        return _rechazar_carga(request, "Indique si el documento es un TDR o unas EETT.", valores, "tipo_documento")
-    if not denominacion:
-        return _rechazar_carga(request, "La denominación de la contratación es obligatoria.", valores, "denominacion")
-    # El área se elige del catálogo vigente de Spring y se guarda con
-    # el nombre mostrado, para que la bandeja de requerimientos la reconozca.
-    area_oficial = areas.canonica(area_usuaria)
-    if area_oficial is None:
-        return _rechazar_carga(request, "Seleccione el área usuaria de la lista.", valores, "area_usuaria")
-    seleccionado = (jefe_area_id or "").strip()
-    if seleccionado:
-        jefe = _jefe_valido(db, int(seleccionado) if seleccionado.isdigit() else None, usuario.id)
-    else:
-        _, jefe = _jefe_entra(db, usuario, crear=True)
-        jefe = _jefe_valido(db, jefe.id, usuario.id) if jefe else None
-    ruta_firma = fo.plantilla_firma(db, "TDR")
-    roles_firma = {rol for _, rol, _, _ in ruta_firma}
-    if fo.FIRMA_JEFE_AREA in roles_firma and jefe is None:
-        return _rechazar_carga(
-            request,
-            "Seleccione al jefe del área usuaria: firma el documento después de usted, cuando esté validado.",
-            valores,
-            "jefe_area_id",
-        )
-    if any(rol == fo.FIRMA_GERENTE_AREA or (paso == 3 and rol == permissions.GERENTE) for paso, rol, _, _ in ruta_firma):
-        gerente, aviso_gerente = gerente_tdr.resolver(db, usuario)
-        if gerente is None:
-            return _rechazar_carga(request, aviso_gerente, valores, "jefe_area_id")
-    # Los PDF subidos usan la misma ruta por roles que los documentos elaborados.
-    # Sin pasos, la ficha anuncia un revisor pero no habilita su decisión.
-    if not flujos.ruta_revision(db, tipo):
-        return _rechazar_carga(
-            request,
-            f"Administración no configuró una ruta de revisión para {tipo}.",
-            valores,
-            "tipo_documento",
-        )
-
+    entrada = carga_tdr.EntradaCarga(
+        tipo=tipo_documento.strip().upper(),
+        denominacion=denominacion.strip(),
+        area=(area_usuaria or "").strip(),
+        jefe=(jefe_area_id or "").strip(),
+        clave=clave,
+    )
+    valores = {"tipo_documento": entrada.tipo, "denominacion": entrada.denominacion,
+               "area_usuaria": entrada.area, "jefe_area_id": entrada.jefe, "clave": clave}
     try:
-        analisis = _validar_firma(file)
+        resultado = carga_tdr.registrar(db, usuario, entrada, file)
+    except carga_tdr.ErrorCarga as error:
+        if error.status in (403, 409):
+            raise HTTPException(error.status, str(error)) from error
+        return _rechazar_carga(request, str(error), valores, error.campo)
     except ValueError as error:
-        return _rechazar_carga(request, str(error), valores, "file")
-
-    origen = organizacion_creadores.consultar(usuario)
-    codigo = _next_codigo(db, tipo)
-    fecha_creacion = datetime.now()
-    try:
-        ruta, sha, tamano = _guardar_archivo(file, codigo, 1, fecha_creacion)
-    except ValueError as error:
-        return _rechazar_carga(request, str(error), valores, "file")
-
-    tdr = TdrFirmado(
-        codigo=codigo,
-        fecha_creacion=fecha_creacion,
-        tipo_documento=tipo,
-        denominacion=denominacion,
-        area_usuaria=area_oficial,
-        # Lo elaboró quien lo sube (firma el paso 1).
-        especialista_firmante=usuario.nombre_completo or usuario.correo,
-        estado="PENDIENTE_VERIFICACION",
-        version=1,
-        nombre_archivo=file.filename,
-        url_archivo=ruta,
-        hash_sha256=sha,
-        tamano_bytes=tamano,
-        firma_estado=analisis["estado"],
-        firma_analisis=json.dumps(analisis, ensure_ascii=False),
-        cargado_por_id=usuario.id,
-        jefe_area_id=jefe.id if jefe else None,
-    )
-    organizacion_creadores.registrar(tdr, usuario, origen)
-    db.add(tdr)
-    db.flush()
-    from app.services import documentos_tecnicos as dt
-    dt.preparar_pasos(db, tdr, {})
-    db.add(
-        TdrFirmadoRevision(
-            tdr_id=tdr.id,
-            version=1,
-            accion="CARGA",
-            comentario=_texto_firma(analisis),
-            nombre_archivo=file.filename,
-            url_archivo=ruta,
-            hash_sha256=sha,
-            usuario_id=usuario.id,
-        )
-    )
-    detalle_jefe = "Jefe del área que firma asignado. " if fo.FIRMA_JEFE_AREA in roles_firma else ""
-    _auditar(
-        request, db, usuario, tdr,
-        "TDR_FIRMADO_CARGADO",
-        f"{codigo} ({tipo}) cargado para validación: {denominacion} — {file.filename}. "
-        f"{_texto_firma(analisis)} {detalle_jefe}"
-        "La propuesta de proveedores se registrará después de la aprobación del TDR/EETT.",
-    )
-    db.commit()
-
-    if _avisar_analistas(db, tdr, nueva_version=False):
-        flash(
-            request,
-            f"{codigo} registrado. Queda pendiente de validación; se avisó por correo a "
-            "quien le toca revisarlo. Cuando esté validado sin observaciones, lo firmarán "
-            "usted y su jefe en el aplicativo.",
-        )
-    else:
-        flash(
-            request,
-            f"{codigo} registrado y pendiente de validación. No se pudo avisar por "
-            "correo a quien le toca revisarlo: lo verá en su bandeja.",
-            "info",
-        )
-    return RedirectResponse(url=f"/tdr-eett/{tdr.id}", status_code=303)
-
-
+        return _rechazar_carga(request, str(error), valores)
+    mensaje = (f"{resultado.codigo} ya estaba registrado. Se abrió el mismo documento."
+               if resultado.reintento else
+               f"{resultado.codigo} registrado y pendiente de revisión. Los avisos quedaron en cola.")
+    flash(request, mensaje)
+    return RedirectResponse(url=f"/tdr-eett/{resultado.id}", status_code=303)
 
 
 @router.post("/tdr-eett/validar-firma")

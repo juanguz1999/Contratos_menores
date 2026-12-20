@@ -62,6 +62,10 @@ def save_pdf_bytes(raw: bytes, codigo: str, tipo: str, *, fecha_expediente: date
     # cotización reemplazada por el mismo archivo) no comparten archivo, así
     # que eliminar o reemplazar uno nunca borra el del otro.
     ruta = carpeta / f"{tipo_seguro}_{sha[:10]}_{uuid4().hex[:8]}.pdf"
-    ruta.write_bytes(raw)
+    try:
+        ruta.write_bytes(raw)
+    except OSError:
+        ruta.unlink(missing_ok=True)
+        raise
 
     return str(ruta), sha, total_paginas

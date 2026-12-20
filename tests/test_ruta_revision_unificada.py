@@ -46,8 +46,12 @@ class RutaRevisionUnificada(BaseQA):
             "AND Version=1 ORDER BY Orden", id=tid,
         ))
         self.assertEqual(pasos, [("ANALISTA_COMPRAS", 2), ("PRESUPUESTO", 3)])
-        self.assertIn(self.compras.correo, self.correos[-1]["para"])
-        self.assertIn(self.presupuesto.correo, self.correos[-1]["para"])
+        self.assertEqual(self.correos, [])
+        import anyio
+        anyio.run(anyio.to_thread.run_sync, dt.procesar_avisos)
+        destinatarios = {correo for aviso in self.correos for correo in aviso["para"]}
+        self.assertIn(self.compras.correo, destinatarios)
+        self.assertIn(self.presupuesto.correo, destinatarios)
 
         presupuesto_primero = self.presupuesto_cl.post(
             f"/tdr-eett/{tid}/verificar", data={"decision": "CONFORME"}
