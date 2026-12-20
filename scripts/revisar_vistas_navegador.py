@@ -46,6 +46,8 @@ def comprobar(page, archivo, ancho, tema):
         ancho: document.documentElement.clientWidth,
         contenido: document.documentElement.scrollWidth,
         montajes: document.querySelectorAll('[data-v-app]').length,
+        cabeceras: [...document.querySelectorAll('main .ds-view-hero, main .ds-page-feature')]
+          .map(e=>({fondo:getComputedStyle(e).backgroundColor, imagen:getComputedStyle(e).backgroundImage})),
         titulo: document.title,
         texto: document.body.innerText.length
     })""")
@@ -82,9 +84,12 @@ def main():
 
     with ThreadPoolExecutor(max_workers=4) as executor:
         list(executor.map(revisar_lote, (archivos[i::4] for i in range(4))))
-    errores = [r for r in resultados if r["errores"] or r["contenido"] > r["ancho"] + 1]
+    errores = [r for r in resultados if r["errores"] or r["contenido"] > r["ancho"] + 1
+               or any(h["imagen"] != "none" for h in r.get("cabeceras", []))]
     print(json.dumps({"comprobaciones": len(resultados), "incidencias": len(errores),
                       "informe": str(output)}, ensure_ascii=False))
+    if errores:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

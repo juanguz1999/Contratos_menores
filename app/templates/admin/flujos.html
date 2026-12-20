@@ -1,15 +1,10 @@
 ﻿{% extends "base.html" %}
 {% block heading %}Flujos de aprobación{% endblock %}
 {% block subheading %}Configure las especialidades que revisan en paralelo y las rutas que requieren orden.{% endblock %}
-{% block page_styles %}<link rel="stylesheet" href="/static/vue/notificaciones_ssoma.css?v={{ static_version('vue/notificaciones_ssoma.css') }}">{% endblock %}
+{% block page_styles %}<link rel="stylesheet" href="/static/process_intro.css?v={{ static_version('process_intro.css') }}"><link rel="stylesheet" href="/static/vue/notificaciones_ssoma.css?v={{ static_version('vue/notificaciones_ssoma.css') }}">{% endblock %}
 {% block content %}
 
-<section class="fl-config-intro ds-page-feature" aria-labelledby="fl-config-titulo">
-    <div><span class="ux-kicker">Configuración de trámites</span><h2 id="fl-config-titulo">Flujos de aprobación y firma</h2>
-    <p>Defina quién participa en cada trámite. La revisión técnica es paralela; las firmas y aprobaciones conservan su orden.</p></div>
-    <nav aria-label="Secciones de flujos"><a href="#reglas-documentos"><span>1</span>Revisión TDR/EETT</a><a href="#notificaciones-ssoma"><span>2</span>Avisos SSOMA</a><a href="#flujo-ficha"><span>3</span>Aprobación de ficha</a><a href="#rutas-firma"><span>4</span>Firmas digitales</a><a href="#flujo-expediente"><span>5</span>Aprobación del expediente</a></nav>
-</section>
-<div class="fl-config-contexto"><p><b>Roles</b> define qué puede hacer cada persona. <b>Flujos</b> define cuándo interviene.</p><a href="/admin/usuarios">Asignar roles</a></div>
+<div id="flujos-heading-vue"></div>
 
 <section class="card fl-config-card" id="reglas-documentos" aria-labelledby="fl-revision-titulo">
     <div class="fl-config-head"><div><span class="ux-kicker">Documentos técnicos</span><h2 id="fl-revision-titulo">Especialidades que revisan en paralelo</h2><p>Se aplica por igual a TDR/EETT elaborados en la aplicación y subidos como PDF. Todas reciben el documento al mismo tiempo, cada una con su propio plazo. El documento pasa a firma cuando todas dan conformidad.</p></div></div>

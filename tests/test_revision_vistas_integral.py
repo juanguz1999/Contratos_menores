@@ -109,3 +109,16 @@ class RevisionVistas(BaseQA):
             **base, titulo="Enlace vencido", mensaje="Solicite una nueva invitación.")
         if self.folder:
             (self.folder / "portal-error.html").write_text(html, encoding="utf8")
+
+    def test_cabecera_flujos_vue_y_destinos(self):
+        admin = self.usuario(permissions.ADMIN)
+        client = self.cliente(admin.correo)
+        respuesta = client.get("/admin/flujos")
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertIn('id="flujos-heading-vue"', respuesta.text)
+        self.assertIn('/static/process_intro.css', respuesta.text)
+        for destino in ("reglas-documentos", "ssoma-config-vue", "flujo-ficha",
+                        "rutas-firma", "flujo-expediente"):
+            self.assertIn(destino, respuesta.text)
+        if self.folder:
+            (self.folder / "flujos-cabecera.html").write_text(respuesta.text, encoding="utf8")

@@ -69,7 +69,7 @@ onBeforeUnmount(() => window.removeEventListener('documento:observar', selectObs
 .dv-admin-correction__actions{display:flex;justify-content:flex-start;margin-top:4px}
 .dv-admin-correction__actions :deep(.p-button){min-height:42px;font-weight:700}
 @media(max-width:700px){.dv-admin-correction__intro{align-items:flex-start;flex-wrap:wrap;padding:16px}.dv-admin-correction__intro>div{flex-basis:calc(100% - 57px)}.dv-admin-correction__toggle.p-button{margin-left:57px}.dv-admin-correction__content{grid-template-columns:1fr;gap:16px;padding:16px}.dv-admin-correction__actions .p-button{width:100%}}
-.dv-documento .dv-actions-vue .dv-correccion-principal{display:grid;grid-template-columns:44px minmax(0,760px);justify-content:center;align-items:start;column-gap:15px;row-gap:13px;padding:24px;border:1px solid var(--c-border);border-left:4px solid var(--warning-fg);border-radius:14px;background:linear-gradient(110deg,var(--warning-bg),var(--c-surface) 42%);box-shadow:0 3px 12px rgba(15,34,56,.05)}
+.dv-documento .dv-actions-vue .dv-correccion-principal{display:grid;grid-template-columns:44px minmax(0,760px);justify-content:center;align-items:start;column-gap:15px;row-gap:13px;padding:24px;border:1px solid var(--c-border);border-color:var(--warning-bd);border-radius:14px;background:var(--warning-bg);box-shadow:0 3px 12px rgba(15,34,56,.05)}
 .dv-correction-icon{display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:var(--warning-bg);color:var(--warning-fg)}
 .dv-correction-body{min-width:0}
 .dv-correction-body .dv-eyebrow{display:block;margin:1px 0 5px;color:var(--warning-fg);font-size:11px;font-weight:800;letter-spacing:.06em}

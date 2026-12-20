@@ -6,8 +6,8 @@
     --ds-radius-control: .625rem;
     --ds-space-section: 1.5rem;
     --ds-shadow-card: var(--elev-1, 0 1px 4px rgba(15, 23, 42, .08));
-    --ds-feature-light: linear-gradient(115deg, var(--brand-50), var(--c-surface) 72%);
-    --ds-feature-brand: linear-gradient(115deg, #0b2949, #104b58 64%, #087f70);
+    --ds-feature-light: var(--c-surface-2);
+    --ds-feature-brand: #12354a;
 }
 
 /* All internal routes share the same available canvas as Expedientes.
@@ -52,7 +52,6 @@ body:not(.login):not(.portal) main .ds-view-hero {
     min-inline-size: 0;
     margin-block: 0 var(--ds-space-section);
     border: 1px solid var(--c-border);
-    border-block-start: 3px solid var(--c-brand-text);
     border-radius: var(--ds-radius-card);
     background: var(--ds-feature-light);
     box-shadow: var(--ds-shadow-card);
@@ -189,7 +188,6 @@ body:not(.login):not(.portal) main .dv-overview-main.ds-view-hero .dv-overview-t
 }
 body:not(.login):not(.portal) main .summary-detail.exp-header {
     border: 1px solid var(--c-border);
-    border-block-start: 3px solid var(--c-brand-text);
     border-radius: var(--ds-radius-card);
     background: var(--ds-feature-light);
     box-shadow: var(--ds-shadow-card);
@@ -205,7 +203,6 @@ body:not(.login):not(.portal) main .ds-page-feature {
     margin-block: 0 var(--ds-space-section);
     padding: clamp(1.25rem, 1rem + 1vw, 2rem);
     border: 1px solid var(--c-border);
-    border-block-start: 3px solid var(--c-brand-text);
     border-radius: var(--ds-radius-card);
     background: var(--ds-feature-light);
     box-shadow: var(--ds-shadow-card);
@@ -483,4 +480,22 @@ body.portal .btn {
     .audit-card .data-table.audit-table .audit-date {
         white-space: nowrap;
     }
+}
+
+/* Solid emphasis for introductions with a primary administrative action. */
+body:not(.login):not(.portal) main .ds-view-hero.ds-view-hero--brand {
+    background: var(--ds-feature-brand);
+    color: #fff;
+    border-color: #31576b;
+}
+body:not(.login):not(.portal) main .ds-view-hero.ds-view-hero--brand :is(h2, .editor-entry__eyebrow) {
+    color: #fff;
+}
+body:not(.login):not(.portal) main .ds-view-hero.ds-view-hero--brand p {
+    color: #d3e3ec;
+}
+body:not(.login):not(.portal) main .ds-view-hero.ds-view-hero--brand .p-button {
+    background: #fff;
+    border-color: #fff;
+    color: #12354a;
 }

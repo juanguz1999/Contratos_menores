@@ -48,7 +48,7 @@ async function evaluateAll() {
 
 <style scoped>
 .exp-selection-ai{overflow:hidden;padding:0!important;border-color:color-mix(in srgb,var(--c-brand-text) 28%,var(--c-border))!important;background:var(--c-surface)!important;box-shadow:0 4px 14px rgba(12,30,55,.045)}
-.exp-selection-ai__head{display:flex;align-items:flex-start;gap:15px;padding:20px 22px;background:linear-gradient(105deg,color-mix(in srgb,var(--c-brand-text) 12%,white),color-mix(in srgb,#e8f3fa 45%,white));border-bottom:1px solid color-mix(in srgb,var(--c-brand-text) 16%,var(--c-border))}
+.exp-selection-ai__head{display:flex;align-items:flex-start;gap:15px;padding:20px 22px;background:var(--c-surface-2);border-bottom:1px solid color-mix(in srgb,var(--c-brand-text) 16%,var(--c-border))}
 .exp-selection-ai__icon{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:12px;background:#fff;color:var(--c-brand-text);box-shadow:0 2px 8px rgba(12,30,55,.07)}
 .exp-selection-ai__intro{flex:1;min-width:0}
 .exp-selection-ai__eyebrow{color:var(--c-brand-text);font-size:10px;font-weight:800;letter-spacing:.1em}
