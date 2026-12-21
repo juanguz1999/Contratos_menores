@@ -327,7 +327,7 @@ async def enviar_codigo(token: str, request: Request, correo: str = Form(""), db
     participation.codigo_portal_expira = ahora + timedelta(minutes=CODIGO_MINUTOS)
     participation.codigo_portal_intentos = 0
     participation.codigo_portal_enviado_en = ahora
-    _auditar(db, request, participation, "PORTAL_CODIGO_ENVIADO", f"Código de acceso enviado a {registrado}.")
+    _auditar(db, request, participation, "PORTAL_CODIGO_PREPARADO", "Se preparó un código de acceso para su entrega.")
     db.commit()
     request.session["postor_codigo"] = participation.id
 
@@ -349,8 +349,17 @@ async def enviar_codigo(token: str, request: Request, correo: str = Form(""), db
         "Abrir orden de servicio" if orden and participation.expediente.estado == "ORDEN_NOTIFICADA" else "Ir al Portal del postor",
         f"{settings.app_base_url.rstrip('/')}/orden-proveedor/{participation.token_portal}" if orden and participation.expediente.estado == "ORDEN_NOTIFICADA" else web._enlace_portal(participation.token_portal) or "",
         tipo="info", etiqueta="Código de acceso", contacto=expediente.analista_responsable,
-    )
-    await graph_mail.send_mail([registrado], f"Código de acceso · {expediente.codigo} · AMSAC", cuerpo)
+    tipo_correo="portal_codigo")
+    huella_enviada = participation.codigo_portal_hash
+    enviado = await graph_mail.send_mail([registrado], f"Código de acceso · {expediente.codigo} · AMSAC", cuerpo)
+    if not enviado:
+        from app.services import correo_portal
+        correo_portal.fallo(db, participation.id, huella_enviada)
+        request.session.pop("postor_codigo", None)
+        flash(request, "No se pudo enviar el código de acceso. Solicite un nuevo código o consulte al responsable del proceso.", "warning")
+        return _render(request, db, participation, "correo")
+    _auditar(db, request, participation, "PORTAL_CODIGO_ENVIADO", "El servicio de correo aceptó el código de acceso.")
+    db.commit()
     flash(request, f"Le enviamos un código de 6 dígitos a {registrado}. Escríbalo abajo (vale {CODIGO_MINUTOS} minutos).")
     return _render(request, db, participation, "codigo")
 
@@ -735,7 +744,7 @@ async def enviar_cotizacion(token: str, request: Request, db: Session = Depends(
         cuerpo = web._correo_aviso_html(
             "Constancia de cotización recibida", parrafos, "Ver mi cotización", enlace,
             tipo="success", etiqueta="Constancia", contacto=expediente.analista_responsable,
-        )
+        tipo_correo="cotizacion_constancia")
         asunto = f"Constancia de cotización recibida · {expediente.codigo} · AMSAC"
         constancia_enviada = bool(await graph_mail.send_mail([correo_proveedor], asunto, cuerpo))
         _auditar(db, request, participation, "CORREO_ENVIADO" if constancia_enviada else "CORREO_FALLIDO",
@@ -757,7 +766,7 @@ async def enviar_cotizacion(token: str, request: Request, db: Session = Depends(
             + (" Ya puede evaluar y seleccionar." if not recepcion["pendientes"] else ""),
         ]
         cuerpo = web._correo_aviso_html("Cotización recibida", parrafos, "Ver expediente",
-                                        (settings.app_base_url or "").rstrip("/") + url, tipo="success", etiqueta="Cotización")
+                                        (settings.app_base_url or "").rstrip("/") + url, tipo="success", etiqueta="Cotización", tipo_correo="cotizacion_recibida" if primera_vez else "cotizacion_actualizada")
         await graph_mail.send_mail([analista.correo], titulo, cuerpo)
     mensaje = f"Su cotización fue enviada el {fecha_texto}."
     if constancia_enviada:

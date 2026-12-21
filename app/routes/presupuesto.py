@@ -371,7 +371,7 @@ async def send_ficha(eid: int, request: Request, db: Session = Depends(get_db)):
         cuerpo = _correo_aviso_html("Ficha presupuestal por revisar",
             [f"El analista envió la ficha del expediente <b>{html.escape(expediente.codigo)}</b>.",
              "Revise el PDF y registre su conformidad u observación antes de iniciar las firmas."],
-            "Revisar ficha", url, tipo="info", etiqueta=nombre_revisor)
+            "Revisar ficha", url, tipo="info", etiqueta=nombre_revisor, tipo_correo="ficha_revision")
         try:
             await _enviar_aviso_registrado(db, request, user, expediente.id,
                 [persona.correo for persona in destinatarios if persona.correo],
@@ -553,7 +553,7 @@ async def _decidir(fid: int, request: Request, db: Session, aprobar: bool) -> Re
             cuerpo = _correo_aviso_html("Ficha conforme: lista para firmar",
                 [f"{html.escape(permissions.role_label(flujos.rol_revision_ficha(db)))} dio conformidad a la ficha del expediente <b>{html.escape(expediente.codigo)}</b>.",
                  "La ruta de firmas configurada ya comenzó."],
-                "Ver ficha", url, tipo="success", etiqueta=permissions.role_label(flujos.rol_revision_ficha(db)), contacto=user)
+                "Ver ficha", url, tipo="success", etiqueta=permissions.role_label(flujos.rol_revision_ficha(db)), contacto=user, tipo_correo="ficha_conforme")
             try:
                 await _enviar_aviso_registrado(db, request, user, expediente.id, [analista.correo],
                     f"[Contratos Menores] Ficha lista para firmar — {expediente.codigo}", cuerpo,
@@ -625,7 +625,7 @@ async def registrar_decision_ficha(
             "Ficha presupuestal aprobada" if aprobar else "Ficha presupuestal observada", parrafos,
             "Ver expediente", url, tipo="success" if aprobar else "warning", etiqueta="Presupuesto",
             contacto=user,
-        )
+        tipo_correo="ficha_aprobada" if aprobar else "ficha_observada")
         return await _enviar_aviso_registrado(
             db, request, user, expediente.id, [analista.correo],
             f"Ficha presupuestal {'aprobada' if aprobar else 'observada'} · {expediente.codigo} · AMSAC",
@@ -645,7 +645,7 @@ async def avisar_firmas_completas_ficha(db: Session, request: Request, ficha: Fi
         url = f"{settings.app_base_url.rstrip('/')}/expedientes/{expediente.id}#tab-orden"
         cuerpo = _correo_aviso_html("Ficha lista para la orden",
             [f"La ficha del expediente <b>{html.escape(expediente.codigo)}</b> recibió conformidad de Presupuesto y completó todas sus firmas.",
-             "Ya puede registrar la orden."], "Ver expediente", url, tipo="success", etiqueta="Ficha presupuestal")
+             "Ya puede registrar la orden."], "Ver expediente", url, tipo="success", etiqueta="Ficha presupuestal", tipo_correo="ficha_completa")
         try:
             await _enviar_aviso_registrado(db, request, firmante, expediente.id,
                 [analista.correo], f"[Contratos Menores] Ficha lista — {expediente.codigo}",

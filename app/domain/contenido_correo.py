@@ -1,0 +1,34 @@
+"""Aplicación de la plantilla por evento, conservando el contenido dinámico."""
+from dataclasses import dataclass
+import html
+import re
+from app.domain.plantilla_correo import ConfiguracionCorreo, aplicar
+from app.domain.tipos_correo import ConfiguracionTipoCorreo
+
+
+@dataclass(frozen=True)
+class ContenidoPreparado:
+    asunto: str
+    html: str
+
+
+def valores_heredados(asunto: str, cuerpo: str) -> tuple[tuple[str, str], ...]:
+    body = re.search(r"<body\b[^>]*>(.*?)</body\s*>", cuerpo, re.I | re.S)
+    contenido = body.group(1) if body else cuerpo
+    enlaces = re.findall(r'href=["\'](https?://[^"\']+)["\']', cuerpo, re.I)
+    return (("__TITULO__", html.escape(asunto)), ("__PREHEADER__", html.escape(asunto[:140])),
+        ("__PARRAFOS__", contenido), ("__BOTON_TEXTO__", "Ver documento"),
+        ("__BOTON_URL__", html.escape(html.unescape(enlaces[0]), quote=True) if enlaces else "#"),
+        ("__FIRMA__", ""), ("__PIE__", ""), ("__LOGO_URL__", "cid:logo-amsac"),
+        ("__ACCENT__", "#1764a0"), ("__SUAVE__", "#eaf4ff"),
+        ("__TEXTO_SUAVE__", "#164b7d"), ("__ETIQUETA__", "Notificación"))
+
+
+def preparar(asunto: str, cuerpo: str, general: ConfiguracionCorreo,
+             evento: ConfiguracionTipoCorreo) -> ContenidoPreparado:
+    valores = getattr(cuerpo, "valores_plantilla", ()) or valores_heredados(asunto, str(cuerpo))
+    plantilla = evento.html or general.html
+    contenido = aplicar(plantilla, valores) if plantilla else str(cuerpo)
+    original = " ".join(asunto.splitlines())
+    asunto_final = evento.asunto.replace("__ASUNTO__", original)[:998]
+    return ContenidoPreparado(asunto_final, contenido)

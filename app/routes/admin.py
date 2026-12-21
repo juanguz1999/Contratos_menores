@@ -91,7 +91,7 @@ def _avisar_asignacion(expediente: Expediente, analista: Usuario, motivo: str) -
         f"{settings.app_base_url.rstrip('/')}/expedientes/{expediente.id}",
         tipo="info",
         etiqueta="Expediente asignado",
-    )
+    tipo_correo="expediente_asignado")
     return _enviar_correo(
         [analista.correo],
         f"[Contratos Menores] Expediente asignado — {expediente.codigo}",
@@ -115,7 +115,7 @@ def _avisar_retiro(expediente: Expediente, analista: Usuario, motivo: str) -> bo
         f"{settings.app_base_url.rstrip('/')}/expedientes/{expediente.id}",
         tipo="warning",
         etiqueta="Asignación retirada",
-    )
+    tipo_correo="expediente_retiro")
     return _enviar_correo(
         [analista.correo],
         f"[Contratos Menores] Asignación retirada — {expediente.codigo}",

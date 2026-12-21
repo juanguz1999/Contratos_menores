@@ -77,7 +77,7 @@ class ConfiguracionCorreos(BaseQA):
         self.assertIn('correos-admin-vue', respuesta.text)
         estado = respuesta.context['estado']
         self.assertEqual(set(estado), {'habilitado', 'html', 'version', 'transporte_habilitado',
-                                    'predeterminada', 'marcadores', 'historial'})
+                                    'predeterminada', 'marcadores', 'historial', 'tipos'})
 
     def test_no_administrador_no_puede_leer_previsualizar_ni_guardar(self):
         client = self.cliente(self.normal.correo)

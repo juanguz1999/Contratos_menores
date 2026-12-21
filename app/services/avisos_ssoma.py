@@ -96,7 +96,8 @@ def encolar_orden(db: Session, expediente: Expediente, orden: OrdenExpediente) -
     titulo = f"Orden de servicio {orden.numero_orden} enviada · {expediente.codigo}"
     url = f"/expedientes/{expediente.id}#seccion-orden"
     destino = {"usuario_ids": [solicitud.usuario_id], "url": url, "notificacion_creada": True,
-               "orden_id": orden.id, "version": tdr.version, "ruta_version": solicitud.ruta_version}
+               "orden_id": orden.id, "version": tdr.version, "ruta_version": solicitud.ruta_version,
+               "tipo_correo": "orden_ssoma"}
     db.add(Notificacion(usuario_id=solicitud.usuario_id, titulo=titulo[:200], mensaje=tdr.denominacion[:1000],
         url=url, tipo="info", leida=False))
     db.add(TdrAviso(clave=clave, tdr_id=tdr.id, destinatarios=json.dumps(destino), asunto=titulo[:300],

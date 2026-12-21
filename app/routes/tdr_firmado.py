@@ -342,7 +342,7 @@ def _avisar_analistas(
         _url_tdr(tdr),
         tipo="info",
         etiqueta=etiqueta,
-    )
+    tipo_correo="tdr_anexos_actualizados" if anexos else ("tdr_nueva_version" if nueva_version else "tdr_revision"))
     return _enviar_correo(
         correos,
         f"[Contratos Menores] {codigo} pendiente de verificación",
@@ -396,7 +396,7 @@ def _avisar_verificacion(db: Session, tdr: TdrFirmado, observacion: str, cierre_
         _url_tdr(tdr),
         tipo="success" if validado else "warning",
         etiqueta="Validado" if validado else "Observado",
-    )
+    tipo_correo="tdr_validado" if validado else "tdr_observado")
     return _enviar_correo(
         [autor.correo],
         f"[Contratos Menores] {codigo} {'validado: pendiente de firma' if validado else 'OBSERVADO'}",
@@ -434,7 +434,7 @@ def avisar_firma_tdr(db: Session, tdr: TdrFirmado) -> bool:
              ("La corrección ya respalda el expediente. El analista debe revisar el PDF actualizado y responder la observación antes de reenviarlo."
               if tdr.correccion_de_id else "Ya puede usarse como respaldo para crear el expediente de contratación.")],
             "Ver documento", url, tipo="success", etiqueta="Conforme",
-        )
+        tipo_correo="tdr_firmado")
         return _enviar_correo(sorted(correos), f"[Contratos Menores] {codigo} firmado y CONFORME", cuerpo)
     actual = fo.paso_actual(fo.pasos_tdr(db, tdr.id))
     if actual is None:
@@ -459,7 +459,7 @@ def avisar_firma_tdr(db: Session, tdr: TdrFirmado) -> bool:
             f"Tiene un {html.escape(tdr.tipo_documento)} por firmar", [datos,
              f"Le corresponde firmarlo como {html.escape(permissions.role_label(actual.rol))}."],
             "Firmar documento", url, tipo="info", etiqueta="Firma digital",
-        )
+        tipo_correo="tdr_firma")
         return _enviar_correo(correos, f"[Contratos Menores] {codigo} pendiente de firma", cuerpo)
     if siguiente is None or not siguiente.correo:
         return False
@@ -468,7 +468,7 @@ def avisar_firma_tdr(db: Session, tdr: TdrFirmado) -> bool:
         [f"Hola {html.escape(siguiente.nombre_completo or siguiente.correo)}:", datos,
          f"Le toca firmarlo como {cargo}."],
         "Firmar documento", url, tipo="info", etiqueta="Firma digital",
-    )
+    tipo_correo="tdr_firma")
     return _enviar_correo([siguiente.correo], f"[Contratos Menores] {codigo} pendiente de su firma", cuerpo)
 
 

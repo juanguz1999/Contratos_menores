@@ -561,7 +561,7 @@ async def _registrar_firma_impl(
                 [f"La ficha del expediente <b>{expediente.codigo}</b> completó su ruta de firmas.",
                  "Revísela y registre su aprobación u observación."],
                 "Revisar ficha", url, tipo="info", etiqueta="Presupuesto",
-            )
+            tipo_correo="ficha_revision")
             await _enviar_aviso_registrado(
                 db, request, firmante_usuario, expediente.id,
                 [p.correo for p in presupuesto if p.correo],
@@ -681,7 +681,7 @@ async def _avisar_siguiente(db: Session, request: Request, usuario: Usuario, pas
             "Ir a Fichas presupuestales" if presupuesto else "Ir a Por firmar",
             f"{settings.app_base_url}/{'presupuesto' if presupuesto else 'firmas'}",
         )
-    cuerpo = _correo_aviso_html(titulo, parrafos, boton, url, tipo="info", etiqueta="Firma digital")
+    cuerpo = _correo_aviso_html(titulo, parrafos, boton, url, tipo="info", etiqueta="Firma digital", tipo_correo="orden_firmada" if actual is None else ("ficha_firma" if paso.es_ficha else "orden_firma"))
     await _enviar_aviso_registrado(
         db, request, usuario, expediente.id, destinatarios,
         f"[Contratos Menores] {titulo} — {expediente.codigo}", cuerpo, "Aviso de firma digital",

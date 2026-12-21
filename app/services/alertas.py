@@ -464,7 +464,7 @@ def cuerpo_resumen(usuario: Usuario, alertas: list[dict[str, Any]]) -> tuple[str
         f"{base}/",
         tipo="danger" if conteo["danger"] else "warning",
         etiqueta="Resumen semanal",
-    )
+    tipo_correo="resumen_semanal")
     asunto = f"[Contratos Menores] Resumen semanal: {conteo['total']} " + (
         "alerta de plazo" if conteo["total"] == 1 else "alertas de plazos"
     )

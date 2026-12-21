@@ -40,6 +40,12 @@ def previsualizar(entrada: VistaPrevia, request: Request, db: Session = Depends(
         raise HTTPException(422, str(error)) from error
 
 
+@router.get("/configuracion")
+def configuracion(request: Request, db: Session = Depends(get_db)):
+    permissions.require_admin(request, db)
+    return asdict(servicio.pantalla(db))
+
+
 @router.get("/versiones/{numero}")
 def version(numero: Annotated[int, Path(ge=1, le=2**31-1)], request: Request, db: Session = Depends(get_db)):
     permissions.require_admin(request, db)

@@ -9,7 +9,7 @@ y RequisicionNumero, por lo que no se duplican en esta base.
 from datetime import date, datetime
 from typing import Optional
 
-from sqlalchemy import BigInteger, CheckConstraint, Date, ForeignKey, Integer, Numeric, String, Text, Unicode, UniqueConstraint, text
+from sqlalchemy import BigInteger, CheckConstraint, Date, ForeignKey, Integer, Numeric, String, Text, Unicode, UnicodeText, UniqueConstraint, text
 from sqlalchemy.dialects.mssql import DATETIME2 as DateTime
 from sqlalchemy.dialects.mssql import ROWVERSION, UNIQUEIDENTIFIER
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -26,6 +26,30 @@ class ConfiguracionCorreoSistema(Base):
     html: Mapped[str] = mapped_column("Html", Text, nullable=False)
     version: Mapped[int] = mapped_column("Version", Integer, nullable=False)
     modificado_por_id: Mapped[Optional[int]] = mapped_column("ModificadoPorId", ForeignKey("cm.Usuario.UsuarioId"))
+
+
+class ConfiguracionTipoCorreoSistema(Base):
+    __tablename__ = "ConfiguracionTipoCorreoSistema"
+    __table_args__ = {"schema": "cm"}
+    codigo: Mapped[str] = mapped_column("Codigo", String(80), primary_key=True)
+    habilitado: Mapped[bool] = mapped_column("Habilitado", nullable=False)
+    html: Mapped[str] = mapped_column("Html", UnicodeText, nullable=False)
+    asunto: Mapped[str] = mapped_column("Asunto", Unicode(500), nullable=False)
+    version: Mapped[int] = mapped_column("Version", Integer, nullable=False)
+    modificado_por_id: Mapped[Optional[int]] = mapped_column("ModificadoPorId", ForeignKey("cm.Usuario.UsuarioId"))
+
+
+class VersionTipoCorreoSistema(Base):
+    __tablename__ = "VersionTipoCorreoSistema"
+    __table_args__ = {"schema": "cm"}
+    codigo: Mapped[str] = mapped_column("Codigo", String(80), primary_key=True)
+    version: Mapped[int] = mapped_column("Version", Integer, primary_key=True)
+    habilitado: Mapped[bool] = mapped_column("Habilitado", nullable=False)
+    html: Mapped[str] = mapped_column("Html", UnicodeText, nullable=False)
+    asunto: Mapped[str] = mapped_column("Asunto", Unicode(500), nullable=False)
+    usuario_id: Mapped[int] = mapped_column("UsuarioId", ForeignKey("cm.Usuario.UsuarioId"))
+    motivo: Mapped[str] = mapped_column("Motivo", Unicode(500), nullable=False)
+    fecha: Mapped[datetime] = mapped_column("Fecha", DateTime, server_default=text("SYSDATETIME()"))
 
 
 class VersionCorreoSistema(Base):

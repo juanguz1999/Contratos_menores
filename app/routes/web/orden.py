@@ -665,7 +665,7 @@ def _cuerpo_notificacion_proveedor(orden):
         "https://www.amsac.pe",
         tipo="success",
         etiqueta="Proveedor seleccionado",
-    )
+    tipo_correo="orden_seleccionado")
 
 
 def _fecha_devolucion(valor: str) -> date:
@@ -685,7 +685,7 @@ def _correo_orden_firmada(orden, expediente, enlace: str, fecha: date):
          "Ingrese al portal, descargue la orden firmada por AMSAC y devuelva allí el PDF firmado por su empresa.",
          f"Fecha límite para devolverla: <b>{fecha.strftime('%d/%m/%Y')}</b>."],
         "Abrir orden en el portal", enlace, tipo="info", etiqueta="Firma del proveedor",
-    )
+    tipo_correo="orden_proveedor")
 
 
 @router.post("/expedientes/{eid}/orden/reenviar")
@@ -886,7 +886,7 @@ async def close_expediente(
         f"{settings.app_base_url}/expedientes/{eid}",
         tipo="success",
         etiqueta="Orden emitida",
-    )
+    tipo_correo="orden_emitida")
     enviado_area = await _enviar_aviso_registrado(
         db, request, current_user, expediente.id, [area_email] if area_email else [],
         f"[Contratos Menores] Orden emitida — {expediente.codigo}",

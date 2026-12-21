@@ -1,15 +1,19 @@
 """Editor de correo Vue: vista previa aislada, conflictos, restauración y temas."""
 import html
 import json
+import sys
+from dataclasses import asdict
 from playwright.sync_api import expect, sync_playwright
 from requerimientos_browser import ROOT, static_asset
 from review_contrast_browser import readable
+sys.path.insert(0, str(ROOT))
+from app.domain.tipos_correo import TIPOS
 
 
 def fixture():
     template = (ROOT / 'app/templates/mail/aviso.html').read_text(encoding='utf-8')
     state = dict(habilitado=True, html=template, version=0, transporte_habilitado=True,
-        predeterminada=template, marcadores=['TITULO', 'PARRAFOS', 'BOTON_URL'],
+        predeterminada=template, marcadores=['TITULO', 'PARRAFOS', 'BOTON_URL'], tipos=[asdict(t) for t in TIPOS],
         historial=[dict(version=1, habilitado=True,
                         motivo='Versión de ejemplo', fecha='2026-12-20T10:00:00')])
     payload = html.escape(json.dumps(state, ensure_ascii=False), quote=True)

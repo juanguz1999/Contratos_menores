@@ -163,6 +163,10 @@ class PruebaIntegracion(unittest.TestCase):
         self._parchar(correos_config, "_cache", None)
         self._parchar(correos_config, "vigente", lambda: ConfiguracionCorreo())
         self._parchar(correos_config, "instantanea", lambda: ConfiguracionCorreo())
+        from app.repositories import tipos_correo
+        from app.domain.tipos_correo import ConfiguracionTipoCorreo
+        self._parchar(tipos_correo, "_cache", {})
+        self._parchar(tipos_correo, "vigente", lambda codigo: ConfiguracionTipoCorreo(codigo))
 
         # Jefe en Microsoft 365: no se consulta (sin jefe asignado, salvo que
         # la prueba lo parche).

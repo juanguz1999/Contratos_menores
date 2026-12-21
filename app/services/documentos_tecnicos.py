@@ -384,6 +384,8 @@ def _usuarios_para_aviso(db, rol: str | None, usuario_id: int | None,
 
 
 def encolar_aviso(db, tdr, evento, mensaje, *, rol=None, usuario_id=None, cuerpo_html=None, url=None):
+    from dataclasses import asdict
+    from app.services import correo_cola
     clave = f"tdr:{tdr.id}:v{tdr.version}:e{tdr.edicion}:{evento}"
     if db.scalar(select(TdrAviso.id).where(TdrAviso.clave == clave)):
         return
@@ -403,13 +405,14 @@ def encolar_aviso(db, tdr, evento, mensaje, *, rol=None, usuario_id=None, cuerpo
             tipo="warning" if evento == "observado" else "success" if evento == "firma" else "info", leida=False))
     db.add(TdrAviso(clave=clave, tdr_id=tdr.id, destinatarios=serializar({"rol": rol, "usuario_id": usuario_id,
         "excluir": excluir, "usuario_ids": destinatarios_ids, "url": url_documento,
-        "notificacion_creada": True}), asunto=f"{tdr.codigo}: {mensaje}"[:300],
+        "notificacion_creada": True, **asdict(correo_cola.metadatos(cuerpo_html, evento))}), asunto=f"{tdr.codigo}: {mensaje}"[:300],
         cuerpo=str(cuerpo_html) if cuerpo_html else f"<p>{html.escape(mensaje)}</p><p>{html.escape(tdr.denominacion)}</p>", estado="PENDIENTE", intentos=0, proximo=ahora()))
 
 
 def procesar_avisos(limite=10):
     """Cola durable, reserva con caducidad y reintentos; sin transacciones durante la llamada de correo."""
     from app.repositories.correos_config import vigente
+    from app.services import correo_cola
     if not vigente().habilitado:
         return
     from app.db import Session
@@ -420,6 +423,9 @@ def procesar_avisos(limite=10):
             TdrAviso.proximo <= ahora()).order_by(TdrAviso.id).limit(limite)))
     for aid in ids:
         with Session() as db:
+            if not correo_cola.habilitado(db, db.get(TdrAviso, aid)):
+                db.commit()
+                continue
             n = db.execute(update(TdrAviso).where(TdrAviso.id == aid, TdrAviso.estado.in_(("PENDIENTE", "ENVIANDO")),
                 TdrAviso.proximo <= ahora()).values(estado="ENVIANDO", proximo=ahora()+timedelta(minutes=10),
                 intentos=TdrAviso.intentos+1).execution_options(synchronize_session=False)).rowcount
@@ -444,8 +450,9 @@ def procesar_avisos(limite=10):
             db.commit()  # Libera la transacción de lectura antes de llamar al correo.
             try:
                 enviado = bool(correos) and _enviar_correo(
-                    correos, aviso.asunto, cuerpo,
+                    correos, aviso.asunto, correo_cola.recuperar(cuerpo, destino),
                     crear_notificacion=not destino.get("notificacion_creada"),
+                    tipo_correo=correo_cola.codigo(aviso),
                 )
             except Exception:
                 enviado = False

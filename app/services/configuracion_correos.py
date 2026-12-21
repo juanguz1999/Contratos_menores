@@ -6,6 +6,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app import permissions
 from app.config import cfg
 from app.domain.plantilla_correo import ConfiguracionCorreo, MARCADORES, validar
+from app.domain.tipos_correo import TipoCorreo, TIPOS
 from app.models import Auditoria, Usuario
 from app.repositories import correos_config as repo
 
@@ -33,6 +34,7 @@ class PantallaCorreos:
     predeterminada: str
     marcadores: tuple[str, ...]
     historial: tuple[RevisionCorreo, ...]
+    tipos: tuple[TipoCorreo, ...] = TIPOS
 
 
 def pantalla(db: Session) -> PantallaCorreos:
@@ -92,10 +94,12 @@ class GuardadoNoConfirmado(RuntimeError):
     pass
 
 
-def previsualizar(html: str, tipo: str = "info") -> str:
+def previsualizar(html: str, tipo: str = "info", *, titulo: str = "Documento de ejemplo pendiente de revisión",
+                  detalle: str = "Este mensaje muestra cómo se verá su plantilla.") -> str:
     validar(html)
-    valores = {"TITULO": "Documento de ejemplo pendiente de revisión", "PREHEADER": "Ejemplo sin envío real",
-        "PARRAFOS": "<p>Este mensaje muestra cómo se verá su plantilla.</p><p>Documento: TDR de ejemplo.</p>",
+    import html as html_lib
+    valores = {"TITULO": html_lib.escape(titulo), "PREHEADER": "Ejemplo sin envío real",
+        "PARRAFOS": f"<p>{html_lib.escape(detalle)}</p><p>Documento: TDR de ejemplo.</p>",
         "BOTON_TEXTO": "Ver documento", "BOTON_URL": "#",
         "PIE": "<p>Aviso automático de ejemplo. No contiene información de usuarios.</p>", "FIRMA": "",
         "LOGO_URL": "", "ACCENT": {"info": "#164b7d", "warning": "#a65d00", "success": "#087f70",

@@ -63,15 +63,9 @@ _AMSAC_LOGO_BYTES: Optional[bytes] = None
 
 def _adjunto_logo() -> Optional[dict[str, Any]]:
     """Adjunto en línea del logo para graph_mail.send_mail (None si no existe)."""
-    global _AMSAC_LOGO_BYTES
-    if _AMSAC_LOGO_BYTES is None:
-        try:
-            _AMSAC_LOGO_BYTES = _AMSAC_LOGO_RUTA.read_bytes()
-        except OSError:
-            _AMSAC_LOGO_BYTES = b""
-    if not _AMSAC_LOGO_BYTES:
-        return None
-    return {"nombre": "logo-amsac.png", "tipo": "image/png", "contenido": _AMSAC_LOGO_BYTES, "content_id": _AMSAC_LOGO_CID}
+    from app.integrations.logo_correo import adjunto
+    return adjunto()
+
 
 
 _PALETA_AVISO = {
@@ -111,6 +105,7 @@ def _correo_aviso_html(
     etiqueta: str = "Aviso",
     contacto: Any = None,
     firma: str = "",
+    tipo_correo: str = "otros",
 ) -> str:
     """Construye el aviso institucional sin consultar servicios ni la base de datos.
 
@@ -156,6 +151,7 @@ def _correo_aviso_html(
     # graph_mail.send_mail lee estos atributos: respuestas al contacto y logo
     # incrustado, sin cambiar la firma de quien envía el correo.
     aviso.valores_plantilla = valores
+    aviso.tipo_correo = tipo_correo
     aviso.responder_a = [correo_contacto] if correo_contacto else []
     aviso.adjuntos_en_linea = [adjunto_logo] if adjunto_logo else []
     return aviso

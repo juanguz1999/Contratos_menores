@@ -36,7 +36,7 @@ _msal_clave: Optional[tuple[str, str, str]] = None
 _msal_lock = threading.Lock()
 
 
-def _cuerpo_con_plantilla(asunto: str, cuerpo_html: str) -> str:
+def _cuerpo_con_plantilla(asunto: str, cuerpo_html: str, tipo_correo: str = "otros") -> str:
     """Garantiza la identidad visual institucional en todos los correos.
 
     Los avisos modernos ya llegan como ``CorreoAviso`` y conservan sus
@@ -96,6 +96,7 @@ def _cuerpo_con_plantilla(asunto: str, cuerpo_html: str) -> str:
         url,
         tipo=tipo,
         etiqueta=etiqueta,
+        tipo_correo=tipo_correo,
     )
 
 
@@ -186,6 +187,7 @@ async def send_mail(
     cuerpo_html: str,
     responder_a: Optional[list[str]] = None,
     adjuntos_en_linea: Optional[list[dict[str, Any]]] = None,
+    tipo_correo: str = "",
 ) -> bool:
     """Envía un correo mediante Microsoft Graph como GRAPH_MAIL_SENDER_EMAIL.
 
@@ -211,7 +213,15 @@ async def send_mail(
         if not politica.habilitado:
             return False
 
-        cuerpo_html = _cuerpo_con_plantilla(asunto, cuerpo_html)
+        from app.domain.tipos_correo import obtener
+        from app.repositories.tipos_correo import vigente as tipo_vigente
+        codigo = tipo_correo or getattr(cuerpo_html, "tipo_correo", "otros")
+        obtener(codigo)
+        evento = await run_in_threadpool(tipo_vigente, codigo)
+        if not evento.habilitado:
+            return False
+
+        cuerpo_html = _cuerpo_con_plantilla(asunto, cuerpo_html, codigo)
 
         if responder_a is None:
             responder_a = getattr(cuerpo_html, "responder_a", None)
@@ -223,12 +233,15 @@ async def send_mail(
         if not token:
             return False
 
-        from app.domain.plantilla_correo import aplicar
-        valores = getattr(cuerpo_html, "valores_plantilla", ())
-        contenido = aplicar(politica.html, valores) if politica.html and valores else str(cuerpo_html)
+        from app.domain.contenido_correo import preparar
+        preparado = preparar(asunto, cuerpo_html, politica, evento)
+        if not adjuntos_en_linea and "cid:logo-amsac" in preparado.html:
+            from app.integrations.logo_correo import adjunto
+            logo = adjunto()
+            adjuntos_en_linea = [logo] if logo else []
         mensaje: dict[str, Any] = {
-            "subject": asunto,
-            "body": {"contentType": "HTML", "content": contenido},
+            "subject": preparado.asunto,
+            "body": {"contentType": "HTML", "content": preparado.html},
             "toRecipients": [
                 {"emailAddress": {"address": correo}} for correo in destinatarios
             ],

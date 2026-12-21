@@ -1,5 +1,6 @@
 """Entrega de avisos compartida por los procesadores y rutas existentes."""
 import logging
+from functools import partial
 
 import anyio
 
@@ -10,11 +11,12 @@ logger = logging.getLogger(__name__)
 
 
 def enviar(destinatarios: list[str], asunto: str, cuerpo_html: str, *,
-           crear_notificacion: bool = True) -> bool:
+           crear_notificacion: bool = True, tipo_correo: str = "") -> bool:
     if crear_notificacion:
         notificaciones.desde_correo(destinatarios, asunto, cuerpo_html)
     try:
-        return bool(anyio.from_thread.run(graph_mail.send_mail, destinatarios, asunto, cuerpo_html))
+        enviar = partial(graph_mail.send_mail, tipo_correo=tipo_correo) if tipo_correo else graph_mail.send_mail
+        return bool(anyio.from_thread.run(enviar, destinatarios, asunto, cuerpo_html))
     except Exception:
         logger.warning("No se pudo entregar un aviso; el procesador conservará el pendiente.")
         return False

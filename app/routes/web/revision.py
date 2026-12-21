@@ -829,7 +829,7 @@ async def _avisar_nivel(
         f"{settings.app_base_url}/expedientes/{expediente.id}/revision",
         tipo="info",
         etiqueta=f"Aprobación nivel {nivel}",
-    )
+    tipo_correo="expediente_aprobacion")
     enviado = await _enviar_aviso_registrado(
         db, request, remitente, expediente.id, correos,
         f"[Contratos Menores] Aprobación pendiente (nivel {nivel}) — {expediente.codigo}",
@@ -959,7 +959,7 @@ async def registrar_decision_aprobacion(
                     f"{settings.app_base_url}/expedientes/{eid}",
                     tipo="success",
                     etiqueta="Aprobado",
-                ),
+                tipo_correo="expediente_aprobado"),
             )
         elif nueva["nivel_actual"] != nivel_actual:
             # Este nivel quedó completo: le toca al siguiente.
@@ -1020,7 +1020,7 @@ async def registrar_decision_aprobacion(
                     f"{settings.app_base_url}/expedientes/{eid}",
                     tipo="warning",
                     etiqueta="Devuelto con observaciones",
-                ),
+                tipo_correo="expediente_observado"),
             )
         else:
             mensaje = "Expediente rechazado y cerrado."
@@ -1038,7 +1038,7 @@ async def registrar_decision_aprobacion(
                     f"{settings.app_base_url}/expedientes/{eid}",
                     tipo="danger",
                     etiqueta="Rechazado",
-                ),
+                tipo_correo="expediente_rechazado"),
             )
 
     db.add(Auditoria(
@@ -1304,7 +1304,7 @@ async def select_provider(
             "Gracias por participar", parrafos, "Ver mi portal",
             _enlace_portal(participacion.token_portal) or "", tipo="info", etiqueta="Proceso concluido",
             contacto=analista,
-        )
+        tipo_correo="proveedor_no_seleccionado")
         enviado = await _enviar_aviso_registrado(
             db, request, current_user, expediente.id, [participacion.proveedor.correo.strip()],
             f"Proceso de cotización concluido · {expediente.codigo} · AMSAC", cuerpo,

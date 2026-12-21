@@ -3,16 +3,13 @@ from threading import Lock
 from time import monotonic
 from dataclasses import dataclass
 from datetime import datetime
-import logging
 from sqlalchemy import select, update
-from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from app.domain.plantilla_correo import ConfiguracionCorreo
 from app.models import ConfiguracionCorreoSistema, VersionCorreoSistema
 
 _cache: tuple[float, ConfiguracionCorreo] | None = None
 _lock = Lock()
-logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -73,24 +70,11 @@ def publicar(datos: ConfiguracionCorreo) -> None:
         _cache = (monotonic()+15, datos)
 
 
-def vigente() -> ConfiguracionCorreo:
+def _almacenar(dato: tuple[float, ConfiguracionCorreo]) -> None:
     global _cache
-    from app.db import Session as AppSession
-    almacenado = _cache
-    if almacenado and monotonic() < almacenado[0]:
-        return almacenado[1]
-    if not _lock.acquire(timeout=0.1):
-        return ConfiguracionCorreo(habilitado=False)
-    try:
-        if _cache and monotonic() < _cache[0]:
-            return _cache[1]
-        try:
-            with AppSession() as db:
-                datos = leer(db)
-        except SQLAlchemyError:
-            logger.warning("No se pudo leer la política de correo; los envíos esperan la recuperación.")
-            datos = ConfiguracionCorreo(habilitado=False)
-        _cache = (monotonic()+15, datos)
-        return datos
-    finally:
-        _lock.release()
+    _cache = dato
+
+
+def vigente() -> ConfiguracionCorreo:
+    from app.repositories.cache_correo import cargar
+    return cargar(leer, lambda: _cache, _almacenar, _lock, ConfiguracionCorreo(habilitado=False))

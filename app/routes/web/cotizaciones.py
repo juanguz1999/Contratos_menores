@@ -181,7 +181,7 @@ async def _invitar_participante(
         "Solicitud de cotización", parrafos, "Ingresar al Portal del postor", enlace or "",
         tipo="info", etiqueta="Invitación a cotizar", contacto=analista,
         firma=_firma_analista_html(analista),
-    )
+    tipo_correo="cotizacion_invitacion")
     await _enviar_aviso_registrado(
         db, request, user, expediente.id, [correo],
         f"Solicitud de cotización · {objeto[:60] + '…' if len(objeto) > 60 else objeto or expediente.codigo} · AMSAC",
@@ -328,7 +328,7 @@ async def _avisar_plazo_a_invitados(
         cuerpo = _correo_aviso_html(
             "Plazo para cotizar", parrafos, "Ingresar al Portal del postor",
             _enlace_portal(participation.token_portal) or "", tipo="info", etiqueta="Plazo", contacto=analista,
-        )
+        tipo_correo="cotizacion_plazo")
         enviado = await _enviar_aviso_registrado(
             db, request, user, expediente.id, [correo],
             f"Plazo para cotizar: hasta el {fecha.strftime('%d/%m/%Y %H:%M')} · {expediente.codigo} · AMSAC", cuerpo,
