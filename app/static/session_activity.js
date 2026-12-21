@@ -1,4 +1,4 @@
-/* El servidor determina los plazos. La actividad solo renueva la inactividad. */
+/* El servidor determina permanencia o plazos; se sigue verificando la revocación. */
 globalThis.CMSesionActividad = class {
     constructor({ render, clear, fetcher = (...args) => globalThis.fetch(...args), clock = Date.now, tab = globalThis.document }) {
         this.render = render;
@@ -45,7 +45,8 @@ globalThis.CMSesionActividad = class {
     }
 
     accept(data) {
-        for (const key of ['inicio', 'ahora', 'absoluta', 'inactividad', 'usuario']) {
+        const keys = data?.persistente === true ? ['inicio', 'ahora', 'usuario'] : ['inicio', 'ahora', 'absoluta', 'inactividad', 'usuario'];
+        for (const key of keys) {
             if (!Number.isFinite(data?.[key]) || data[key] <= 0) throw new Error('Plazo de sesión inválido');
         }
         if (this.user !== null && this.user !== data.usuario) {
@@ -62,6 +63,7 @@ globalThis.CMSesionActividad = class {
 
     paint() {
         if (!this.deadlines || this.expired) return;
+        if (this.deadlines.persistente === true) { this.clear(); return; }
         const now = this.clock() + this.offset;
         const absolute = this.deadlines.absoluta * 1000 - now;
         const idle = this.deadlines.inactividad * 1000 - now;

@@ -2,8 +2,8 @@
 
 1. Peticiones "pasivas" (cabecera `X-Sesion-Pasiva: 1`): el contador de
    avisos se consulta cada 2 minutos y no debe mantener viva la sesión por
-   sí solo. SessionMiddleware vuelve a emitir la cookie (renovando las 8 h de
-   inactividad) en cada respuesta; aquí se quita ese Set-Cookie para que solo
+   sí solo. SessionMiddleware vuelve a emitir la cookie en cada respuesta;
+   aquí se quita ese Set-Cookie para que solo
    las acciones del usuario renueven la sesión.
 
 2. Subidas con barra de progreso (cabecera `X-Amsac-Subida: 1`): el

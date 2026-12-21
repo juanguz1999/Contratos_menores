@@ -30,9 +30,10 @@ class ContinuidadSesion(BaseQA):
 
     def test_renovacion_devuelve_plazos_del_servidor_sin_exponer_credenciales(self):
         usuario = self.usuario("USUARIO")
-        cl = self.cliente(usuario.correo)
-        cookie = self.sesion_de(cl)
-        respuesta = cl.get("/sesion/renovar", headers={"Accept": "application/json"})
+        with patch.object(sesiones, "cfg", return_value=SimpleNamespace(session_max_age_seconds=28800, session_keep_signed_in=False)):
+            cl = self.cliente(usuario.correo)
+            cookie = self.sesion_de(cl)
+            respuesta = cl.get("/sesion/renovar", headers={"Accept": "application/json"})
         self.assertEqual(respuesta.status_code, 200)
         estado = respuesta.json()
         self.assertEqual(estado["inicio"], cookie["_started_at"])
@@ -43,9 +44,10 @@ class ContinuidadSesion(BaseQA):
         self.assertIn("no-store", respuesta.headers["cache-control"])
 
     def test_renovar_no_amplia_el_limite_absoluto(self):
-        cl = self.cliente(self.usuario("USUARIO").correo)
-        una = cl.get("/sesion/renovar").json()
-        otra = cl.get("/sesion/renovar").json()
+        with patch.object(sesiones, "cfg", return_value=SimpleNamespace(session_max_age_seconds=28800, session_keep_signed_in=False)):
+            cl = self.cliente(self.usuario("USUARIO").correo)
+            una = cl.get("/sesion/renovar").json()
+            otra = cl.get("/sesion/renovar").json()
         self.assertEqual(una["absoluta"], otra["absoluta"])
 
     def test_sesion_revocada_no_puede_simular_renovacion_exitosa(self):

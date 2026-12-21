@@ -36,6 +36,22 @@ function harness() {
   return { control, tab, frames, advance: ms => { time += ms; }, calls: () => calls };
 }
 
+test('la sesión persistente no presenta cuenta regresiva y sigue detectando revocación', async () => {
+  const h = harness();
+  h.control.fetcher = async () => ({ ok: true, json: async () => ({
+    usuario: 7, inicio: 1, ahora: 1000, absoluta: null, inactividad: null, persistente: true,
+  }) });
+  await h.control.renew();
+  h.advance(48 * 3600000);
+  h.control.paint();
+  assert.equal(h.control.expired, false);
+  assert.equal(h.frames.at(-1), null);
+  h.control.fetcher = async () => ({ status: 401, ok: false });
+  await h.control.renew();
+  assert.equal(h.control.expired, true);
+  assert.equal(h.frames.at(-1).expired, true);
+});
+
 test('la actividad después de quince minutos renueva inactividad sin ampliar las ocho horas', async () => {
   const h = harness();
   await h.control.renew();

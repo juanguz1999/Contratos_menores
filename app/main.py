@@ -213,6 +213,7 @@ app.add_middleware(
     secret_key=settings.app_secret_key,
     session_cookie="contratos_menores_session",
     max_age=settings.session_max_age_seconds,
+    persistent=settings.session_keep_signed_in,
     same_site="lax",
     https_only=settings.app_env == "production",
 )

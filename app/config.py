@@ -38,6 +38,8 @@ class Settings(BaseSettings):
 
     # Cero heredado se interpreta como ocho horas; nunca como sesión ilimitada.
     session_max_age_seconds: int = 28800
+    # Permanencia renovable en este navegador; la revocación se verifica en SQL.
+    session_keep_signed_in: bool = True
 
     @field_validator("session_max_age_seconds")
     @classmethod

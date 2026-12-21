@@ -340,9 +340,7 @@ def marcar_todas(request: Request, db: Session = Depends(get_db)):
 
 @router.get("/sesion/renovar")
 def renovar_sesion(request: Request, db: Session = Depends(get_db)):
-    """Petición ligera del botón "Seguir conectado": al responder con la
-    sesión activa, SessionMiddleware vuelve a emitir la cookie y el plazo de
-    inactividad empieza de nuevo."""
+    """Verifica acceso y entrega la política de permanencia o plazos de sesión."""
     from app.services import sesiones
     usuario = permissions.require_login(request, db)
     estado = sesiones.plazos(db, request.session["_sid"], usuario,
