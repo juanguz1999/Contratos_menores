@@ -1,6 +1,7 @@
 """Verifica la presentación común sin enviar mensajes reales."""
 
 import unittest
+from unittest.mock import patch
 
 from app.integrations.graph_mail import _cuerpo_con_plantilla
 from app.routes.web.evaluacion import _correo_aviso_html
@@ -8,6 +9,12 @@ from app.services.notificaciones import CorreoAviso
 
 
 class PlantillaCorreosTests(unittest.TestCase):
+    def setUp(self):
+        from app.domain.plantilla_correo import ConfiguracionCorreo
+        self.parche = patch("app.repositories.correos_config.vigente", return_value=ConfiguracionCorreo())
+        self.parche.start()
+        self.addCleanup(self.parche.stop)
+
     def test_aviso_comun_conserva_enlace_contacto_y_logo(self):
         aviso = _correo_aviso_html(
             "Solicitud de cotización",

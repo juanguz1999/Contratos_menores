@@ -158,6 +158,9 @@ class PruebaIntegracion(unittest.TestCase):
             return True
 
         self._parchar(graph_mail, "send_mail", enviar_falso)
+        from app.repositories import correos_config
+        from app.domain.plantilla_correo import ConfiguracionCorreo
+        self._parchar(correos_config, "vigente", lambda: ConfiguracionCorreo())
 
         # Jefe en Microsoft 365: no se consulta (sin jefe asignado, salvo que
         # la prueba lo parche).

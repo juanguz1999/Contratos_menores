@@ -42,7 +42,7 @@
 {# Permisos del menú (los mismos de siempre; vienen de routes/web/comun.py). #}
 {% set ver_cmn = (nav_general | default(false)) and (nav_cmn | default(false)) %}
 {% set ver_tdr = nav_tdr | default(false) %}
-{% set secciones_admin = ['admin', 'admin_asignaciones', 'admin_usuarios', 'admin_flujos', 'auditoria', 'configuracion'] %}
+{% set secciones_admin = ['admin', 'admin_asignaciones', 'admin_usuarios', 'admin_flujos', 'auditoria', 'configuracion', 'admin_correos'] %}
 
     {# Apariencia (menú de la cuenta): «auto» sigue a Windows; «light» y
        «dark» la fijan. Se aplica antes del primer pintado (app.css). #}
@@ -355,6 +355,7 @@
                                         <span class="nav-text">Auditoría</span>
                                     </a>
                                 </li>
+                                <li><a href="/admin/correos" {% if section == 'admin_correos' %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-mail"></use></svg><span class="nav-text">Correos</span></a></li>
                                 <li>
                                     <a href="/configuracion" {% if section == 'configuracion' %}aria-current="page"{% endif %}>
                                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-settings"></use></svg>

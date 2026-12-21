@@ -1,0 +1,8 @@
+{% extends 'base.html' %}
+{% block heading %}Correos del sistema{% endblock %}
+{% block subheading %}Controle el envío y la plantilla HTML común de las notificaciones.{% endblock %}
+{% block page_styles %}<link rel="stylesheet" href="/static/vue/correos_admin.css?v={{ static_version('vue/correos_admin.css') }}">{% endblock %}
+{% block content %}
+<div id="correos-admin-vue" data-state='{{ estado | tojson }}'></div>
+<script type="module" src="/static/vue/correos_admin.js?v={{ static_version('vue/correos_admin.js') }}"></script>
+{% endblock %}

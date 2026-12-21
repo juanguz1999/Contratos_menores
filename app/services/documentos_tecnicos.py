@@ -409,6 +409,9 @@ def encolar_aviso(db, tdr, evento, mensaje, *, rol=None, usuario_id=None, cuerpo
 
 def procesar_avisos(limite=10):
     """Cola durable, reserva con caducidad y reintentos; sin transacciones durante la llamada de correo."""
+    from app.repositories.correos_config import vigente
+    if not vigente().habilitado:
+        return
     from app.db import Session
     from app.config import cfg
     from app.services.correo_avisos import enviar as _enviar_correo

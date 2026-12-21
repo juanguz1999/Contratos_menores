@@ -270,6 +270,8 @@ for _modulo in (web_routes, admin_routes, tdr_routes, tdr_firmado_routes, cmn_ro
 
 app.include_router(auth_router)
 app.include_router(admin_router)
+from app.routes import correos_admin
+app.include_router(correos_admin.router)
 from app.routes import avisos_ssoma as avisos_ssoma_routes
 app.include_router(avisos_ssoma_routes.router)
 app.include_router(ayuda_routes.router)

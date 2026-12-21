@@ -18,6 +18,27 @@ from app.db import Base
 from app.domain.historial_tdr import ACCIONES_REVISION_TDR
 
 
+class ConfiguracionCorreoSistema(Base):
+    __tablename__ = "ConfiguracionCorreoSistema"
+    __table_args__ = {"schema": "cm"}
+    id: Mapped[int] = mapped_column("Id", Integer, primary_key=True)
+    habilitado: Mapped[bool] = mapped_column("Habilitado", nullable=False)
+    html: Mapped[str] = mapped_column("Html", Text, nullable=False)
+    version: Mapped[int] = mapped_column("Version", Integer, nullable=False)
+    modificado_por_id: Mapped[Optional[int]] = mapped_column("ModificadoPorId", ForeignKey("cm.Usuario.UsuarioId"))
+
+
+class VersionCorreoSistema(Base):
+    __tablename__ = "VersionCorreoSistema"
+    __table_args__ = {"schema": "cm"}
+    version: Mapped[int] = mapped_column("Version", Integer, primary_key=True)
+    habilitado: Mapped[bool] = mapped_column("Habilitado", nullable=False)
+    html: Mapped[str] = mapped_column("Html", Text, nullable=False)
+    usuario_id: Mapped[int] = mapped_column("UsuarioId", ForeignKey("cm.Usuario.UsuarioId"))
+    motivo: Mapped[str] = mapped_column("Motivo", String(500), nullable=False)
+    fecha: Mapped[datetime] = mapped_column("Fecha", DateTime, server_default=text("SYSDATETIME()"))
+
+
 class Rol(Base):
     """Catálogo de roles de la aplicación.
 

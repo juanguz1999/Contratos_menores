@@ -31,6 +31,7 @@ const services = computed(() => [
   }
 ]);
 const settings = [
+  { href: '/admin/correos', title: 'Correos del sistema', description: 'Controle los envíos y edite la plantilla HTML de las notificaciones.' },
   { href: '/admin/usuarios', title: 'Usuarios y roles', description: 'Defina quién accede y qué funciones puede realizar.' },
   { href: '/admin/flujos', title: 'Flujos de aprobación', description: 'Configure los roles y el orden de revisión, aprobación y firma.' },
   { href: '/admin/asignaciones', title: 'Asignar analistas', description: 'Indique quién revisa cada TDR/EETT y gestiona cada expediente.' }

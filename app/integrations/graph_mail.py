@@ -206,6 +206,10 @@ async def send_mail(
         if not settings.graph_mail_enabled or not destinatarios:
             return False
 
+        from app.repositories.correos_config import vigente
+        if not await run_in_threadpool(lambda: vigente().habilitado):
+            return False
+
         cuerpo_html = _cuerpo_con_plantilla(asunto, cuerpo_html)
 
         if responder_a is None:

@@ -1,0 +1,79 @@
+"""Configuración administrativa y vista previa de la plantilla común."""
+from dataclasses import dataclass
+from pathlib import Path
+from sqlalchemy.orm import Session
+from app import permissions
+from app.config import cfg
+from app.domain.plantilla_correo import ConfiguracionCorreo, MARCADORES, validar
+from app.models import Auditoria, Usuario
+from app.repositories import correos_config as repo
+
+PREDETERMINADA = (Path(__file__).parents[1] / "templates/mail/aviso.html").read_text(encoding="utf-8")
+
+
+def plantilla_vigente() -> str:
+    return repo.vigente().html or PREDETERMINADA
+
+
+@dataclass(frozen=True)
+class RevisionCorreo:
+    version: int
+    habilitado: bool
+    html: str
+    motivo: str
+    fecha: str
+
+
+@dataclass(frozen=True)
+class PantallaCorreos:
+    habilitado: bool
+    html: str
+    version: int
+    transporte_habilitado: bool
+    predeterminada: str
+    marcadores: tuple[str, ...]
+    historial: tuple[RevisionCorreo, ...]
+
+
+def pantalla(db: Session) -> PantallaCorreos:
+    datos = repo.leer(db)
+    return PantallaCorreos(datos.habilitado, datos.html or PREDETERMINADA, datos.version,
+        bool(cfg().graph_mail_enabled), PREDETERMINADA, MARCADORES, tuple(
+            RevisionCorreo(v.version, v.habilitado, v.html or PREDETERMINADA, v.motivo, v.fecha.isoformat())
+            for v in repo.historial(db)))
+
+
+def guardar(db: Session, actor: Usuario, html: str, habilitado: bool, version: int, motivo: str) -> PantallaCorreos:
+    if not actor.activo or permissions.ADMIN not in permissions.get_role_codes(actor):
+        raise PermissionError("Solo Administración puede configurar los correos.")
+    validar(html)
+    motivo = motivo.strip()
+    if not 10 <= len(motivo) <= 500:
+        raise ValueError("Indique un motivo de entre 10 y 500 caracteres.")
+    datos = ConfiguracionCorreo(habilitado, html, version)
+    if not repo.guardar(db, datos, actor.id, motivo):
+        db.rollback()
+        raise ConflictoCorreo("Otra persona cambió la configuración. Recargue antes de guardar.")
+    db.add(Auditoria(usuario_id=actor.id, evento="CORREOS_CONFIGURADOS", entidad="CONFIGURACION_CORREO",
+        entidad_id="1", resultado="EXITOSO", detalle=f"Versión {version+1}. Envío: {habilitado}. Motivo: {motivo}"))
+    db.commit()
+    repo.invalidar()
+    db.expire_all()
+    return pantalla(db)
+
+
+class ConflictoCorreo(ValueError):
+    pass
+
+
+def previsualizar(html: str, tipo: str = "info") -> str:
+    validar(html)
+    valores = {"TITULO": "Documento de ejemplo pendiente de revisión", "PREHEADER": "Ejemplo sin envío real",
+        "PARRAFOS": "<p>Este mensaje muestra cómo se verá su plantilla.</p><p>Documento: TDR de ejemplo.</p>",
+        "BOTON_TEXTO": "Ver documento", "BOTON_URL": "#",
+        "PIE": "<p>Aviso automático de ejemplo. No contiene información de usuarios.</p>", "FIRMA": "",
+        "LOGO_URL": "", "ACCENT": {"info": "#164b7d", "warning": "#a65d00", "success": "#087f70",
+                                  "danger": "#b42318"}.get(tipo, "#164b7d"),
+        "SUAVE": "#e8f3f1", "TEXTO_SUAVE": "#164b7d", "ETIQUETA": "Vista previa"}
+    import re
+    return re.sub(r"__([A-Z_]+)__", lambda m: valores[m[1]], html)

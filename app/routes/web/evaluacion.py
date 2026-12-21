@@ -148,7 +148,8 @@ def _correo_aviso_html(
         pie = '<p style="margin:0;font-size:11px;color:#94a3b8;">Aviso automático del sistema. No responda a este correo.</p>'
 
     adjunto_logo = _adjunto_logo()
-    cuerpo = _CORREO_AVISO_TEMPLATE
+    from app.services.configuracion_correos import plantilla_vigente
+    cuerpo = plantilla_vigente()
     cuerpo = cuerpo.replace("__PREHEADER__", preheader)
     # Antes del logo: la firma también lo usa (__LOGO_URL__).
     cuerpo = cuerpo.replace("__FIRMA__", firma)
