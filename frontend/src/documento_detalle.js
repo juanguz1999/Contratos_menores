@@ -1,3 +1,4 @@
+import DocumentoJefeAdmin from './DocumentoJefeAdmin.vue';
 import { createApp } from 'vue';
 import PrimeVue from 'primevue/config';
 import { primeVueOptions } from './theme';
@@ -31,7 +32,7 @@ if (finalFilesRoot) {
 }
 const trackingHeadingRoot = document.getElementById('documento-seguimiento-heading-vue');
 if (trackingHeadingRoot) createApp(DocumentoSeguimientoHeading).mount(trackingHeadingRoot);
-for (const [id, component] of [['documento-revision-vue', DocumentoRevision], ['documento-firmas-vue', DocumentoFirmas], ['documento-historial-vue', DocumentoHistorial], ['documento-revision-ia-vue', DocumentoRevisionIA], ['documento-vincular-vue', DocumentoVincular], ['documento-opcionales-vue', DocumentoOpcionales], ['documento-consulta-vue', DocumentoConsulta], ['documento-acciones-vue', DocumentoAcciones]]) {
+for (const [id, component] of [['documento-jefe-admin-vue', DocumentoJefeAdmin], ['documento-revision-vue', DocumentoRevision], ['documento-firmas-vue', DocumentoFirmas], ['documento-historial-vue', DocumentoHistorial], ['documento-revision-ia-vue', DocumentoRevisionIA], ['documento-vincular-vue', DocumentoVincular], ['documento-opcionales-vue', DocumentoOpcionales], ['documento-consulta-vue', DocumentoConsulta], ['documento-acciones-vue', DocumentoAcciones]]) {
   const target = document.getElementById(id);
   if (target) createApp(component, { state: JSON.parse(target.dataset.state || '{}') })
     .use(PrimeVue, primeVueOptions)

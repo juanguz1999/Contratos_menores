@@ -44,7 +44,7 @@ from app.integrations import graph_directory, graph_mail
 from app.models import Auditoria, FirmaOrden, TdrFirmado, TdrFirmadoRevision, TdrRevisionPaso, TipoDocumento, Usuario, UsuarioRol
 from app.routes.web import _correo_aviso_html, _marcar_expedientes_de_requerimientos, ctx
 from app.services import cargos_firma, emparejar_tdr, expedientes_area, flujos, gerente_tdr, save_pdf
-from app.services import firma_digital, avisos_ssoma, carga_tdr, jefes_departamento
+from app.services import firma_digital, avisos_ssoma, carga_tdr, jefes_departamento, jefe_manual
 from app.services import firma_orden as fo
 from app.services import revision_documento_ia
 
@@ -956,6 +956,7 @@ def detalle(tid: int, request: Request, db: Session = Depends(get_db)):
     firma_actual = fo.paso_actual(firma_pasos) if tdr.estado == flujos.PENDIENTE_FIRMA else None
     gerente_firmante, gerente_aviso = gerente_tdr.resolver(db, tdr.cargado_por) if any(p.rol == fo.FIRMA_GERENTE_AREA or (p.paso == 3 and p.rol == permissions.GERENTE) for p in firma_pasos) else (None, "")
 
+    panel_jefe = jefe_manual.panel(db, usuario, tdr, permissions.has_entra_admin_role(request))
     return templates.TemplateResponse(
         "tdr_firmado_detalle.html",
         ctx(
@@ -992,6 +993,7 @@ def detalle(tid: int, request: Request, db: Session = Depends(get_db)):
             firma_metodos=fo.metodos_disponibles(),
             refirma_script=settings.refirma_script_url,
             puede_cambiar_jefe=_puede_cambiar_jefe(tdr, usuario, firma_pasos),
+            jefe_manual_panel=asdict(panel_jefe) if panel_jefe else None,
             jefes=_jefes_posibles(db, tdr.cargado_por_id),
             # Cambiar los anexos ahora anularía conformidades: se avisa antes.
             anexos_reinician=_conformidades_vigentes(tdr, progreso) > 0,
@@ -1588,17 +1590,32 @@ def _volver_a_validacion(db: Session, tdr: TdrFirmado) -> int:
 
 
 def _puede_cambiar_jefe(tdr: TdrFirmado, usuario: Usuario, firma_pasos: list) -> bool:
-    """Quien cargó el TDR (o un administrador) puede indicar o cambiar al
-    jefe que firma mientras este no haya firmado."""
+    """El elaborador usa la selección departamental; Administración tiene su acción auditada."""
+    if permissions.ADMIN in permissions.get_role_codes(usuario):
+        return False
     if tdr.estado == "CONFORME" or tdr.expediente_id is not None:
         return False
     if not any(f.rol == fo.FIRMA_JEFE_AREA for f in firma_pasos):
         return False
     if any(f.rol == fo.FIRMA_JEFE_AREA and f.estado == "FIRMADA" for f in firma_pasos):
         return False
-    return tdr.cargado_por_id == usuario.id or permissions.ADMIN in permissions.get_role_codes(usuario)
+    return tdr.cargado_por_id == usuario.id
 
 
+
+
+@router.post("/tdr-eett/{tid}/jefe-admin")
+def designar_jefe_admin(tid: int, request: Request, db: Session = Depends(get_db),
+                       jefe_id: int = Form(..., gt=0, le=2**63-1), edicion: int = Form(..., ge=0),
+                       anterior_id: int | None = Form(None, gt=0, le=2**63-1), motivo: str = Form("")):
+    admin = permissions.require_admin(request, db)
+    try:
+        destino = jefe_manual.cambiar(db, admin, tid, jefe_id, edicion, anterior_id, motivo)
+    except jefe_manual.ErrorDesignacion as error:
+        db.rollback()
+        raise HTTPException(error.status, str(error)) from error
+    flash(request, "Jefe designado por Administración. El motivo quedó registrado y los avisos en cola.", "success")
+    return RedirectResponse(destino, status_code=303)
 
 
 @router.post("/tdr-eett/{tid}/jefe")

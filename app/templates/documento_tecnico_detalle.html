@@ -4,6 +4,7 @@
 {% block crumb %}<a href="/tdr-eett">Documentos TDR/EETT</a> <span aria-hidden="true">/</span> {{ codigo_visible | default(tdr.codigo) }}{% endblock %}
 {% block page_styles %}<link rel="stylesheet" href="/static/process_intro.css?v={{ static_version('process_intro.css') }}"><link rel="stylesheet" href="/static/documento_detalle.css?v={{ static_version('documento_detalle.css') }}"><link rel="stylesheet" href="/static/tdr_detalle_unificado.css?v={{ static_version('tdr_detalle_unificado.css') }}"><link rel="stylesheet" href="/static/vue/documento_detalle.css?v={{ static_version('vue/documento_detalle.css') }}"><link rel="stylesheet" href="/static/vue/OrganizacionCreador.css?v={{ static_version('vue/OrganizacionCreador.css') }}">{% endblock %}
 {% block content %}
+{% if jefe_manual_panel %}<div id="documento-jefe-admin-vue" data-state='{{ jefe_manual_panel | tojson }}'></div>{% endif %}
 
 <script type="module" src="/static/vue/documento_detalle.js?v={{ static_version('vue/documento_detalle.js') }}"></script>
 {% set observaciones = pasos|selectattr('estado', 'equalto', 'OBSERVADO')|list %}

@@ -9,7 +9,7 @@ from dataclasses import asdict
 from datetime import timedelta
 from pathlib import Path
 
-from app.services import jefes_departamento
+from app.services import jefes_departamento, jefe_manual
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, BackgroundTasks
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
@@ -190,6 +190,12 @@ def mostrar_editor(request, db, usuario, tdr=None, datos=None, error=None, clave
             logger.warning("No se pudo proponer el manager del elaborador.", exc_info=True)
             jefe_aviso = "No se pudo consultar su jefe en Microsoft 365. Puede seleccionarlo manualmente."
     opciones_jefe = jefes_departamento.opciones(db, autor_jefe.id)
+    designado = jefe_manual.asignado(db, tdr, str(datos.get("jefe_area_id") or ""))
+    if designado and not any(str(p.id) == str(designado.id) for p in opciones_jefe.personas):
+        opciones_jefe = jefes_departamento.OpcionesJefe(opciones_jefe.departamento,
+            (*opciones_jefe.personas, jefes_departamento.OpcionJefe(
+                designado.id, designado.nombre_completo or designado.correo, designado.correo)),
+            "El jefe seleccionado fue designado expresamente por Administración.")
     datos.setdefault("proveedores_modo", "adjuntar" if tdr and tdr.proveedores_url_archivo else "generar")
     seleccionados = {p["id"] for p in datos.get("referidos", [])}
     sustento_anterior = str(datos.get("referidos_motivo") or "")
@@ -368,11 +374,15 @@ def _guardar(request, background_tasks, db, usuario, form):
             raise dt.ErrorDocumento("La respuesta admite hasta 4000 caracteres.", "respuesta")
         seleccion_jefe = str(form.get("jefe_area_id") or "")
         autor_id = tdr.cargado_por_id if tdr else usuario.id
-        jefe_elegido = _jefe_valido(db, seleccion_jefe, autor_id) if seleccion_jefe else None
+        jefe_elegido = jefe_manual.asignado(db, tdr, seleccion_jefe)
+        if jefe_elegido is None and seleccion_jefe:
+            jefe_elegido = _jefe_valido(db, seleccion_jefe, autor_id)
         if seleccion_jefe and jefe_elegido is None:
             raise dt.ErrorDocumento("Seleccione un integrante activo de su departamento en Entra ID.", "jefe_area_id")
         jefe_id = jefe_elegido.id if jefe_elegido else None
         datos["jefe_area_id"] = jefe_id
+        if jefe_manual.asignado(db, tdr, seleccion_jefe):
+            datos["_jefe_designado_admin"] = jefe_id
         ruta_firma = fo.plantilla_firma(db, "TDR")
         roles_firma = {rol for _, rol, _, _ in ruta_firma}
         if enviar and fo.FIRMA_JEFE_AREA in roles_firma and jefe_elegido is None:
@@ -537,7 +547,9 @@ def detalle(tid: int, request: Request, db: Session = Depends(get_db)):
         if aplica in ("ambos", tdr.tipo_documento) and k not in claves_agrupadas and k not in pt.OPERATIVOS)
     if otros:
         secciones_lectura.append(("otros", "Otros datos del documento", otros))
+    panel_jefe = jefe_manual.panel(db, usuario, tdr, permissions.has_entra_admin_role(request))
     return templates.TemplateResponse("documento_tecnico_detalle.html", ctx(request, "tdr_eett", tdr=tdr, datos=datos,
+        jefe_manual_panel=asdict(panel_jefe) if panel_jefe else None,
         creador_vista=asdict(organizacion_creadores.para_vista(tdr)),
         correccion_vista=asdict(revision_tdr.correccion_actual(tdr)) if tdr.estado == "OBSERVADO" else None,
         opcion_aviso_ssoma=avisos_ssoma.mostrar_opcion(db, tdr, usuario),
