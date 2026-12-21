@@ -20,6 +20,7 @@ from jinja2 import Environment, StrictUndefined
 from lxml import etree
 from app.services.tdr.text_safety import texto_xml_valido
 from app.services.tdr.template_metadata_cache import metadatos_plantilla
+from app.services.tdr.template_headings import nivel_encabezado, niveles_estilo
 from app.integrations.docx_serialization import guardar_documento, guardar_plantilla, clonar_plantilla_publica
 from app.services.tdr.render_capacity import limitar_generacion
 
@@ -356,8 +357,11 @@ def textos_fijos_por_seccion(tipo):
     return resultado
 
 
-def _linea_vista_editor(parrafo, texto, seccion):
+def _linea_vista_editor(parrafo, texto, seccion, niveles: dict[str, int] | None = None):
     """Distingue los subtitulos en negrita de las listas de la plantilla."""
+    nivel = nivel_encabezado(parrafo, niveles or {})
+    if nivel is not None:
+        return '#' * nivel + ' ' + texto
     if "{{" not in texto:
         runs = [n.getparent() for n in parrafo.iter(qn("w:t")) if (n.text or "").strip()]
         if runs and all(
@@ -397,6 +401,7 @@ def vista_editor_por_seccion(tipo):
     """Párrafos del Word en orden, para señalar dónde entra cada dato."""
     from app.services.tdr.editorial_notes import limpiar_notas_elaboracion
     doc = Document(ruta_plantilla(tipo))
+    niveles = niveles_estilo(doc.styles.element)
     limpiar_notas_elaboracion(doc)
     filas_cabecera = set()
     for tabla in doc._element.body.iter(qn("w:tbl")):
@@ -436,7 +441,7 @@ def vista_editor_por_seccion(tipo):
         if marcadores_linea:
             campo = campos_por_marcador(tipo).get(marcadores_linea[0], marcadores_linea[0])
             actual = duenos.get(campo, actual)
-        texto = _linea_vista_editor(p, texto, actual)
+        texto = _linea_vista_editor(p, texto, actual, niveles)
         resultado[actual].append(texto)
     return resultado
 
