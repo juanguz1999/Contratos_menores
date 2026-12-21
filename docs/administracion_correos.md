@@ -103,3 +103,12 @@ Sigue pendiente medir la aplicación completa y el transporte con usuarios reale
 | Órdenes | Copia de orden de servicio a SSOMA | `orden_ssoma` |
 | Alertas | Resumen semanal de alertas | `resumen_semanal` |
 | Compatibilidad | Otros avisos y mensajes heredados | `otros` |
+
+## Previsualización aislada
+
+La vista previa incorpora el logo PNG institucional en el propio documento para
+evitar imágenes rotas y dependencias de red. Si falta el recurso local, muestra
+una inicial institucional como respaldo. El marco ajusta su ancho al panel y a
+pantallas pequeñas; este ajuste no modifica el HTML que se publica o se envía.
+Se mantienen el sandbox y la política que bloquea scripts e imágenes externas.
+La previsualización usa datos ficticios y no envía correos.

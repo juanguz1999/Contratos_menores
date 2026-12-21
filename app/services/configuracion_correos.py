@@ -97,12 +97,13 @@ class GuardadoNoConfirmado(RuntimeError):
 def previsualizar(html: str, tipo: str = "info", *, titulo: str = "Documento de ejemplo pendiente de revisión",
                   detalle: str = "Este mensaje muestra cómo se verá su plantilla.") -> str:
     validar(html)
+    from app.integrations.logo_correo import para_vista_previa
     import html as html_lib
     valores = {"TITULO": html_lib.escape(titulo), "PREHEADER": "Ejemplo sin envío real",
         "PARRAFOS": f"<p>{html_lib.escape(detalle)}</p><p>Documento: TDR de ejemplo.</p>",
         "BOTON_TEXTO": "Ver documento", "BOTON_URL": "#",
         "PIE": "<p>Aviso automático de ejemplo. No contiene información de usuarios.</p>", "FIRMA": "",
-        "LOGO_URL": "", "ACCENT": {"info": "#164b7d", "warning": "#a65d00", "success": "#087f70",
+        "LOGO_URL": para_vista_previa(), "ACCENT": {"info": "#164b7d", "warning": "#a65d00", "success": "#087f70",
                                   "danger": "#b42318"}.get(tipo, "#164b7d"),
         "SUAVE": "#e8f3f1", "TEXTO_SUAVE": "#164b7d", "ETIQUETA": "Vista previa"}
     import re
