@@ -11,7 +11,7 @@ from app.services.notificaciones import CorreoAviso
 class PlantillaCorreosTests(unittest.TestCase):
     def setUp(self):
         from app.domain.plantilla_correo import ConfiguracionCorreo
-        self.parche = patch("app.repositories.correos_config.vigente", return_value=ConfiguracionCorreo())
+        self.parche = patch("app.repositories.correos_config.instantanea", return_value=ConfiguracionCorreo())
         self.parche.start()
         self.addCleanup(self.parche.stop)
 

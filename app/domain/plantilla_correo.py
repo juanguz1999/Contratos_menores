@@ -15,6 +15,12 @@ class ConfiguracionCorreo:
     version: int = 0
 
 
+def aplicar(html: str, valores: tuple[tuple[str, str], ...]) -> str:
+    for marcador, valor in valores:
+        html = html.replace(marcador, valor)
+    return html
+
+
 def validar_css(valor: str) -> None:
     compacto = re.sub(r"\s+|/\*.*?\*/", "", valor, flags=re.S).lower()
     if any(p in compacto for p in ("url(", "@import", "expression(", "javascript:", "behavior:", "\\", "<")):
@@ -25,6 +31,7 @@ class _Validador(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.en_css = False
+        self.marcadores: set[str] = set()
 
     def handle_starttag(self, tag, attrs):
         permitidos = {"html", "head", "meta", "title", "style", "body", "div", "span", "table", "tbody",
@@ -41,6 +48,10 @@ class _Validador(HTMLParser):
                 raise ValueError("No se permiten redirecciones ni cabeceras activas en el HTML.")
             if clave in ("href", "src") and valor not in ("__BOTON_URL__", "__LOGO_URL__"):
                 raise ValueError("Use los marcadores de enlace y logo; no agregue destinos externos ni rastreadores.")
+            if tag == "a" and clave == "href" and valor == "__BOTON_URL__":
+                self.marcadores.add("BOTON_URL")
+            if tag == "img" and clave == "src" and valor == "__LOGO_URL__":
+                self.marcadores.add("LOGO_URL")
             if clave == "style":
                 validar_css(valor)
 
@@ -53,6 +64,8 @@ class _Validador(HTMLParser):
     def handle_data(self, data):
         if self.en_css:
             validar_css(data)
+        else:
+            self.marcadores.update(set(re.findall(r"__([A-Z_]+)__", data)) - {"BOTON_URL", "LOGO_URL"})
 
     def handle_comment(self, data):
         _Validador().feed(data)
@@ -67,4 +80,7 @@ def validar(html: str) -> None:
     desconocidos = set(re.findall(r"__([A-Z_]+)__", html)) - set(MARCADORES)
     if desconocidos or "{{" in html or "{%" in html:
         raise ValueError("Use solo los marcadores documentados. No se ejecuta código de plantillas.")
-    _Validador().feed(html)
+    parser = _Validador()
+    parser.feed(html)
+    if set(OBLIGATORIOS) - parser.marcadores:
+        raise ValueError("Los marcadores obligatorios deben estar en el contenido, el enlace del botón y la imagen del logo; no en comentarios ni estilos.")

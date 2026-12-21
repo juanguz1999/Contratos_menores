@@ -9,7 +9,15 @@ La pantalla está en **Administración → Correos** (`/admin/correos`), tambié
 - Registrar un motivo y publicar una versión. El historial conserva los cambios; la pantalla permite cargar las 20 versiones más recientes. Restaurar publica una versión nueva después de validar y guardar.
 - Cargar la plantilla original incluida en el proyecto.
 
-La política se consulta en el adaptador Graph antes de autenticar o enviar. Los procesos comparten una caché de hasta 15 segundos por proceso; el proceso que guarda invalida su propia caché inmediatamente. Los envíos que ya estaban en curso pueden terminar.
+La política se consulta en el adaptador Graph antes de autenticar o enviar. Los procesos comparten una caché de hasta 15 segundos por proceso; el proceso que guarda publica inmediatamente la configuración confirmada en su propia caché. Los envíos que ya estaban en curso pueden terminar.
+
+La generación de HTML utiliza únicamente una instantánea en memoria: no consulta SQL desde una ruta asíncrona. El adaptador carga la política fuera del bucle asíncrono antes de entregar el mensaje y aplica la plantilla vigente a los avisos que conservan sus valores de origen. Después de un guardado confirmado, ese proceso publica la nueva configuración en memoria. Los documentos HTML independientes y los que ya se serializaron completos mantienen el alcance explicado abajo.
+
+La carga del historial consulta únicamente los metadatos de 20 versiones; el HTML de una versión se obtiene al pulsar «Cargar versión». Se evita descargar hasta 20 plantillas completas en cada apertura o guardado.
+
+La caché agrupa las consultas concurrentes. Si el refresco ya está ocupado, los demás lectores esperan como máximo 100 ms antes de devolver una política que no permite enviar; no reutilizan una autorización expirada. Un error SQL también suspende temporalmente los envíos y se conserva durante 15 segundos para evitar consultas repetidas mientras la base no responde. El siguiente refresco puede recuperar la política vigente. Esto no sustituye una cola durable para los envíos directos heredados.
+
+Los fallos SQL al confirmar un guardado devuelven una indicación de recargar y comprobar la versión antes de reintentar; una respuesta perdida no se interpreta como confirmación de que no hubo cambios.
 
 **La pausa también bloquea los códigos de acceso del portal de proveedores.** La cola TDR espera sin consumir intentos al comenzar su ciclo mientras esté pausada. Los envíos directos heredados no tienen recuperación automática. Las notificaciones internas no se desactivan.
 
@@ -30,3 +38,11 @@ El transporte y la cuenta remitente continúan en la configuración técnica del
 El despliegue debe aplicar `db/migrations/2026-12-20_configuracion_correos.sql` mediante el proceso habitual de migraciones antes de servir esta versión. La migración es aditiva: crea `ConfiguracionCorreoSistema` y `VersionCorreoSistema`, con la política inicial habilitada y la plantilla original como valor predeterminado. No cambia la configuración técnica del transporte.
 
 Código principal: `app/services/configuracion_correos.py`, `app/domain/plantilla_correo.py`, `app/repositories/correos_config.py` y `frontend/src/CorreosAdmin.vue`.
+
+## Revisión de rendimiento y robustez
+
+Las pruebas de `tests/test_correos_cache.py` comprueban que 25 lectores simultáneos comparten un solo refresco. Incluyen una lectura real sobre la base SQL sintética exclusiva de pruebas y escenarios con fallos simulados. Diez mil lecturas en caché no generan consultas adicionales. Esto mide el lector de configuración, no la capacidad de toda la aplicación ni el transporte Microsoft Graph.
+
+Las pruebas de configuración verifican que el historial no incluye HTML hasta solicitar una versión, el control de versiones evita sobrescrituras, una confirmación fallida no publica cambios parciales y los marcadores obligatorios no quedan únicamente dentro de comentarios. Las rutas de lectura de versiones también exigen permisos administrativos.
+
+Sigue pendiente medir la aplicación completa y el transporte con usuarios reales en un entorno representativo. Los envíos directos heredados y los diseños HTML independientes conservan las limitaciones descritas arriba; esta revisión no los convierte en una cola unificada.

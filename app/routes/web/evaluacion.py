@@ -112,21 +112,12 @@ def _correo_aviso_html(
     contacto: Any = None,
     firma: str = "",
 ) -> str:
-    """Arma un correo HTML responsive y con la identidad visual de AMSAC
-    (logo incrustado, colores de marca) para los avisos del sistema.
+    """Construye el aviso institucional sin consultar servicios ni la base de datos.
 
-    Un párrafo que empieza con "<div" o "<table" se inserta tal cual
-    (recuadros, listas); los demás van en un <p>. `firma` es una fila HTML
-    (<tr>…</tr>) que va después del botón, p. ej. la firma del analista.
-
-    `tipo` controla el color de acento (info/success/warning/danger) y
-    `etiqueta` es el texto corto de la insignia sobre el título.
-
-    `contacto` (un Usuario, normalmente `expediente.analista_responsable`,
-    o una tupla (nombre, correo)) es para los correos a personas externas
-    (proveedores): el pie dice a quién escribir, las respuestas van a ese
-    correo (replyTo) y se añade la advertencia contra suplantaciones. Sin
-    contacto, el pie es el aviso automático de siempre.
+    Conserva titulo, contenido y enlace para las notificaciones, y los valores
+    de plantilla para aplicar el diseno vigente al enviar. Los bloques div/table
+    y la firma HTML son contenido preparado por el flujo; los demas parrafos
+    se envuelven en p. El contacto determina el pie y la direccion de respuesta.
     """
     colores = _PALETA_AVISO.get(tipo, _PALETA_AVISO["info"])
     cuerpo_parrafos = "".join(
@@ -149,24 +140,22 @@ def _correo_aviso_html(
 
     adjunto_logo = _adjunto_logo()
     from app.services.configuracion_correos import plantilla_vigente
-    cuerpo = plantilla_vigente()
-    cuerpo = cuerpo.replace("__PREHEADER__", preheader)
-    # Antes del logo: la firma también lo usa (__LOGO_URL__).
-    cuerpo = cuerpo.replace("__FIRMA__", firma)
-    cuerpo = cuerpo.replace("__LOGO_URL__", f"cid:{_AMSAC_LOGO_CID}" if adjunto_logo else _AMSAC_LOGO_URL)
-    cuerpo = cuerpo.replace("__ACCENT__", colores["accent"])
-    cuerpo = cuerpo.replace("__SUAVE__", colores["suave"])
-    cuerpo = cuerpo.replace("__TEXTO_SUAVE__", colores["texto_suave"])
-    cuerpo = cuerpo.replace("__ETIQUETA__", html.escape(etiqueta))
-    cuerpo = cuerpo.replace("__TITULO__", html.escape(titulo))
-    cuerpo = cuerpo.replace("__PARRAFOS__", cuerpo_parrafos)
-    cuerpo = cuerpo.replace("__BOTON_TEXTO__", html.escape(boton_texto))
-    cuerpo = cuerpo.replace("__BOTON_URL__", html.escape(boton_url, quote=True))
-    cuerpo = cuerpo.replace("__PIE__", pie)
+    from app.domain.plantilla_correo import aplicar
+    valores = (
+        ("__PREHEADER__", preheader), ("__FIRMA__", firma),
+        ("__LOGO_URL__", f"cid:{_AMSAC_LOGO_CID}" if adjunto_logo else _AMSAC_LOGO_URL),
+        ("__ACCENT__", colores["accent"]), ("__SUAVE__", colores["suave"]),
+        ("__TEXTO_SUAVE__", colores["texto_suave"]), ("__ETIQUETA__", html.escape(etiqueta)),
+        ("__TITULO__", html.escape(titulo)), ("__PARRAFOS__", cuerpo_parrafos),
+        ("__BOTON_TEXTO__", html.escape(boton_texto)),
+        ("__BOTON_URL__", html.escape(boton_url, quote=True)), ("__PIE__", pie),
+    )
+    cuerpo = aplicar(plantilla_vigente(), valores)
     # Conserva título, párrafos y enlace para el aviso de la campana.
     aviso = CorreoAviso(cuerpo, titulo=titulo, parrafos=parrafos, url=boton_url, tipo=tipo)
     # graph_mail.send_mail lee estos atributos: respuestas al contacto y logo
     # incrustado, sin cambiar la firma de quien envía el correo.
+    aviso.valores_plantilla = valores
     aviso.responder_a = [correo_contacto] if correo_contacto else []
     aviso.adjuntos_en_linea = [adjunto_logo] if adjunto_logo else []
     return aviso

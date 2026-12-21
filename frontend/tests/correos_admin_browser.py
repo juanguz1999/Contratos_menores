@@ -10,7 +10,7 @@ def fixture():
     template = (ROOT / 'app/templates/mail/aviso.html').read_text(encoding='utf-8')
     state = dict(habilitado=True, html=template, version=0, transporte_habilitado=True,
         predeterminada=template, marcadores=['TITULO', 'PARRAFOS', 'BOTON_URL'],
-        historial=[dict(version=1, habilitado=True, html=template+'<!-- QA -->',
+        historial=[dict(version=1, habilitado=True,
                         motivo='Versión de ejemplo', fecha='2026-12-20T10:00:00')])
     payload = html.escape(json.dumps(state, ensure_ascii=False), quote=True)
     styles = ['app.css', 'ui-refinada.css', 'mobile.css', 'design-system.css', 'vue/correos_admin.css']
@@ -39,6 +39,13 @@ def exercise(browser, width, mode):
             route.fulfill(json=dict(state, habilitado=body['habilitado'], html=body['html'], version=1))
 
     page.route('**/admin/correos', save)
+    restored = []
+
+    def version(route):
+        restored.append(route.request.method)
+        route.fulfill(json=dict(state['historial'][0], html=state['html']+'<!-- QA -->'))
+
+    page.route('**/admin/correos/versiones/1', version)
     page.goto('http://127.0.0.1:5177/__qa/correos', wait_until='networkidle')
     page.evaluate('mode=>{document.documentElement.dataset.theme=mode;document.documentElement.dataset.effectiveTheme=mode}', mode)
     expect(page.get_by_role('heading', name='Correos del sistema')).to_be_visible()
@@ -60,9 +67,11 @@ def exercise(browser, width, mode):
     expect(page.get_by_role('status')).to_contain_text('Versión 1')
     assert saves[0]['habilitado'] is False
     assert saves[0]['version'] == 0
+    assert restored == [], 'El historial no debe descargar HTML antes de solicitar una versión'
     page.locator('#correo-history').select_option('1')
     page.get_by_role('button', name='Cargar versión', exact=True).click()
-    expect(page.locator('#correo-html')).to_have_value(state['historial'][0]['html'])
+    expect(page.locator('#correo-html')).to_have_value(state['html']+'<!-- QA -->')
+    assert restored == ['GET']
     expect(page.get_by_role('button', name='Revisar y guardar')).to_be_disabled()
     card = page.locator('.correos-status')
     readable(card.locator('h2'), card)

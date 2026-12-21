@@ -34,6 +34,12 @@ class HtmlCorreo(unittest.TestCase):
             with self.assertRaises(ValueError):
                 validar(html)
 
+    def test_marcadores_en_comentarios_no_ocultan_el_contenido_del_correo(self):
+        for marcador in ('PARRAFOS', 'BOTON_TEXTO', 'PIE', 'FIRMA'):
+            html = servicio.PREDETERMINADA.replace(f'__{marcador}__', f'<!-- __{marcador}__ -->')
+            with self.subTest(marcador=marcador), self.assertRaises(ValueError):
+                validar(html)
+
 
 class ConfiguracionCorreos(BaseQA):
     def setUp(self):
@@ -53,9 +59,17 @@ class ConfiguracionCorreos(BaseQA):
         self.assertEqual(respuesta.status_code, 200, respuesta.text)
         self.assertEqual(respuesta.json()['version'], 1)
         self.assertEqual(len(respuesta.json()['historial']), 1)
+        self.assertNotIn('html', respuesta.json()['historial'][0])
         self.assertEqual(self.db.query(VersionCorreoSistema).count(), 1)
         self.assertEqual(self.db.query(Auditoria).filter_by(evento='CORREOS_CONFIGURADOS').count(), 1)
         self.assertEqual(self.correos, [])
+
+    def test_guardado_publica_la_version_confirmada_sin_otra_consulta_de_cache(self):
+        with patch.object(repo, 'publicar') as publicar:
+            respuesta = self.client.post('/admin/correos', json=self.datos())
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(publicar.call_args.args[0].version, 1)
+        self.assertEqual(publicar.call_args.args[0].html, servicio.PREDETERMINADA)
 
     def test_pantalla_admin_carga_vue_sin_datos_tecnicos_secretos(self):
         respuesta = self.client.get('/admin/correos')
@@ -70,6 +84,7 @@ class ConfiguracionCorreos(BaseQA):
         self.assertEqual(client.get('/admin/correos').status_code, 403)
         self.assertEqual(client.post('/admin/correos', json=self.datos()).status_code, 403)
         self.assertEqual(client.post('/admin/correos/previsualizar', json={'html': servicio.PREDETERMINADA}).status_code, 403)
+        self.assertEqual(client.get('/admin/correos/versiones/1').status_code, 403)
 
     def test_previsualizar_no_guarda_ni_envia(self):
         respuesta = self.client.post('/admin/correos/previsualizar', json={'html': servicio.PREDETERMINADA})
@@ -93,16 +108,36 @@ class ConfiguracionCorreos(BaseQA):
         uno = self.client.post('/admin/correos', json=self.datos()).json()
         html = servicio.PREDETERMINADA.replace('Activos Mineros S.A.C.', 'Identidad QA')
         self.assertEqual(self.client.post('/admin/correos', json=self.datos(html=html)).status_code, 200)
-        restaurar = self.datos(html=uno['historial'][0]['html'])
+        version = self.client.get(f"/admin/correos/versiones/{uno['historial'][0]['version']}")
+        self.assertEqual(version.status_code, 200)
+        restaurar = self.datos(html=version.json()['html'])
         resultado = self.client.post('/admin/correos', json=restaurar)
         self.assertEqual(resultado.status_code, 200)
         self.assertEqual(resultado.json()['version'], 3)
         self.assertEqual(self.db.query(VersionCorreoSistema).count(), 3)
 
+    def test_version_inexistente_devuelve_404(self):
+        self.assertEqual(self.client.get('/admin/correos/versiones/9999').status_code, 404)
+        for numero in (-1, 0, 2**63):
+            self.assertEqual(self.client.get(f'/admin/correos/versiones/{numero}',
+                                            headers={'Accept': 'application/json'}).status_code, 422)
+        respuesta = self.client.post('/admin/correos', json=self.datos(version=2**63),
+                                     headers={'Accept': 'application/json'})
+        self.assertEqual(respuesta.status_code, 422)
+
+    def test_fallo_al_confirmar_no_publica_configuracion_parcial(self):
+        from sqlalchemy.exc import SQLAlchemyError
+        with patch.object(self.db, 'commit', side_effect=SQLAlchemyError('Fallo sintético')):
+            with self.assertRaises(servicio.GuardadoNoConfirmado):
+                servicio.guardar(self.db, self.admin, servicio.PREDETERMINADA, False, 0,
+                                 'Cambio de configuración de prueba')
+        self.assertEqual(repo.leer(self.db).version, 0)
+        self.assertEqual(self.db.query(VersionCorreoSistema).count(), 0)
+
     def test_plantilla_editada_se_usa_en_correo_real_con_metadatos(self):
         from app.routes.web.evaluacion import _correo_aviso_html
         html = servicio.PREDETERMINADA.replace('Activos Mineros S.A.C.', 'Identidad QA')
-        with patch.object(repo, 'vigente', return_value=ConfiguracionCorreo(True, html, 1)):
+        with patch.object(repo, 'instantanea', return_value=ConfiguracionCorreo(True, html, 1)):
             correo = _correo_aviso_html('Revisión QA', ['Contenido conservado'], 'Abrir',
                 'https://example.invalid/documento', contacto=('QA', 'qa@example.invalid'))
         self.assertIn('Identidad QA', correo)

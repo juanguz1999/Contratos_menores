@@ -41,6 +41,7 @@ class CorreoAviso(str):
     parrafos: tuple[str, ...] = ()
     url: str = ""
     tipo: str = "info"
+    valores_plantilla: tuple[tuple[str, str], ...] = ()
 
     def __new__(cls, contenido: str, *, titulo: str = "", parrafos: Iterable[str] = (),
                 url: str = "", tipo: str = "info") -> "CorreoAviso":

@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 from pathlib import Path
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import SQLAlchemyError
 from app import permissions
 from app.config import cfg
 from app.domain.plantilla_correo import ConfiguracionCorreo, MARCADORES, validar
@@ -12,14 +13,13 @@ PREDETERMINADA = (Path(__file__).parents[1] / "templates/mail/aviso.html").read_
 
 
 def plantilla_vigente() -> str:
-    return repo.vigente().html or PREDETERMINADA
+    return repo.instantanea().html or PREDETERMINADA
 
 
 @dataclass(frozen=True)
 class RevisionCorreo:
     version: int
     habilitado: bool
-    html: str
     motivo: str
     fecha: str
 
@@ -39,8 +39,22 @@ def pantalla(db: Session) -> PantallaCorreos:
     datos = repo.leer(db)
     return PantallaCorreos(datos.habilitado, datos.html or PREDETERMINADA, datos.version,
         bool(cfg().graph_mail_enabled), PREDETERMINADA, MARCADORES, tuple(
-            RevisionCorreo(v.version, v.habilitado, v.html or PREDETERMINADA, v.motivo, v.fecha.isoformat())
+            RevisionCorreo(v.version, v.habilitado, v.motivo, v.fecha.isoformat())
             for v in repo.historial(db)))
+
+
+@dataclass(frozen=True)
+class DetalleVersionCorreo:
+    version: int
+    habilitado: bool
+    html: str
+
+
+def version(db: Session, numero: int) -> DetalleVersionCorreo:
+    fila = repo.version(db, numero)
+    if fila is None:
+        raise LookupError("La versión solicitada no existe.")
+    return DetalleVersionCorreo(fila.version, fila.habilitado, fila.html or PREDETERMINADA)
 
 
 def guardar(db: Session, actor: Usuario, html: str, habilitado: bool, version: int, motivo: str) -> PantallaCorreos:
@@ -50,19 +64,31 @@ def guardar(db: Session, actor: Usuario, html: str, habilitado: bool, version: i
     motivo = motivo.strip()
     if not 10 <= len(motivo) <= 500:
         raise ValueError("Indique un motivo de entre 10 y 500 caracteres.")
-    datos = ConfiguracionCorreo(habilitado, html, version)
+    try:
+        _confirmar(db, actor, ConfiguracionCorreo(habilitado, html, version), motivo)
+        repo.publicar(ConfiguracionCorreo(habilitado, html, version+1))
+        db.expire_all()
+        return pantalla(db)
+    except SQLAlchemyError as error:
+        db.rollback()
+        repo.invalidar()
+        raise GuardadoNoConfirmado("No se pudo confirmar el guardado. Recargue para comprobar la versión antes de reintentar.") from error
+
+
+def _confirmar(db: Session, actor: Usuario, datos: ConfiguracionCorreo, motivo: str) -> None:
     if not repo.guardar(db, datos, actor.id, motivo):
         db.rollback()
         raise ConflictoCorreo("Otra persona cambió la configuración. Recargue antes de guardar.")
     db.add(Auditoria(usuario_id=actor.id, evento="CORREOS_CONFIGURADOS", entidad="CONFIGURACION_CORREO",
-        entidad_id="1", resultado="EXITOSO", detalle=f"Versión {version+1}. Envío: {habilitado}. Motivo: {motivo}"))
+        entidad_id="1", resultado="EXITOSO", detalle=f"Versión {datos.version+1}. Envío: {datos.habilitado}. Motivo: {motivo}"))
     db.commit()
-    repo.invalidar()
-    db.expire_all()
-    return pantalla(db)
 
 
 class ConflictoCorreo(ValueError):
+    pass
+
+
+class GuardadoNoConfirmado(RuntimeError):
     pass
 
 

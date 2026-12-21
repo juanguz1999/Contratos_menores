@@ -207,7 +207,8 @@ async def send_mail(
             return False
 
         from app.repositories.correos_config import vigente
-        if not await run_in_threadpool(lambda: vigente().habilitado):
+        politica = await run_in_threadpool(vigente)
+        if not politica.habilitado:
             return False
 
         cuerpo_html = _cuerpo_con_plantilla(asunto, cuerpo_html)
@@ -222,9 +223,12 @@ async def send_mail(
         if not token:
             return False
 
+        from app.domain.plantilla_correo import aplicar
+        valores = getattr(cuerpo_html, "valores_plantilla", ())
+        contenido = aplicar(politica.html, valores) if politica.html and valores else str(cuerpo_html)
         mensaje: dict[str, Any] = {
             "subject": asunto,
-            "body": {"contentType": "HTML", "content": str(cuerpo_html)},
+            "body": {"contentType": "HTML", "content": contenido},
             "toRecipients": [
                 {"emailAddress": {"address": correo}} for correo in destinatarios
             ],

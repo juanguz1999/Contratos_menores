@@ -20,11 +20,11 @@ const historySelection = ref('');
 const changed = computed(() => html.value !== current.value.html || enabled.value !== current.value.habilitado);
 const previewStale = computed(() => previewSource.value !== html.value);
 const canSave = computed(() => changed.value && reason.value.trim().length >= 10 && !previewStale.value);
-async function request(path, data) {
+async function request(path, data, method = 'POST') {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 30000);
   try {
-    const response = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(data), signal: controller.signal });
+    const response = await fetch(path, { method, headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: method === 'GET' ? undefined : JSON.stringify(data), signal: controller.signal });
     const result = await response.json().catch(() => ({}));
     if (!response.ok || response.redirected) throw new Error(typeof result.detail === 'string' ? result.detail : 'No se pudo completar. Recargue y compruebe su sesión.');
     return result;
@@ -50,9 +50,15 @@ async function save() {
   } catch (failure) { error.value = failure.name === 'AbortError' ? 'La confirmación demoró demasiado. Recargue para comprobar si se guardó antes de reintentar.' : failure.message; }
   finally { busy.value = false; }
 }
-function restore() {
-  const old = current.value.historial.find(v => String(v.version) === historySelection.value);
-  if (old) { html.value = old.html; enabled.value = old.habilitado; message.value = 'Versión cargada en el editor. Previsualice e indique un motivo para publicarla como una nueva versión.'; }
+async function restore() {
+  if (busy.value || !historySelection.value) return;
+  busy.value = true; error.value = ''; message.value = '';
+  try {
+    const old = await request(`/admin/correos/versiones/${historySelection.value}`, undefined, 'GET');
+    html.value = old.html; enabled.value = old.habilitado;
+    message.value = 'Versión cargada en el editor. Previsualice e indique un motivo para publicarla como una nueva versión.';
+  } catch (failure) { error.value = failure.name === 'AbortError' ? 'La versión demoró demasiado. Inténtelo nuevamente.' : failure.message; }
+  finally { busy.value = false; }
 }
 </script>
 
