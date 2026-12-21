@@ -1,0 +1,8 @@
+{% extends 'base.html' %}
+{% block heading %}Plantillas de documentos{% endblock %}
+{% block subheading %}Actualice las plantillas institucionales de bienes y servicios con versiones verificadas.{% endblock %}
+{% block page_styles %}<link rel="stylesheet" href="/static/vue/plantillas_admin.css?v={{ static_version('vue/plantillas_admin.css') }}">{% endblock %}
+{% block content %}
+<div id="plantillas-admin-vue" data-state='{{ estado | tojson }}'></div>
+<script type="module" src="/static/vue/plantillas_admin.js?v={{ static_version('vue/plantillas_admin.js') }}"></script>
+{% endblock %}

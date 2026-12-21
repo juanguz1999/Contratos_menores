@@ -133,6 +133,10 @@ ALIAS = {"caracteristicas_condiciones": "alcance_caracteristicas", "caracteristi
 def ruta_plantilla(tipo):
     if tipo not in ARCHIVOS:
         raise ValueError("Tipo de documento no válido.")
+    from app.repositories.plantillas_admin import activa
+    publicada = activa(tipo)
+    if publicada is not None:
+        return publicada
     carpeta = RAIZ / "Plantilla"
     ruta = (carpeta if carpeta.is_dir() else RAIZ / "app/assets/tdr_templates") / ARCHIVOS[tipo]
     if not ruta.is_file():

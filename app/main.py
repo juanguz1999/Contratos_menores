@@ -273,6 +273,8 @@ app.include_router(auth_router)
 app.include_router(admin_router)
 from app.routes import correos_admin
 app.include_router(correos_admin.router)
+from app.routes import plantillas_admin
+app.include_router(plantillas_admin.router)
 from app.routes import tipos_correo_admin
 app.include_router(tipos_correo_admin.router)
 from app.routes import avisos_ssoma as avisos_ssoma_routes
