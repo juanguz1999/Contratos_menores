@@ -15,13 +15,19 @@ def configuration(tipo, manual=False):
 
 
 def word_tools_on_review(page, manual=False):
-    navigation = page.get_by_role('navigation', name='Pasos de elaboración').get_by_role('button')
-    for index in range(4):
-        navigation.nth(index).click()
-        expect(page.get_by_role('button', name='Editar Word', exact=True)).to_have_count(0)
-        expect(page.get_by_role('button', name='Volver a editar campos', exact=True)).to_have_count(0)
-        expect(page.get_by_role('region', name='Edición del documento Word')).to_have_count(0)
-    navigation.nth(4).click()
+    navigation = page.get_by_role('navigation', name='Pasos de elaboración')
+    if manual:
+        # El Word vigente protege los campos y mantiene la comprobación final.
+        expect(navigation).to_have_count(0)
+        expect(page.get_by_role('heading', name='Revisar y enviar', exact=True)).to_be_visible()
+    else:
+        buttons = navigation.get_by_role('button')
+        for index in range(4):
+            buttons.nth(index).click()
+            expect(page.get_by_role('button', name='Editar Word', exact=True)).to_have_count(0)
+            expect(page.get_by_role('button', name='Volver a editar campos', exact=True)).to_have_count(0)
+            expect(page.get_by_role('region', name='Edición del documento Word')).to_have_count(0)
+        buttons.nth(4).click()
     tools = page.get_by_role('region', name='Edición del documento Word')
     expect(tools).to_be_visible()
     expect(tools.get_by_role('heading', name='Últimos ajustes antes de enviar')).to_be_visible()
