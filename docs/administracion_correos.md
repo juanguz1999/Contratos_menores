@@ -4,6 +4,10 @@ La pantalla está en **Administración → Correos** (`/admin/correos`), tambié
 
 ## Qué controla
 
+La vista Vue organiza el catálogo en procesos (TDR/EETT, Expedientes, Cotizaciones y portal, Presupuesto, Órdenes, Administración, Alertas y Compatibilidad). Cada tarjeta muestra el nombre y propósito del aviso. La búsqueda recorre todos los procesos y admite palabras sin tildes. Al elegir una tarjeta se abre su configuración y se identifica el proceso al que pertenece.
+
+El recorrido tiene tres pasos: elegir el proceso, ajustar la configuración y revisar/publicar. «Configuración general» reúne el interruptor global y el diseño compartido. El HTML y sus marcadores están dentro de «Edición avanzada»; el asunto y la activación siguen visibles. Los cambios locales deben guardarse o descartarse antes de pasar a otro correo. La vista utiliza los colores del tema del aplicativo y adapta las tarjetas a escritorio y móvil.
+
 - Permitir o pausar todos los envíos a través de Microsoft Graph. No activa un transporte deshabilitado en el servidor.
 - Elegir cualquiera de los 38 tipos del catálogo y activar o desactivar solo ese evento.
 - Editar el asunto y el HTML de cada tipo, o mantener la herencia del diseño general. El asunto conserva `__ASUNTO__` para no perder los datos del proceso.
