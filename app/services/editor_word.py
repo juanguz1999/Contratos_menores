@@ -86,7 +86,13 @@ def _reservar(db, tdr, edition: int) -> None:
 
 
 def _iniciar(db, tdr, usuario, datos: dict, edicion: int) -> SesionWord:
-    raw = word_archivos.manual(datos) or pt.generar_docx(datos)
+    raw = word_archivos.manual(datos)
+    if not raw:
+        try:
+            raw = pt.generar_docx(datos)
+        except ValueError as error:
+            # La plantilla o los datos requieren corrección; no es una caída del motor.
+            raise ErrorWord(str(error), 409) from None
     compatible = corregir_copia(raw)
     _reservar(db, tdr, edicion)
     stored = word_archivos.conservar(compatible, tdr, datos)

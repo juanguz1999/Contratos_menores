@@ -13,3 +13,5 @@ El editor Vue diferencia fallos temporales, errores de sesión/permisos y confli
 Ante un fallo persistente, comprobar el estado del proceso de la aplicación, su proxy y el servidor documental por separado. Una prueba de vida de la aplicación no demuestra que ONLYOFFICE funcione. Conservar el código HTTP y la hora para el diagnóstico; no copiar tokens, contenido de documentos ni datos personales a los registros.
 
 Las pruebas de recuperación usan un motor simulado: validan el comportamiento de la aplicación, no la disponibilidad de producción ni su capacidad de edición simultánea.
+
+Si cambia la plantilla después de guardar un borrador, la comprobación de versión puede rechazar la preparación del Word. Ese conflicto se devuelve como HTTP 409 con su mensaje de corrección, sin reservar una nueva edición ni crear una sesión Word. No es una caída del motor: se debe volver al formulario y guardar con la plantilla vigente. Las copias Word manuales conservadas tienen prioridad y no se regeneran por este manejo del conflicto.

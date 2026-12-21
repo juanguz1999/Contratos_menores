@@ -32,6 +32,21 @@ class EditorWordReal(BaseQA):
         self.assertEqual(response.status_code, 200, response.text)
         return response.json()
 
+    def test_plantilla_actualizada_devuelve_conflicto_y_conserva_borrador(self):
+        self.datos['_plantilla_sha256'] = '0' * 64
+        self.t.datos_json = dt.serializar(self.datos)
+        self.db.commit()
+        original = self.t.datos_json
+        response = self.cl.post(f'/documentos-tecnicos/{self.t.id}/word/abrir', data={'edicion': 1},
+                                headers={'Accept': 'application/json'})
+        self.assertEqual(response.status_code, 409, response.text)
+        self.assertIn('La plantilla cambió', response.json()['detail'])
+        self.assertIn('Guarde de nuevo', response.json()['detail'])
+        self.db.refresh(self.t)
+        self.assertEqual(self.t.edicion, 1)
+        self.assertEqual(self.t.datos_json, original)
+        self.assertNotIn('_word_sesion', dt.cargar(self.t.datos_json))
+
     def test_guardar_para_abrir_word_conserva_la_edicion_y_el_paso_de_revision(self):
         response = self.cl.post('/documentos-tecnicos/guardar', data={
             'accion': 'guardar', 'tid': self.t.id, 'edicion': self.t.edicion,
