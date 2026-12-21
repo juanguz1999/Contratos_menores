@@ -9,6 +9,7 @@ from dataclasses import asdict
 from datetime import timedelta
 from pathlib import Path
 
+from app.services import jefes_departamento
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, BackgroundTasks
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
@@ -172,12 +173,13 @@ def mostrar_editor(request, db, usuario, tdr=None, datos=None, error=None, clave
             logger.warning("No se pudieron proponer los datos corporativos del elaborador.", exc_info=True)
     reglas = {tipo:flujos.revision_documento(db,tipo,tdr if tdr and tdr.tipo_documento==tipo else None) for tipo in ("TDR","EETT")}
     datos.update(reglas[datos["tipo"]])
+    autor_jefe = tdr.cargado_por if tdr else usuario
     jefe_automatico = False
     jefe_aviso = None
     if not error and not datos.get("jefe_area_id"):
         try:
-            _, manager = _jefe_entra(db, usuario, crear=True)
-            if manager and _jefe_valido(db, manager.id, usuario.id):
+            _, manager = _jefe_entra(db, autor_jefe, crear=True)
+            if manager and _jefe_valido(db, manager.id, autor_jefe.id):
                 datos["jefe_area_id"] = manager.id
                 jefe_automatico = True
                 db.commit()
@@ -187,6 +189,7 @@ def mostrar_editor(request, db, usuario, tdr=None, datos=None, error=None, clave
             db.rollback()
             logger.warning("No se pudo proponer el manager del elaborador.", exc_info=True)
             jefe_aviso = "No se pudo consultar su jefe en Microsoft 365. Puede seleccionarlo manualmente."
+    opciones_jefe = jefes_departamento.opciones(db, autor_jefe.id)
     datos.setdefault("proveedores_modo", "adjuntar" if tdr and tdr.proveedores_url_archivo else "generar")
     seleccionados = {p["id"] for p in datos.get("referidos", [])}
     sustento_anterior = str(datos.get("referidos_motivo") or "")
@@ -222,7 +225,9 @@ def mostrar_editor(request, db, usuario, tdr=None, datos=None, error=None, clave
             "tablas": list(pt.TABLAS), "cortos": list(pt.CORTOS), "numericos": list(pt.NUMERICOS),
             "columnas": {tipo: {campo: pt.columnas(campo, tipo) for campo in pt.TABLAS} for tipo in pt.SECCIONES},
             "areas": areas.opciones(),
-            "jefes": [{"id": j.id, "nombre": j.nombre_completo or j.correo} for j in _jefes_posibles(db, usuario.id)],
+            "departamento_jefe": opciones_jefe.departamento,
+            "aviso_jefes": opciones_jefe.aviso,
+            "jefes": [{"id": j.id, "nombre": j.nombre_completo or j.correo} for j in opciones_jefe.personas],
             "revision": reglas, "clausulas": {tipo: pt.clausulas(tipo) for tipo in pt.SECCIONES},
             "firma_roles": [rol for _, rol, _, _ in fo.plantilla_firma(db, "TDR")],
             "textos_fijos": {tipo: pt.textos_fijos_por_seccion(tipo) for tipo in pt.SECCIONES},
@@ -245,7 +250,7 @@ def mostrar_editor(request, db, usuario, tdr=None, datos=None, error=None, clave
         },
         clausulas={tipo:pt.clausulas(tipo) for tipo in pt.SECCIONES}, formato_anterior=anterior,
         max_pdf_mb=cfg().max_pdf_mb, documento_proveedores=datos.get("documento_proveedores") or ({"nombre":tdr.proveedores_nombre_archivo} if tdr and tdr.proveedores_url_archivo else None),
-        jefes=_jefes_posibles(db, usuario.id), error=str(error) if error else None, campo_error=getattr(error, "campo", ""),
+        jefes=list(opciones_jefe.personas), error=str(error) if error else None, campo_error=getattr(error, "campo", ""),
         observacion_paso=observacion_paso,
         clave=clave or secrets.token_urlsafe(24), edicion=tdr.edicion if tdr else 0), status_code=status)
 
@@ -361,11 +366,16 @@ def _guardar(request, background_tasks, db, usuario, form):
             datos["_respuesta_observacion_paso_id"] = paso_observado.id if paso_observado else None
         if len(datos["respuesta"]) > 4000:
             raise dt.ErrorDocumento("La respuesta admite hasta 4000 caracteres.", "respuesta")
-        jefe_id = int(form.get("jefe_area_id") or 0)
-        datos["jefe_area_id"] = jefe_id or None
+        seleccion_jefe = str(form.get("jefe_area_id") or "")
+        autor_id = tdr.cargado_por_id if tdr else usuario.id
+        jefe_elegido = _jefe_valido(db, seleccion_jefe, autor_id) if seleccion_jefe else None
+        if seleccion_jefe and jefe_elegido is None:
+            raise dt.ErrorDocumento("Seleccione un integrante activo de su departamento en Entra ID.", "jefe_area_id")
+        jefe_id = jefe_elegido.id if jefe_elegido else None
+        datos["jefe_area_id"] = jefe_id
         ruta_firma = fo.plantilla_firma(db, "TDR")
         roles_firma = {rol for _, rol, _, _ in ruta_firma}
-        if enviar and fo.FIRMA_JEFE_AREA in roles_firma and _jefe_valido(db, jefe_id, usuario.id) is None:
+        if enviar and fo.FIRMA_JEFE_AREA in roles_firma and jefe_elegido is None:
             raise dt.ErrorDocumento("Seleccione un jefe activo distinto del elaborador.", "jefe_area_id")
         if enviar and any(rol == fo.FIRMA_GERENTE_AREA or (paso == 3 and rol == permissions.GERENTE) for paso, rol, _, _ in ruta_firma):
             gerente, aviso_gerente = gerente_tdr.resolver(db, usuario)

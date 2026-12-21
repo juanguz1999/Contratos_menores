@@ -44,7 +44,7 @@ from app.integrations import graph_directory, graph_mail
 from app.models import Auditoria, FirmaOrden, TdrFirmado, TdrFirmadoRevision, TdrRevisionPaso, TipoDocumento, Usuario, UsuarioRol
 from app.routes.web import _correo_aviso_html, _marcar_expedientes_de_requerimientos, ctx
 from app.services import cargos_firma, emparejar_tdr, expedientes_area, flujos, gerente_tdr, save_pdf
-from app.services import firma_digital, avisos_ssoma, carga_tdr
+from app.services import firma_digital, avisos_ssoma, carga_tdr, jefes_departamento
 from app.services import firma_orden as fo
 from app.services import revision_documento_ia
 
@@ -206,25 +206,14 @@ def _texto_firma(analisis: dict) -> str:
     return f"Firma digital: {analisis['etiqueta']} ({_firmantes(analisis)})."
 
 
-def _jefes_posibles(db: Session, excluir_id: Optional[int] = None) -> list[Usuario]:
-    """Usuarios activos que pueden figurar como jefe del área (cualquiera,
-    salvo quien carga el documento)."""
-    return [
-        u for u in db.scalars(
-            select(Usuario).where(Usuario.activo == True)  # noqa: E712
-            .order_by(Usuario.nombre_completo, Usuario.correo)
-        ).all()
-        if u.id != excluir_id
-    ]
+def _jefes_posibles(db: Session, excluir_id: Optional[int] = None) -> list[jefes_departamento.OpcionJefe]:
+    if excluir_id is None:
+        return []
+    return list(jefes_departamento.opciones(db, excluir_id).personas)
 
 
-def _jefe_valido(db: Session, jefe_id: Optional[int], cargador_id: int) -> Optional[Usuario]:
-    if not jefe_id:
-        return None
-    jefe = db.get(Usuario, jefe_id)
-    if jefe is None or not jefe.activo or jefe.id == cargador_id:
-        return None
-    return jefe
+def _jefe_valido(db: Session, jefe_id: int | str | None, cargador_id: int) -> Optional[Usuario]:
+    return jefes_departamento.resolver(db, str(jefe_id or ""), cargador_id)
 
 
 def _jefe_entra(db: Session, usuario: Usuario, crear: bool = False) -> tuple[Optional[dict], Optional[Usuario]]:
@@ -235,7 +224,7 @@ def _jefe_entra(db: Session, usuario: Usuario, crear: bool = False) -> tuple[Opt
     datos = graph_directory.jefe_de(usuario.correo)
     if not datos or not datos.get("correo"):
         return None, None
-    jefe = cargos_firma.usuario_de_entra(db, datos, crear=crear)
+    jefe = jefes_departamento.sugerido(db, usuario, datos, crear=crear)
     return datos, jefe
 
 
@@ -720,13 +709,16 @@ def listado(
     vue_listas = {"firmar": [_tarjeta_vue(t) for t in por_firmar],
                   "bandeja": [_tarjeta_vue(t) for t in bandeja],
                   "mis": [_tarjeta_vue(t) for t in mis_tdr]}
-    jefes = _jefes_posibles(db, usuario.id)
+    opciones_jefe = jefes_departamento.opciones(db, usuario.id)
+    jefes = opciones_jefe.personas
     previo = request.session.pop(_FORM_PREVIO_KEY, None) or {}
     tipos_carga = _tipos_tdr(db, solo_activos=True)
     if upload_only and not puede_cargar:
         return RedirectResponse(url="/tdr-eett", status_code=303)
     requisitos_carga = carga_tdr.requisitos_firma(db)
     vue_state = {
+        "supervisorDepartment": opciones_jefe.departamento,
+        "supervisorNotice": opciones_jefe.aviso,
         "uploadKey": previo.get("clave") or secrets.token_urlsafe(24),
         "supervisorRequired": requisitos_carga.jefe_requerido,
         "managerRequired": requisitos_carga.gerente_requerido,
@@ -1619,7 +1611,7 @@ def cambiar_jefe(tid: int, request: Request, db: Session = Depends(get_db), jefe
     if not _puede_cambiar_jefe(tdr, usuario, fo.pasos_tdr(db, tdr.id)):
         flash(request, "Ya no se puede cambiar al jefe que firma este documento.", "warning")
         return RedirectResponse(url=f"/tdr-eett/{tid}", status_code=303)
-    jefe = _jefe_valido(db, int(jefe_area_id) if jefe_area_id.strip().isdigit() else None, tdr.cargado_por_id)
+    jefe = _jefe_valido(db, jefe_area_id, tdr.cargado_por_id)
     if jefe is None:
         flash(request, "Seleccione al jefe del área de la lista (no puede ser quien cargó el documento).", "warning")
         return RedirectResponse(url=f"/tdr-eett/{tid}#firma-tdr", status_code=303)

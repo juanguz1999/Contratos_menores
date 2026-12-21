@@ -165,6 +165,25 @@ class PruebaIntegracion(unittest.TestCase):
 
         self._parchar(graph_directory, "jefe_de", lambda correo: None)
         self._parchar(graph_directory, "perfil_de", lambda correo: None)
+
+        from uuid import UUID
+        from sqlalchemy import select
+        from app.models import Usuario
+        from app.domain.departamentos_entra import DepartamentoEntra, IntegranteEntra
+        from app.integrations import departamentos_entra
+
+        def departamento_qa(correo, oid=""):
+            personas = tuple(IntegranteEntra(
+                str(u.entra_object_id or UUID(int=u.id)), u.nombre_completo or u.correo,
+                u.correo, u.correo, "Departamento QA", u.activo,
+            ) for u in self.conexion.execute(select(
+                Usuario.id.label("id"), Usuario.entra_object_id.label("entra_object_id"),
+                Usuario.nombre_completo.label("nombre_completo"),
+                Usuario.correo.label("correo"), Usuario.activo.label("activo"))).all())
+            return DepartamentoEntra("ok", "Departamento QA", personas)
+
+        self._parchar(departamentos_entra, "departamento_de", departamento_qa)
+
         # Catálogo explícito de prueba; no depende de consultar el ERP real.
         from app import areas
         catalogo = [(nombre, sigla or nombre) for nombre, sigla, _ in areas._AREAS]

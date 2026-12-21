@@ -12,7 +12,7 @@ from app import areas, permissions
 from app.integrations import graph_directory
 from app.models import Auditoria, TdrFirmado, TdrFirmadoRevision, Usuario
 from app.repositories import cargas_tdr as repo
-from app.services import cargos_firma, documentos_tecnicos as dt, flujos
+from app.services import documentos_tecnicos as dt, flujos, jefes_departamento
 from app.services import firma_orden as fo, gerente_tdr, organizacion_creadores
 from app.services import carga_tdr_archivos as archivos
 from app.services.pdf import save_pdf_bytes
@@ -77,24 +77,16 @@ def _validar_datos(db: Session, entrada: EntradaCarga) -> str:
     return area
 
 
-def _id_jefe(valor: str) -> int | None:
-    if not valor or len(valor) > 19 or not valor.isascii() or not valor.isdecimal():
-        return None
-    numero = int(valor)
-    return numero if 0 < numero < 2**63 else None
-
-
 def _resolver_jefe(db: Session, usuario: Usuario, entrada: EntradaCarga) -> Usuario | None:
     requisitos = requisitos_firma(db)
     jefe = None
     if entrada.jefe:
-        jefe_id = _id_jefe(entrada.jefe)
-        jefe = db.get(Usuario, jefe_id) if jefe_id else None
+        jefe = jefes_departamento.resolver(db, entrada.jefe, usuario.id)
         if jefe is None or not jefe.activo or jefe.id == usuario.id:
-            raise ErrorCarga("Seleccione un jefe del área activo, distinto del elaborador.", "jefe_area_id")
+            raise ErrorCarga("Seleccione un jefe del área entre los integrantes activos de su departamento en Entra ID.", "jefe_area_id")
     elif requisitos.jefe_requerido:
         perfil = graph_directory.jefe_de(usuario.correo)
-        jefe = cargos_firma.usuario_de_entra(db, perfil, crear=True) if perfil and perfil.get("correo") else None
+        jefe = jefes_departamento.sugerido(db, usuario, perfil, crear=True) if perfil and perfil.get("correo") else None
         if jefe and (not jefe.activo or jefe.id == usuario.id):
             jefe = None
     if requisitos.jefe_requerido and jefe is None:
@@ -123,7 +115,7 @@ def _reintento(existente: TdrFirmado, entrada: EntradaCarga, raw: bytes) -> Resu
             or existente.tipo_documento != entrada.tipo
             or existente.denominacion != entrada.denominacion
             or (area is not None and existente.area_usuaria != area)
-            or (entrada.jefe and existente.jefe_area_id != _id_jefe(entrada.jefe))):
+            or (entrada.jefe and not jefes_departamento.coincide_seleccion(entrada.jefe, existente.jefe_area))):
         raise ErrorCarga("La solicitud ya fue registrada con otro contenido. Abra una nueva carga.", status=409)
     return ResultadoCarga(existente.id, existente.codigo, True)
 

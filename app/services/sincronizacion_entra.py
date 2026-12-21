@@ -190,7 +190,8 @@ def _reasignar_jefes_tdr(db: Session, autor: str) -> tuple[list[str], list[str]]
             continue
         cargador = tdr.cargado_por
         datos = graph_directory.jefe_de(cargador.correo) if cargador and cargador.activo else None
-        nuevo = cargos_firma.usuario_de_entra(db, datos, crear=True) if datos else None
+        from app.services import jefes_departamento
+        nuevo = jefes_departamento.sugerido(db, cargador, datos, crear=True) if datos else None
         if nuevo is None or not nuevo.activo or nuevo.id == tdr.cargado_por_id:
             sin_jefe.append(tdr.codigo)
             continue
