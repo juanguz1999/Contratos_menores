@@ -3,6 +3,13 @@ on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
+  supervision_word:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Politica de recuperacion Word sin servicios de produccion
+        shell: powershell
+        run: .\scripts\test_word_supervision.ps1
   pruebas:
     runs-on: ubuntu-latest
     services:
