@@ -1,7 +1,7 @@
 ﻿{% extends "base.html" %}
 {% block heading %}Flujos de aprobación{% endblock %}
 {% block subheading %}Configure las especialidades que revisan en paralelo y las rutas que requieren orden.{% endblock %}
-{% block page_styles %}<link rel="stylesheet" href="/static/process_intro.css?v={{ static_version('process_intro.css') }}"><link rel="stylesheet" href="/static/vue/notificaciones_ssoma.css?v={{ static_version('vue/notificaciones_ssoma.css') }}">{% endblock %}
+{% block page_styles %}<link rel="stylesheet" href="/static/secciones_revision.css?v={{ static_version('secciones_revision.css') }}"><link rel="stylesheet" href="/static/process_intro.css?v={{ static_version('process_intro.css') }}"><link rel="stylesheet" href="/static/vue/notificaciones_ssoma.css?v={{ static_version('vue/notificaciones_ssoma.css') }}">{% endblock %}
 {% block content %}
 
 <div id="flujos-heading-vue"></div>
@@ -29,6 +29,8 @@
         <div class="fl-config-actions"><p>El orden de esta lista no determina turnos. Los documentos ya revisados conservan su historial; los que siguen en revisión adoptan cambios de especialidad o plazo.</p><button type="submit" class="btn" data-busy-text="Guardando especialidades…">Guardar especialidades</button></div>
     </form>
 </section>
+
+{% include "admin/_secciones_revision.html" %}
 
 <div id="ssoma-config-vue" data-state='{{ configuracion_aviso_ssoma | tojson }}'></div>
 <script type="module" src="/static/vue/notificaciones_ssoma.js?v={{ static_version('vue/notificaciones_ssoma.js') }}"></script>

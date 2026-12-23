@@ -824,7 +824,7 @@ body.dv-pdf-open { overflow:hidden; }
 .dv-ia-vue .revision-integral-cab p { max-width:680px; margin:0; color:var(--c-muted); font-size:12px; line-height:1.5; }
 .dv-ia-vue .revision-integral-estado { margin:12px 0 0; color:var(--c-muted); font-size:12px; }
 .dv-ia-vue .revision-integral-resultados { display:grid; gap:12px; margin-top:16px; }
-.dv-ia-vue .dt-ai-resumen { padding:14px; border:1px solid var(--c-border); border-left:3px solid var(--c-brand-text); border-radius:9px; background:var(--c-surface-2); }
+.dv-ia-vue .dt-ai-resumen { padding:14px; border:1px solid var(--c-border);  border-radius:9px; background:var(--c-surface-2); }
 .dv-ia-vue .dt-ai-controles,.dv-ia-vue .dt-ai-filtros { display:flex; flex-wrap:wrap; gap:7px; }
 .dv-ia-vue .dt-ai-controles { align-items:center; justify-content:space-between; }
 .dv-ia-vue .dt-ai-lista { display:grid; gap:8px; }

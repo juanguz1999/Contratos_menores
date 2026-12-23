@@ -23,7 +23,7 @@ from app.flash import flash
 from app.integrations import graph_directory, graph_mail
 from app.models import AprobadorFlujo, Auditoria, ConfiguracionAprobacionPaso, ConfiguracionFirmaPaso, CriterioEvaluacion, Documento, Expediente, FichaPresupuestal, HistorialEstado, Notificacion, OrdenExpediente, ParticipanteExpediente, RevisionAprobador, Rol, SeleccionProveedor, TdrFirmado, TdrFirmadoRevision, Usuario, UsuarioRol
 from app.routes.web import _correo_aviso_html, ctx
-from app.services import firma_orden, flujos, sincronizacion_entra, avisos_ssoma
+from app.services import firma_orden, flujos, sincronizacion_entra, avisos_ssoma, secciones_revision
 
 router = APIRouter(prefix="/admin", tags=["Administración"])
 templates = Jinja2Templates(directory=str(Path(__file__).parents[1] / "templates"))
@@ -383,7 +383,10 @@ def assignments(
     # las autorizaciones y validaciones siguen en las rutas POST.
     from app.template_filters import estado_clase, estado_label
 
+    from app.services import analista_predeterminado
+    preferencia_analista = analista_predeterminado.consultar(db)
     vista_vue = {
+        "defaultAnalyst": {"id": preferencia_analista.analista_id, "version": preferencia_analista.version, "available": preferencia_analista.disponible},
         "stats": {"total": total, "unassigned": unassigned, "assigned": assigned,
                   "activeAnalysts": active_analysts, "avgLoad": avg_load},
         "filters": {"q": q, "estado": estado, "analista_id": analista_id},
@@ -1087,6 +1090,7 @@ def approval_flows(request: Request, db: Session = Depends(get_db)):
             en_curso=en_curso, niveles_expediente=None,
             revision_documentos={tipo:flujos.revision_documento(db,tipo) for tipo in ("TDR","EETT")},
             especialidades_revision=[{"rol": rol.codigo, "nombre": rol.nombre} for rol in roles_activos],
+            secciones_revision=secciones_revision.panel(db),
             roles_firma=[{"rol": rol.codigo, "nombre": rol.nombre} for rol in roles_activos],
             actores_firma=firma_orden.ACTORES_ESPECIALES, rutas_firma=rutas_firma,
             configuracion_aviso_ssoma=asdict(avisos_ssoma.configuracion(db)),
@@ -1160,6 +1164,20 @@ def configurar_aprobacion_roles(
     db.commit()
     flash(request, "Ruta de aprobación por roles guardada. Cada rol puede aprobar cuando llegue su turno.")
     return RedirectResponse("/admin/flujos#flujo-expediente", status_code=303)
+
+
+@router.post("/flujos/secciones-revision")
+def configurar_secciones_revision(request: Request, tipo: str = Form(...), rol: str = Form(...),
+    secciones: list[str] = Form([]), todos: bool = Form(False), db: Session = Depends(get_db)):
+    administrator = permissions.require_admin(request, db)
+    try:
+        secciones_revision.guardar(db, administrator, tipo, rol, secciones, todos)
+    except ValueError as error:
+        db.rollback()
+        raise HTTPException(422, str(error)) from error
+    flash(request, "Apartados autorizados guardados para la especialidad.", "success")
+    seleccion = urlencode({"revision_tipo": tipo, "revision_rol": rol})
+    return RedirectResponse(f"/admin/flujos?{seleccion}#secciones-revision", status_code=303)
 
 
 @router.post("/flujos/rutas-revision")
@@ -1412,3 +1430,18 @@ def approval_flow_move(
     # Vuelve a la fila movida (no al inicio del flujo).
     return RedirectResponse(f"/admin/flujos#paso-{fila.id}", status_code=303)
 
+
+
+@router.post("/asignaciones/analista-predeterminado")
+def configurar_analista_predeterminado(request: Request, analista_id: str = Form(""),
+                                      version: int = Form(...), db: Session = Depends(get_db)):
+    from app.services import analista_predeterminado
+    actor = permissions.require_admin(request, db)
+    try:
+        identificador = int(analista_id) if analista_id.strip() else None
+        analista_predeterminado.guardar(db, actor, identificador, version)
+    except (ValueError, PermissionError) as error:
+        flash(request, str(error), "warning")
+    else:
+        flash(request, "Analista por defecto actualizado para expedientes nuevos.", "success")
+    return RedirectResponse("/admin/asignaciones#asignacion-expedientes", status_code=303)

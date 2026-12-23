@@ -79,6 +79,8 @@ def _cuerpo_con_plantilla(asunto: str, cuerpo_html: str, tipo_correo: str = "otr
         tipo, etiqueta = "warning", "Documento observado"
     elif "rechaz" in asunto_normalizado or "error" in asunto_normalizado:
         tipo, etiqueta = "danger", "Atención requerida"
+    elif "pendiente de firma" in asunto_normalizado:
+        tipo, etiqueta = "info", "Firma pendiente"
     elif "aprobad" in asunto_normalizado or "conforme" in asunto_normalizado:
         tipo, etiqueta = "success", "Proceso completado"
     elif "firma" in asunto_normalizado:
@@ -233,12 +235,12 @@ async def send_mail(
         if not token:
             return False
 
-        from app.domain.contenido_correo import preparar
+        from app.services.contenido_correo import preparar
         preparado = preparar(asunto, cuerpo_html, politica, evento)
-        if not adjuntos_en_linea and "cid:logo-amsac" in preparado.html:
-            from app.integrations.logo_correo import adjunto
-            logo = adjunto()
-            adjuntos_en_linea = [logo] if logo else []
+        from app.integrations.logo_correo import adjuntos_para_html
+        adjuntos_en_linea = list(adjuntos_en_linea or [])
+        existentes = {a.get("content_id") for a in adjuntos_en_linea}
+        adjuntos_en_linea.extend(a for a in adjuntos_para_html(preparado.html) if a["content_id"] not in existentes)
         mensaje: dict[str, Any] = {
             "subject": preparado.asunto,
             "body": {"contentType": "HTML", "content": preparado.html},

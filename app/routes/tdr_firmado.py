@@ -44,9 +44,9 @@ from app.integrations import graph_directory, graph_mail
 from app.models import Auditoria, FirmaOrden, TdrFirmado, TdrFirmadoRevision, TdrRevisionPaso, TipoDocumento, Usuario, UsuarioRol
 from app.routes.web import _correo_aviso_html, _marcar_expedientes_de_requerimientos, ctx
 from app.services import cargos_firma, emparejar_tdr, expedientes_area, flujos, gerente_tdr, save_pdf
-from app.services import firma_digital, avisos_ssoma, carga_tdr, jefes_departamento, jefe_manual
+from app.services import firma_digital, avisos_ssoma, carga_tdr, jefes_departamento, jefe_manual, secciones_revision
 from app.services import firma_orden as fo
-from app.services import revision_documento_ia
+from app.services import revision_documento_ia, revision_tdr, revision_tdr_vista
 
 router = APIRouter()
 templates = Jinja2Templates(directory=str(Path(__file__).parents[1] / "templates"))
@@ -933,6 +933,7 @@ def detalle(tid: int, request: Request, db: Session = Depends(get_db)):
     secuencia = flujos.pasos(db, "TDR")
     puede_verificar = flujos.le_toca_verificar(tdr, usuario, secuencia)
     progreso = flujos.progreso_tdr(tdr, secuencia)
+    revision_vista = revision_tdr_vista.para_pdf(db, tdr)
     puede_subir_version = tdr.estado == "OBSERVADO" and (
         tdr.cargado_por_id == usuario.id or permissions.ADMIN in roles
     )
@@ -956,6 +957,8 @@ def detalle(tid: int, request: Request, db: Session = Depends(get_db)):
     firma_actual = fo.paso_actual(firma_pasos) if tdr.estado == flujos.PENDIENTE_FIRMA else None
     gerente_firmante, gerente_aviso = gerente_tdr.resolver(db, tdr.cargado_por) if any(p.rol == fo.FIRMA_GERENTE_AREA or (p.paso == 3 and p.rol == permissions.GERENTE) for p in firma_pasos) else (None, "")
 
+    from app.services.presentacion_detalle_tdr import para_documento
+    presentacion_detalle = para_documento(tdr)
     panel_jefe = jefe_manual.panel(db, usuario, tdr, permissions.has_entra_admin_role(request))
     return templates.TemplateResponse(
         "tdr_firmado_detalle.html",
@@ -964,13 +967,17 @@ def detalle(tid: int, request: Request, db: Session = Depends(get_db)):
             "tdr_eett",
             tdr=tdr,
             creador_vista=asdict(organizacion_creadores.para_vista(tdr)),
+            presentacion_detalle=presentacion_detalle,
             codigo_visible=codigo_visible,
             version_visible=version_visible,
             firma=firma,
             firma_etiquetas=firma_digital.ETIQUETAS,
             puede_verificar=puede_verificar,
             opcion_aviso_ssoma=avisos_ssoma.mostrar_opcion(db, tdr, usuario),
+            campos_revision=secciones_revision.opciones(db, tdr, usuario),
             progreso=progreso,
+            aviso_revision=revision_tdr.aviso_pendientes(tdr, secuencia),
+            revision_vista=asdict(revision_vista) if revision_vista else None,
             puede_subir_version=puede_subir_version,
             puede_revalidar=puede_revalidar,
             puede_revisar_ia=(tdr.cargado_por_id == usuario.id or permissions.ADMIN in roles
@@ -1263,7 +1270,8 @@ def estado_revision_integral(tid: int, request: Request, db: Session = Depends(g
 @router.post("/tdr-eett/{tid}/verificar")
 def verificar(tid: int, request: Request, background_tasks: BackgroundTasks,
               db: Session = Depends(get_db), decision: str = Form(...),
-              observacion: Optional[str] = Form(None), notificar_orden_ssoma: bool = Form(False)):
+              observacion: Optional[str] = Form(None), notificar_orden_ssoma: bool = Form(False),
+              campo: str = Form("general")):
     from app.services import documentos_tecnicos as dt, revision_tdr
 
     usuario = permissions.require_login(request, db)
@@ -1279,7 +1287,7 @@ def verificar(tid: int, request: Request, background_tasks: BackgroundTasks,
         return RedirectResponse(url=f"/tdr-eett/{tid}", status_code=303)
     try:
         resultado = revision_tdr.registrar(db, tdr, usuario,
-            revision_tdr.DecisionRevision(tdr.version, decision, observacion, notificar_orden_ssoma=notificar_orden_ssoma))
+            revision_tdr.DecisionRevision(tdr.version, decision, observacion, campo, notificar_orden_ssoma=notificar_orden_ssoma))
         _auditar(request, db, usuario, tdr, f"TDR_FIRMADO_{decision}",
             f"{tdr.codigo} v{tdr.version}: {decision}. Rol {resultado.rol}. Estado {resultado.estado}.")
         db.commit()
@@ -1301,12 +1309,7 @@ RESPUESTA_MAX = 2000
 def _separar_comentario(comentario: Optional[str]) -> tuple[str, str]:
     """(texto para el usuario, detalle técnico de la firma) de un comentario
     del historial; el detalle empieza en la línea "Firma digital:"."""
-    # Los comentarios antiguos de anexos usaban una flecha.
-    texto = (comentario or "").strip().replace(" → ", " reemplazado por ")
-    if texto.startswith("Firma digital:"):
-        return "", texto
-    antes, sep, despues = texto.partition("\nFirma digital:")
-    return antes.strip(), (("Firma digital:" + despues).strip() if sep else "")
+    return revision_tdr_vista.separar_comentario(comentario)
 
 
 def _respuesta_area(tdr: TdrFirmado) -> Optional[dict]:

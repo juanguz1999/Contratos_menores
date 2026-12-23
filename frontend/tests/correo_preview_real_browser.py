@@ -13,14 +13,14 @@ from app.services.configuracion_correos import previsualizar
 
 
 def exercise(browser, width, mode):
-    page = browser.new_page(viewport={'width': width, 'height': 1100}, reduced_motion='reduce')
+    page = browser.new_page(viewport={'width': width, 'height': 1100}, reduced_motion='reduce', color_scheme=mode)
     errors, external = [], []
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.on('request', lambda request: external.append(request.url) if 'example.invalid' in request.url else None)
     page.add_init_script(f'document.addEventListener("DOMContentLoaded",()=>{{document.documentElement.dataset.theme="{mode}";document.documentElement.dataset.effectiveTheme="{mode}"}})')
     document, state = fixture()
     page.route('**/static/**', static_asset)
-    build = (ROOT / 'tmp/correo-preview-build').resolve()
+    build = (ROOT / 'app/static/vue').resolve()
 
     def asset(route):
         path = (build / urlsplit(route.request.url).path.split('/static/vue/', 1)[1]).resolve()
@@ -36,10 +36,13 @@ def exercise(browser, width, mode):
     page.goto('http://127.0.0.1:5177/__qa/mail-preview-real', wait_until='networkidle')
     page.get_by_role('button', name='Validar y previsualizar').click()
     frame = page.frame_locator('iframe')
-    logo = frame.locator('img[alt="AMSAC"]')
+    expect(frame.locator('img[alt="AMSAC"]')).to_have_count(2)
+    logo = frame.locator('img[alt="AMSAC"]:visible')
+    expect(logo).to_have_count(1)
     expect(logo).to_be_visible()
     expect(logo).to_have_attribute('src', re.compile(r'^data:image/png;base64,'))
     assert logo.evaluate('img => img.decode().then(() => img.naturalWidth > 0)')
+    expect(frame.locator('.email-logo-dark')).to_be_visible() if mode == 'dark' else expect(frame.locator('.email-logo-light')).to_be_visible()
     iframe = page.locator('iframe')
     expect(iframe).to_have_attribute('sandbox', '')
     assert iframe.evaluate('el => {const a=el.getBoundingClientRect(),b=el.parentElement.getBoundingClientRect();return a.left>=b.left&&a.right<=b.right;}')

@@ -13,8 +13,18 @@ from app.repositories import correos_config as repo
 PREDETERMINADA = (Path(__file__).parents[1] / "templates/mail/aviso.html").read_text(encoding="utf-8")
 
 
+def actualizar_diseno_institucional(html: str) -> str:
+    """Sustituye copias del marco institucional anterior, sin mutar el historial."""
+    import re
+    comparable = re.sub(r"\s+", "", html).casefold()
+    anterior = all(marca.casefold() in comparable for marca in (
+        'email-container', 'email-heading', 'email-footer', '__PARRAFOS__',
+        '__LOGO_URL__', 'height:3px', 'ActivosMinerosS.A.C.'))
+    return PREDETERMINADA if not html or (anterior and '__titulo_corto__' not in comparable) else html
+
+
 def plantilla_vigente() -> str:
-    return repo.instantanea().html or PREDETERMINADA
+    return actualizar_diseno_institucional(repo.instantanea().html)
 
 
 @dataclass(frozen=True)
@@ -39,7 +49,7 @@ class PantallaCorreos:
 
 def pantalla(db: Session) -> PantallaCorreos:
     datos = repo.leer(db)
-    return PantallaCorreos(datos.habilitado, datos.html or PREDETERMINADA, datos.version,
+    return PantallaCorreos(datos.habilitado, actualizar_diseno_institucional(datos.html), datos.version,
         bool(cfg().graph_mail_enabled), PREDETERMINADA, MARCADORES, tuple(
             RevisionCorreo(v.version, v.habilitado, v.motivo, v.fecha.isoformat())
             for v in repo.historial(db)))
@@ -97,14 +107,18 @@ class GuardadoNoConfirmado(RuntimeError):
 def previsualizar(html: str, tipo: str = "info", *, titulo: str = "Documento de ejemplo pendiente de revisión",
                   detalle: str = "Este mensaje muestra cómo se verá su plantilla.") -> str:
     validar(html)
+    html = actualizar_diseno_institucional(html)
     from app.integrations.logo_correo import para_vista_previa
     import html as html_lib
+    from app.domain.presentacion_correo import presentar, colores
+    presentacion = presentar(titulo, [], tipo)
+    paleta = colores(tipo)
     valores = {"TITULO": html_lib.escape(titulo), "PREHEADER": "Ejemplo sin envío real",
+        "TITULO_CORTO": presentacion.titulo, "REFERENCIA": presentacion.referencia, "ICONO": presentacion.icono,
         "PARRAFOS": f"<p>{html_lib.escape(detalle)}</p><p>Documento: TDR de ejemplo.</p>",
         "BOTON_TEXTO": "Ver documento", "BOTON_URL": "#",
         "PIE": "<p>Aviso automático de ejemplo. No contiene información de usuarios.</p>", "FIRMA": "",
-        "LOGO_URL": para_vista_previa(), "ACCENT": {"info": "#164b7d", "warning": "#a65d00", "success": "#087f70",
-                                  "danger": "#b42318"}.get(tipo, "#164b7d"),
-        "SUAVE": "#e8f3f1", "TEXTO_SUAVE": "#164b7d", "ETIQUETA": "Vista previa"}
+        "LOGO_URL": para_vista_previa(), "LOGO_OSCURO_URL": para_vista_previa("blanco"), "ACCENT": paleta.accent,
+        "SUAVE": paleta.suave, "TEXTO_SUAVE": paleta.texto_suave, "ETIQUETA": "Vista previa"}
     import re
     return re.sub(r"__([A-Z_]+)__", lambda m: valores[m[1]], html)

@@ -17,7 +17,7 @@ import DocumentoAcciones from './DocumentoAcciones.vue';
 
 const root = document.getElementById('documento-detalle-vue');
 const creatorRoot = document.getElementById('tdr-creador-vue');
-if (creatorRoot) createApp(OrganizacionCreador, { creador: JSON.parse(creatorRoot.dataset.state || '{}') }).mount(creatorRoot);
+if (creatorRoot) createApp(OrganizacionCreador, { creador: JSON.parse(creatorRoot.dataset.state || '{}'), compact: creatorRoot.dataset.compact === 'true' }).mount(creatorRoot);
 if (root) {
   createApp(DocumentoDetalleOverview, { state: JSON.parse(root.dataset.state || '{}') })
     .use(PrimeVue, primeVueOptions)

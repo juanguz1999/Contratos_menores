@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import Button from 'primevue/button';
 import { findingPriority } from './documentReview';
+import '../../app/static/revision_hallazgos.css';
 
 const props = defineProps({ result: { type: Object, required: true }, restored: Boolean });
 const filter = ref('todos'), query = ref(''), limit = ref(10);
@@ -16,17 +17,17 @@ watch([filter, query], () => { limit.value = 10; });
 </script>
 
 <template>
-  <div class="revision-integral-resultados">
+  <div class="revision-integral-resultados ai-findings">
     <div class="dt-ai-resumen">
-      <strong>{{ findings.length }} posibles hallazgos · {{ result.paginas || 'Todas las' }} páginas revisadas</strong>
+      <div class="dt-ai-summary-top"><span class="dt-ai-pages">{{ result.paginas || 'Todas las' }} páginas revisadas</span></div>
       <small v-if="restored">Última revisión previa{{ result.archivo_nombre ? ` · ${result.archivo_nombre}` : '' }}. Verifique que corresponde al PDF que va a enviar.</small>
-      <p v-if="result.resumen">{{ result.resumen }}</p>
+      <details v-if="result.resumen" class="dt-ai-summary-detail"><summary>Ver resumen de la IA</summary><p>{{ result.resumen }}</p></details>
     </div>
     <template v-if="findings.length">
       <div class="dt-ai-controles">
         <div class="dt-ai-filtros" role="group" aria-label="Filtrar hallazgos por prioridad">
-          <Button v-for="option in ['todos', 'alta', 'media', 'baja']" :key="option" type="button" severity="secondary" :outlined="filter !== option" :aria-pressed="filter === option" size="small" @click="filter = option">
-            {{ option === 'todos' ? 'Todos' : option }} · {{ option === 'todos' ? findings.length : findings.filter(item => findingPriority(item) === option).length }}
+          <Button v-for="option in ['todos', 'alta', 'media', 'baja']" :key="option" :data-priority="option" type="button" severity="secondary" :outlined="filter !== option" :aria-pressed="filter === option" :aria-label="`${option === 'todos' ? 'Todos' : option} · ${option === 'todos' ? findings.length : findings.filter(item => findingPriority(item) === option).length}`" size="small" @click="filter = option">
+            <span class="dt-ai-filter-label">{{ option === 'todos' ? 'Todos los hallazgos' : `Prioridad ${option}` }}</span><strong>{{ option === 'todos' ? findings.length : findings.filter(item => findingPriority(item) === option).length }}</strong>
           </Button>
         </div>
         <input v-model="query" type="search" aria-label="Buscar en los hallazgos" placeholder="Buscar en los hallazgos…" />

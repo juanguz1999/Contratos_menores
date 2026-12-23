@@ -642,6 +642,8 @@ def create_expediente(
     db.refresh(tdr)
     db.add(expediente)
     db.flush()
+    from app.services.analista_predeterminado import asignar_nuevo
+    asignar_nuevo(db, expediente, user)
     if motivo_vinculacion.strip():
         db.add(Auditoria(usuario_id=user.id, usuario_correo=user.correo, expediente_id=expediente.id,
             evento="VINCULACION_MANUAL_REVISADA", entidad="TDR_FIRMADO", entidad_id=str(tdr.id),
@@ -737,7 +739,7 @@ def create_expediente(
         flash(request, f"Expediente {expediente.codigo} creado. Compras asignará al analista responsable.")
         return RedirectResponse(f"/expedientes/{expediente.id}", status_code=303)
 
-    if not es_analista:
+    if expediente.analista_responsable_id is None:
         flash(
             request,
             f"Expediente {expediente.codigo} creado. Asígnele un analista "
@@ -750,7 +752,7 @@ def create_expediente(
 
     flash(
         request,
-        f"Expediente {expediente.codigo} creado y asignado a usted. "
+        f"Expediente {expediente.codigo} creado con analista responsable. "
         "El siguiente paso es enviarlo a aprobación.",
     )
     return RedirectResponse(

@@ -34,9 +34,9 @@ def pantalla(db: Session, codigo: str) -> PantallaTipoCorreo:
     tipo = obtener(codigo)
     config = repo.leer(db, codigo)
     general = correos_config.leer(db)
-    base = general.html or comun.PREDETERMINADA
+    base = comun.actualizar_diseno_institucional(general.html)
     return PantallaTipoCorreo(codigo, tipo.nombre, tipo.descripcion, tipo.critico, config.habilitado,
-        config.html or base, config.asunto, not bool(config.html), config.version, bool(cfg().graph_mail_enabled),
+        comun.actualizar_diseno_institucional(config.html) if config.html else base, config.asunto, not bool(config.html), config.version, bool(cfg().graph_mail_enabled),
         general.habilitado, base, MARCADORES, tuple(comun.RevisionCorreo(v.version, v.habilitado, v.motivo, v.fecha.isoformat())
                               for v in repo.historial(db, codigo)))
 

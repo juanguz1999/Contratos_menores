@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue';
 import Button from 'primevue/button';
+import DocumentoCorreccionAnterior from './DocumentoCorreccionAnterior.vue';
 import { BriefcaseBusiness, CalendarDays, Calculator, Check, ChevronDown, CircleAlert, ShieldCheck, Wallet } from '@lucide/vue';
 
 const props = defineProps({ state: { type: Object, required: true } });
@@ -38,7 +39,8 @@ function statusLabel(step) { return step.current ? 'Por revisar' : step.status =
             <h3>{{ step.roleLabel }}</h3><p class="dv-revisor">{{ step.reviewer || (step.current ? 'Atención por la especialidad' : 'Pendiente de su especialidad') }}</p>
             <div class="dv-calendario"><CalendarDays :size="17" aria-hidden="true" /><span><strong>{{ step.days }} {{ step.days === 1 ? 'día calendario' : 'días calendario' }}</strong><small>{{ step.dueLabel }}</small></span></div>
             <span v-if="step.overdue" class="dv-vencido">Plazo vencido</span>
-            <details v-if="step.observation" class="dv-observacion" open><summary><span class="dv-observacion-icono" aria-hidden="true">!</span><span><strong>Corrección solicitada</strong><small>Ver detalle de la observación</small></span><span class="dv-observacion-chevron" aria-hidden="true" /></summary><div class="dv-observacion-contenido"><span class="dv-observacion-campo">{{ step.fieldLabel }}</span><p>{{ step.observation }}</p><a v-if="state.canEdit" class="btn sm dv-observacion-accion" :href="`/documentos-tecnicos/${state.id}/editar#${step.field && step.field !== 'general' ? step.field : 'dt-respuesta'}`">{{ step.field && step.field !== 'general' ? 'Corregir este campo' : 'Atender observación' }}</a></div></details>
+            <details v-if="step.observation" class="dv-observacion" open><summary><span class="dv-observacion-icono" aria-hidden="true"><CircleAlert :size="17" /></span><span><strong>Corrección solicitada</strong><small>Ver detalle de la observación</small></span><span class="dv-observacion-chevron" aria-hidden="true" /></summary><div class="dv-observacion-contenido"><div class="dv-observacion-apartado"><small>Apartado observado</small><span class="dv-observacion-campo">{{ step.fieldLabel }}</span></div><div class="dv-observacion-mensaje"><small>Cambio solicitado</small><p>{{ step.observation }}</p></div><a v-if="state.canEdit" class="btn sm dv-observacion-accion" :href="`/documentos-tecnicos/${state.id}/editar#${step.field && step.field !== 'general' ? step.field : 'dt-respuesta'}`">{{ step.field && step.field !== 'general' ? 'Corregir este campo' : 'Atender observación' }}</a></div></details>
+            <DocumentoCorreccionAnterior v-if="step.attention" :attention="step.attention" :pending="step.current" />
           </div>
         </li>
       </ol>
@@ -48,6 +50,17 @@ function statusLabel(step) { return step.current ? 'Por revisar' : step.status =
 </template>
 
 <style scoped>
+.dv-revision-vue .dv-observacion { border:1px solid color-mix(in srgb,var(--warning-fg) 18%,var(--c-border)); border-radius:11px; background:color-mix(in srgb,var(--warning-bg) 65%,var(--c-surface)); box-shadow:none; }
+.dv-revision-vue .dv-observacion summary { padding:13px 14px; gap:10px; background:transparent; }
+.dv-revision-vue .dv-observacion summary strong { color:var(--c-text); font-size:12px; font-weight:650; }
+.dv-revision-vue .dv-observacion-icono { width:30px; height:30px; flex-basis:30px; border-radius:10px; background:var(--warning-bg); color:var(--warning-fg); }
+.dv-revision-vue .dv-observacion-contenido { padding:14px; gap:14px; border-top:1px solid var(--c-border); }
+.dv-observacion-apartado { display:grid; gap:6px; }
+.dv-observacion-apartado>small,.dv-observacion-mensaje>small { color:var(--c-muted); font-size:10px; font-weight:600; letter-spacing:.025em; }
+.dv-revision-vue .dv-observacion-campo { padding:0; border-radius:0; background:transparent; color:var(--c-text); font-size:12px; font-weight:600; line-height:1.6; letter-spacing:0; overflow-wrap:anywhere; }
+.dv-observacion-mensaje { display:grid; gap:8px; padding:12px 14px; border:1px solid var(--c-border); border-radius:9px; background:var(--c-surface); }
+.dv-revision-vue .dv-observacion-mensaje p { font-size:13px; line-height:1.7; overflow-wrap:anywhere; }
+.dv-revision-vue .dv-observacion-accion { font-size:11px; }
 .dv-revision-vue .dv-seguimiento{border:1px solid var(--c-border);border-radius:14px;background:var(--c-surface)}
 .dv-revision-vue .dv-revisiones{display:grid;grid-template-columns:repeat(var(--dv-etapas),minmax(220px,1fr));gap:14px;max-width:100%;overflow-x:auto;padding:3px 2px 8px;scrollbar-width:thin}
 .dv-revision-vue .dv-revisiones .dv-revision,

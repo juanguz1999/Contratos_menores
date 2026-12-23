@@ -651,10 +651,12 @@ class VerificacionSecuencial(BaseQA):
         self.assertEqual(r.status_code, 303)
         self.assertIn("Agregué el CMN en la página 1.", self.correos[-1]["cuerpo"])
         pagina = self.c1.get(f"/tdr-eett/{self.t.id}").text
-        self.assertIn("Observación de la versión 1:", pagina)
-        self.assertIn("Falta el CMN", pagina)
-        self.assertIn("Respuesta del área:", pagina)
-        self.assertIn("Agregué el CMN en la página 1.", pagina)
+        self.assertNotIn("Observación de la versión 1:", pagina)
+        historial = pagina[pagina.index('class="card tdrd-hist-card'):]
+        self.assertIn("Falta el CMN", historial)
+        self.assertIn("Respuesta del área:", historial)
+        self.assertIn("Agregué el CMN en la página 1.", historial)
+        self.assertNotIn('class="tdrd-respuesta u-mt-10"', pagina)
         # La respuesta permanece en la revisión, además de mostrarse en el detalle.
         comentario = self.sql(
             "SELECT TOP 1 Comentario FROM cm.TdrFirmadoRevision "

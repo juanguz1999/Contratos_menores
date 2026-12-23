@@ -1,31 +1,20 @@
 <section class="card revision-integral-ia" id="revision-integral-ia" data-tid="{{ tdr.id }}" data-editor="{{ '1' if editor_ia|default(false) else '0' }}" data-ia-disponible="{{ '1' if ia_disponible else '0' }}" aria-labelledby="revision-integral-titulo">
+    <div class="revision-ia-inline">
+    <div class="revision-ia-heading"><span aria-hidden="true">&#10023;</span><strong id="revision-integral-titulo">Hallazgos de IA</strong></div>
     <div class="revision-integral-cab">
-        <div>
-            <span class="eyebrow">Revisión opcional</span>
-            <h2 id="revision-integral-titulo">Revisar todo el {{ tdr.tipo_documento }} con IA</h2>
-            <p>Busca contradicciones, datos incompatibles, requisitos ambiguos y vacíos relevantes en el {{ 'borrador guardado' if editor_ia|default(false) else 'PDF vigente' }}. Revise cada hallazgo antes de corregir el documento; la IA puede equivocarse.</p>
-        </div>
+        <button class="revision-ia-toggle" type="button" data-revision-alternar aria-controls="revision-ia-resultados" aria-expanded="true" hidden>Ocultar hallazgos</button>
         {% if puede_revisar_ia %}
-        <button class="btn btn-analyze compact" type="button" data-revision-iniciar{{ ' disabled' if not ia_disponible else '' }}>
-            <svg class="amsac-neural-logo btn-analyze-icon" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
-                <circle class="amsac-svg-ring" cx="50" cy="50" r="45" />
-                <circle class="amsac-svg-ring-dashed" cx="50" cy="50" r="39" />
-                <path class="amsac-svg-mountain" d="M 15 60 L 35 40 L 45 48 L 60 25 L 85 60" />
-                <circle class="amsac-svg-node" cx="35" cy="40" r="3" />
-                <circle class="amsac-svg-node" cx="60" cy="25" r="4" />
-                <path class="amsac-svg-waves" d="M 45 52 Q 55 48 68 55 M 48 57 Q 58 53 70 60" />
-                <path class="amsac-svg-river" d="M 15 68 Q 50 65 85 68" />
-                <path class="amsac-svg-bird b1" d="M 22 35 Q 25 32 28 35 Q 31 32 34 35" />
-                <path class="amsac-svg-bird b2" d="M 30 28 Q 32 25 34 28 Q 36 25 38 28" />
-            </svg>
-            <span>Evaluar documento con IA</span>
+        <button class="btn revision-ia-analizar" type="button" data-revision-iniciar{{ ' disabled' if not ia_disponible else '' }}>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5Z"/></svg>
+            <span>Revisar con IA</span>
         </button>
         {% endif %}
     </div>
     {% if puede_revisar_ia and not ia_disponible %}<p class="hint-text">La revisión con IA no está disponible en este momento.</p>{% endif %}
     {% if editor_ia|default(false) %}<p class="hint-text" data-revision-guardar hidden>Guarde los cambios del borrador para analizar la versión actual.</p>{% endif %}
     <p class="revision-integral-estado" data-revision-estado role="status" aria-live="polite">Consultando revisiones anteriores…</p>
-    <div class="revision-integral-resultados" data-revision-resultados hidden></div>
+    <div id="revision-ia-resultados" class="revision-integral-resultados ai-findings" data-revision-resultados hidden></div>
+    </div>
 </section>
 <div class="ai-overlay" id="revision-integral-modal" aria-hidden="true">
   <div class="ai-modal" role="dialog" aria-modal="true" aria-labelledby="revision-integral-modal-titulo" aria-describedby="revision-integral-modal-meta">
@@ -40,32 +29,44 @@
   </div>
 </div>
 <style>
-.revision-integral-ia { margin: 18px 0; padding: 20px; }
-.revision-integral-cab { display:flex; align-items:center; justify-content:space-between; gap:20px; flex-wrap:wrap; }
-.revision-integral-cab h2 { margin:4px 0 8px; font-size:20px; }
-.revision-integral-cab p { margin:0; max-width:780px; color:var(--c-muted); line-height:1.5; }
-.revision-integral-estado { margin:14px 0 0; color:var(--c-muted); }
+#revision-integral-ia { margin:14px 0; padding:16px 18px; box-shadow:none; background:var(--c-surface); }
+.revision-ia-inline { display:grid; grid-template-columns:minmax(0,1fr) auto; column-gap:24px; row-gap:5px; align-items:center; }
+.revision-ia-heading { display:flex; align-items:center; gap:8px; grid-column:1; font-size:12px; color:var(--c-text); }
+.revision-ia-heading>span { color:var(--c-brand-text); font-size:19px; }
+.revision-ia-heading strong { font-weight:600; }
+.revision-ia-heading small { padding:3px 6px; border-radius:5px; background:var(--c-surface-2); color:var(--c-muted); font-size:10px; }
+#revision-integral-ia .revision-integral-cab { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:9px; grid-column:2; grid-row:1; }
+#revision-integral-ia .revision-ia-toggle { padding:8px 10px; border:0; border-radius:7px; background:var(--c-surface-2); color:var(--c-muted); font-size:11px; cursor:pointer; }
+#revision-integral-ia .revision-ia-toggle[hidden] { display:none; }
+#revision-integral-ia .revision-integral-cab>p { grid-column:1; grid-row:2; margin:0; max-width:none; color:var(--c-muted); font-size:12px; line-height:1.6; }
+#revision-integral-ia .revision-ia-analizar { display:inline-flex; align-items:center; justify-content:center; gap:8px; grid-column:2; grid-row:1; min-height:38px; padding:9px 15px; border:1px solid var(--brand-600); border-radius:9px; background:var(--brand-600); color:white; box-shadow:none; font-size:12px; font-weight:600; white-space:nowrap; }
+#revision-integral-ia .revision-ia-analizar svg { width:16px; height:16px; flex:none; }
+#revision-integral-ia .revision-ia-analizar:hover:not(:disabled) { filter:brightness(1.05); transform:none; }
+#revision-integral-ia .revision-integral-estado,#revision-integral-ia .hint-text { grid-column:1; margin:0; color:var(--c-muted); font-size:11px; line-height:1.5; }
+#revision-integral-ia .revision-integral-resultados { grid-column:1/-1; }
+@media(max-width:600px) { .revision-ia-inline { grid-template-columns:minmax(0,1fr); gap:7px; } #revision-integral-ia .revision-integral-cab { grid-column:1; grid-row:auto; justify-content:flex-start; } #revision-integral-ia .revision-ia-analizar { grid-column:1; grid-row:auto; justify-self:start; margin-top:5px; } }
 .revision-integral-resultados { margin-top:16px; display:grid; gap:12px; }
 .revision-integral-resultados[hidden] { display:none; }
 .revision-integral-hallazgo { padding:14px 16px; border:1px solid var(--c-border); border-radius:10px; background:var(--c-surface-2); }
 .revision-integral-hallazgo h3 { margin:0 0 8px; font-size:15px; }
 .revision-integral-hallazgo p { margin:6px 0; line-height:1.5; }
 .revision-integral-hallazgo small { color:var(--c-muted); }
-.revision-integral-resultados .dt-ai-resumen{padding:16px 18px;border:1px solid var(--info-bd,var(--c-border));border-left:4px solid var(--blue);border-radius:10px;background:var(--info-bg,var(--c-surface))}
+.revision-integral-resultados .dt-ai-resumen{padding:16px 18px;border:1px solid var(--info-bd,var(--c-border));border-radius:10px;background:var(--info-bg,var(--c-surface))}
 .revision-integral-resultados .dt-ai-resumen>strong{display:block;font-size:16px}.revision-integral-resultados .dt-ai-resumen p{margin:9px 0 0}
 .revision-integral-resultados .dt-ai-controles{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .revision-integral-resultados .dt-ai-filtros{display:flex;flex-wrap:wrap;gap:7px}
 .revision-integral-resultados :is(.dt-ai-filtro,.dt-ai-mas){border:1px solid var(--c-border);border-radius:999px;background:var(--c-surface);color:var(--c-text-2);padding:8px 12px;cursor:pointer;font:inherit;font-size:12px;font-weight:700}
 .revision-integral-resultados .dt-ai-filtro[aria-pressed="true"]{border-color:var(--blue);background:var(--info-bg);color:var(--c-link)}
 .revision-integral-resultados input[type="search"]{width:min(100%,260px);min-height:36px;padding:8px 11px;border:1px solid var(--c-border);border-radius:8px;background:var(--c-surface);color:var(--c-text)}
-.revision-integral-resultados .dt-ai-lista{display:grid;gap:9px}.revision-integral-resultados .dt-ai-hallazgo{border:1px solid var(--c-border);border-left:3px solid var(--c-border-strong);border-radius:9px;background:var(--c-surface);overflow:hidden}
-.revision-integral-resultados .dt-ai-hallazgo.dt-ai-alta{border-left-color:var(--danger-fg)}.revision-integral-resultados .dt-ai-hallazgo.dt-ai-media{border-left-color:var(--warning-fg)}.revision-integral-resultados .dt-ai-hallazgo.dt-ai-baja{border-left-color:var(--c-link)}
+.revision-integral-resultados .dt-ai-lista{display:grid;gap:9px}.revision-integral-resultados .dt-ai-hallazgo{border:1px solid var(--c-border);border-radius:9px;background:var(--c-surface);overflow:hidden}
+
 .revision-integral-resultados .dt-ai-hallazgo summary{display:flex;align-items:center;gap:10px;padding:13px 15px;cursor:pointer;list-style:none}.revision-integral-resultados .dt-ai-hallazgo summary::-webkit-details-marker{display:none}
 .revision-integral-resultados .dt-ai-hallazgo summary strong{flex:1;min-width:0}.revision-integral-resultados .dt-ai-numero{font-weight:800;color:var(--c-muted)}.revision-integral-resultados .dt-ai-pagina{font-size:11px;color:var(--c-muted)}
 .revision-integral-resultados .dt-ai-prioridad{border-radius:999px;padding:4px 9px;background:var(--neutral-bg);font-size:10px;font-weight:800;text-transform:capitalize}.revision-integral-resultados .dt-ai-prioridad.dt-ai-alta{background:var(--danger-bg);color:var(--danger-fg)}.revision-integral-resultados .dt-ai-prioridad.dt-ai-media{background:var(--warning-bg);color:var(--warning-fg)}.revision-integral-resultados .dt-ai-prioridad.dt-ai-baja{background:var(--info-bg);color:var(--c-link)}
 .revision-integral-resultados .dt-ai-cuerpo{padding:0 16px 15px 43px;border-top:1px solid var(--c-border)}.revision-integral-resultados .dt-ai-cuerpo p{margin:10px 0 0;font-size:12px}.revision-integral-resultados .dt-ai-pie{display:flex;justify-content:space-between;align-items:center;gap:10px;color:var(--c-muted);font-size:11px}
 @media(max-width:700px){.revision-integral-resultados input[type="search"]{width:100%}.revision-integral-resultados .dt-ai-hallazgo summary{flex-wrap:wrap}.revision-integral-resultados .dt-ai-hallazgo summary strong{flex-basis:calc(100% - 45px)}.revision-integral-resultados .dt-ai-cuerpo{padding-left:16px}}
 </style>
+<link rel="stylesheet" href="/static/revision_hallazgos.css?v={{ static_version('revision_hallazgos.css') }}">
 <script>
 (function () {
     var panel = document.getElementById('revision-integral-ia');
@@ -74,6 +75,13 @@
     var boton = panel.querySelector('[data-revision-iniciar]');
     var estado = panel.querySelector('[data-revision-estado]');
     var resultados = panel.querySelector('[data-revision-resultados]');
+    var alternar = panel.querySelector('[data-revision-alternar]');
+    function mostrarResultados(visible) {
+        resultados.hidden = !visible;
+        alternar.setAttribute('aria-expanded', String(visible));
+        alternar.textContent = visible ? 'Ocultar hallazgos' : 'Mostrar hallazgos';
+    }
+    alternar.addEventListener('click', function () { mostrarResultados(resultados.hidden); });
     var timer = null;
     var modal = document.getElementById('revision-integral-modal');
     var modalMeta = document.getElementById('revision-integral-modal-meta');
@@ -92,7 +100,7 @@
         var aviso = panel.querySelector('[data-revision-guardar]');
         if (aviso) aviso.hidden = !formulario.classList.contains('dt-con-cambios');
     }
-    function texto(elemento, valor) { elemento.textContent = valor || ''; }
+    function texto(elemento, valor) { elemento.textContent = valor || ''; if(elemento===estado)elemento.hidden=!valor; }
     function linea(destino, etiqueta, valor) {
         if (!valor) return;
         var p = document.createElement('p');
@@ -102,12 +110,28 @@
         p.appendChild(document.createTextNode(valor));
         destino.appendChild(p);
     }
+    function crearResumen(data) {
+        var bloque=document.createElement('div');bloque.className='dt-ai-resumen';
+        var cabecera=document.createElement('div');cabecera.className='dt-ai-summary-top';
+        var paginas=document.createElement('span');paginas.className='dt-ai-pages';
+        paginas.textContent=(data.paginas||'Todas las')+' p\u00e1ginas revisadas';
+        cabecera.appendChild(paginas);bloque.appendChild(cabecera);
+        if(data.resumen||data.evaluado_por){
+            var detalle=document.createElement('details');detalle.className='dt-ai-summary-detail';
+            var titulo=document.createElement('summary');titulo.textContent='Ver resumen de la IA';detalle.appendChild(titulo);
+            linea(detalle,'Resumen',data.resumen);
+            if(data.evaluado_por)linea(detalle,'Evaluado por',data.evaluado_por);
+            bloque.appendChild(detalle);
+        }
+        return bloque;
+    }
     function mostrar(data) {
         resultados.replaceChildren();
         if (data.estado === 'SIN_REVISION' || data.version_actual === false) {
             texto(estado, 'Aún no se ha revisado esta versión con IA.');
             resultados.hidden = true;
-            if (boton) boton.querySelector('span').textContent='Evaluar PDF actual con IA';
+            alternar.hidden = true;
+            if (boton) boton.querySelector('span').textContent='Revisar con IA';
             actualizarBoton();
             return;
         }
@@ -126,16 +150,15 @@
             cerrarModal();
             texto(estado, 'La revisión quedó incompleta: ' + (data.error || 'no se pudo continuar') + '. Puede reintentarla.');
             resultados.hidden = true;
+            alternar.hidden = true;
             return;
         }
         var hallazgos = Array.isArray(data.hallazgos) ? data.hallazgos : [];
         barra.style.width='100%';progreso.setAttribute('aria-valuenow','100');cerrarModal();
-        texto(estado, 'Revisión completa de ' + (data.paginas || 'todas las') + ' páginas y ' + (data.total_bloques || 0) + ' partes. ' + hallazgos.length + ' posible' + (hallazgos.length === 1 ? ' hallazgo.' : 's hallazgos.'));
-        resultados.hidden = false;
-        var resumen=document.createElement('div');resumen.className='dt-ai-resumen';
-        var titulo=document.createElement('strong');titulo.textContent=hallazgos.length+' posibles hallazgos · '+(data.paginas||'Todas las')+' páginas revisadas';resumen.appendChild(titulo);
-        if (data.evaluado_por) linea(resumen,'Evaluado por',data.evaluado_por);
-        linea(resumen,'Resumen',data.resumen);resultados.appendChild(resumen);
+        texto(estado, '');
+        alternar.hidden = false;
+        mostrarResultados(true);
+        resultados.appendChild(crearResumen(data));
         if (!hallazgos.length) { linea(resultados,'Resultado','La IA no señaló inconsistencias. Revise el PDF de todos modos.');return; }
         var prioridad=function(item){var p=String(item.severidad||'').toLowerCase().trim();return ['alta','media','baja'].includes(p)?p:'sin clasificar';};
         var orden={alta:0,media:1,baja:2,'sin clasificar':3};
@@ -157,7 +180,10 @@
             if(!visibles.length){var vacio=document.createElement('p');vacio.textContent='No hay hallazgos con este filtro.';tarjetas.appendChild(vacio);}
             contador.textContent='Mostrando '+Math.min(limite,visibles.length)+' de '+visibles.length+' hallazgos';mas.hidden=visibles.length<=limite;
         }
-        ['todos','alta','media','baja'].forEach(function(valor){var cantidad=valor==='todos'?hallazgos.length:hallazgos.filter(function(h){return prioridad(h)===valor;}).length;var b=document.createElement('button');b.type='button';b.className='dt-ai-filtro';b.textContent=(valor==='todos'?'Todos':valor[0].toUpperCase()+valor.slice(1))+' · '+cantidad;b.setAttribute('aria-pressed',String(valor===filtro));b.addEventListener('click',function(){filtro=valor;limite=10;filtros.querySelectorAll('button').forEach(function(x){x.setAttribute('aria-pressed',String(x===b));});pintar();});filtros.appendChild(b);});
+        ['todos','alta','media','baja'].forEach(function(valor){var cantidad=valor==='todos'?hallazgos.length:hallazgos.filter(function(h){return prioridad(h)===valor;}).length;var b=document.createElement('button');b.type='button';b.className='dt-ai-filtro';b.dataset.priority=valor;
+            var etiqueta=document.createElement('span');etiqueta.className='dt-ai-filter-label';etiqueta.textContent=valor==='todos'?'Todos los hallazgos':'Prioridad '+valor;
+            var numero=document.createElement('strong');numero.textContent=String(cantidad);b.append(etiqueta,numero);
+            b.setAttribute('aria-label',(valor==='todos'?'Todos':valor[0].toUpperCase()+valor.slice(1))+' \u00b7 '+cantidad);b.setAttribute('aria-pressed',String(valor===filtro));b.addEventListener('click',function(){filtro=valor;limite=10;filtros.querySelectorAll('button').forEach(function(x){x.setAttribute('aria-pressed',String(x===b));});pintar();});filtros.appendChild(b);});
         buscar.addEventListener('input',function(){limite=10;pintar();});mas.addEventListener('click',function(){limite+=10;pintar();});pintar();
         if (!modalOcultado) resultados.scrollIntoView({behavior:'smooth',block:'nearest'});
     }

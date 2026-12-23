@@ -4,8 +4,10 @@
    para el TDR), es_anexo, revalidar_url (none si no aplica). #}
 {% set fe = estado %}
 <div class="card firma-card {{ (fe or 'no_verificable') | lower }}" id="firma-digital">
-    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
-        <span class="eyebrow">Firma digital{% if doc_titulo %} · {{ doc_titulo }}{% endif %}</span>
+    <div class="firma-panel-intro">
+    <div class="firma-panel-cabecera">
+        <div class="firma-panel-identidad"><span class="firma-panel-icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6l-8-3Z"/><path d="m9 12 2 2 4-4"/></svg></span>
+        <span class="eyebrow">Firma digital{% if doc_titulo %} · {{ doc_titulo }}{% endif %}</span></div>
         {% if fe == "VALIDA" %}<span class="firma-pill ok" title="Firma digital válida (Firma Perú)">Firma válida</span>
         {% elif fe == "INTEGRA" %}<span class="firma-pill warn" title="Documento íntegro; cadena de confianza no verificada">Firma íntegra</span>
         {% elif fe == "INDETERMINADA" %}<span class="firma-pill warn" title="Firma con observaciones">Firma indeterminada</span>
@@ -13,6 +15,14 @@
         {% elif fe == "SIN_FIRMA" %}<span class="firma-pill {{ '' if es_anexo else 'bad' }}" title="El PDF no tiene firma digital">Sin firma</span>
         {% elif fe %}<span class="firma-pill" title="No se pudo verificar la firma">Firma no verificable</span>
         {% else %}<span class="firma-pill" title="Cargado antes de activar la validación">Firma sin validar</span>{% endif %}
+    {% if revalidar_url %}
+    {# El bloqueo de doble envío (base.html) evita lanzar dos
+       validaciones a la vez: la consulta a Firma Perú tarda unos segundos. #}
+    <form class="firma-panel-revalidar" action="{{ revalidar_url }}" method="post"
+          data-busy-text="Validando con Firma Perú…">
+        <button class="btn ghost btn-sm" type="submit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6 7a7 7 0 0 1 12-1l2 3M4 15l2 3a7 7 0 0 0 12-1"/></svg>Volver a verificar</button>
+    </form>
+    {% endif %}
     </div>
     {% if firma %}
     <p class="firma-resumen" data-tour="td-firma">{{ firma.resumen }}</p>
@@ -29,10 +39,12 @@
     <p class="firma-resumen" data-tour="td-firma">Este documento se cargó antes de activar la validación de firmas.</p>
     {% endif %}
 
+    </div>
+    <div class="firma-panel-acciones">
     {# Detalle: cerrado por defecto para todos. #}
     {% if firma or hash_sha256 %}
     <details class="firma-tecnico">
-        <summary>Ver detalle técnico</summary>
+        <summary>Ver firmantes y validación</summary>
         {% if firma %}
         {% if ex and (ex.porque or ex.bien) %}
         <div class="firma-explica u-mt-10">
@@ -44,18 +56,23 @@
         <ul class="firma-lista firma-lista-detalle">
             {% for f in firma.firmas %}
             <li>
-                <div class="firma-detalle-head"><span class="firma-detalle-numero">{{ f.numero }}</span><b>{{ f.firmante or "Firmante desconocido" }}</b><span class="firma-detalle-estado {{ 'ok' if (f.estado or '') | lower in ['valido', 'válido', 'valida', 'válida'] else '' }}">{{ (f.estado or "Sin estado") | capitalize }}</span></div>
+                <div class="firma-detalle-head">
+                    <span class="firma-persona-icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.5"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/></svg></span>
+                    <span class="firma-persona-titulo">Firmante {{ f.numero }}</span>
+                    <span class="firma-detalle-estado {{ 'ok' if (f.estado or '') | lower in ['valido', 'válido', 'valida', 'válida'] else '' }}">{{ (f.estado or "Sin estado") | capitalize }}</span>
+                    <b>{{ f.firmante or "Firmante desconocido" }}</b>
+                </div>
                 <dl class="firma-detalle-datos">
                     {% if f.fecha %}<div><dt>Firmado</dt><dd>{{ f.fecha }}</dd></div>{% endif %}
                     {% if f.vigencia %}<div><dt>Certificado vigente</dt><dd>{{ f.vigencia }}</dd></div>{% endif %}
                     {% if f.emisor %}<div><dt>Emisor</dt><dd>{{ f.emisor }}</dd></div>{% endif %}
                     {% if f.sello_tiempo %}<div><dt>Sello de tiempo</dt><dd>{{ f.sello_tiempo }}</dd></div>{% endif %}
                 </dl>
-                {% if f.cadena or f.formato or f.algoritmo or f.notas %}<div class="firma-detalle-tecnico">
+                {% if f.cadena or f.formato or f.algoritmo or f.notas %}<details class="firma-certificado"><summary>Datos del certificado</summary><div class="firma-detalle-tecnico">
                     {% if f.cadena %}<p><strong>Cadena de confianza</strong><span>{{ f.cadena | join(" → ") }}{% if f.raiz_en_tsl is true %} · Raíz en la TSL{% elif f.raiz_en_tsl is false %} · Raíz fuera de la TSL{% endif %}</span></p>{% endif %}
                     {% if f.formato or f.algoritmo %}<p><strong>Formato y algoritmo</strong><span>{{ f.formato or "" }}{% if f.formato and f.algoritmo %} · {% endif %}{{ f.algoritmo or "" }}</span></p>{% endif %}
                     {% for n in f.notas %}<p class="firma-detalle-nota">{{ n }}</p>{% endfor %}
-                </div>{% endif %}
+                </div></details>{% endif %}
                 {% for e in f.errores %}<small class="err">{{ e }}</small>{% endfor %}
                 {% for a in f.advertencias %}<small class="adv">{{ a }}</small>{% endfor %}
             </li>
@@ -63,9 +80,9 @@
         </ul>
         {% endif %}
         {% if firma.observaciones %}
-        <ul class="firma-obs">
+        <details class="firma-notas"><summary>Notas de la validación</summary><ul class="firma-obs">
             {% for o in firma.observaciones %}<li>{{ o }}</li>{% endfor %}
-        </ul>
+        </ul></details>
         {% endif %}
         <div class="firma-fuente firma-validacion-fuente u-mt-10">
             {% if firma.fuente == "FIRMA_PERU" %}
@@ -81,17 +98,11 @@
         </div>
         {% endif %}
         {% if hash_sha256 %}
-        <div class="firma-huella"><span>Huella SHA-256 del PDF</span><code class="firma-hash">{{ hash_sha256 }}</code></div>
+        <details class="firma-huella"><summary>Huella digital del archivo &middot; SHA-256</summary><code class="firma-hash">{{ hash_sha256 }}</code></details>
         {% endif %}
     </details>
     {% endif %}
 
-    {% if revalidar_url %}
-    {# El bloqueo de doble envío (base.html) evita lanzar dos
-       validaciones a la vez: la consulta a Firma Perú tarda unos segundos. #}
-    <form class="u-mt-12" action="{{ revalidar_url }}" method="post"
-          data-busy-text="Validando con Firma Perú…">
-        <button class="btn ghost btn-sm" type="submit">Revalidar firma</button>
-    </form>
-    {% endif %}
+
+    </div>
 </div>

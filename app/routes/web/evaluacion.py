@@ -68,12 +68,7 @@ def _adjunto_logo() -> Optional[dict[str, Any]]:
 
 
 
-_PALETA_AVISO = {
-    "info": {"accent": "#1764a0", "suave": "#eaf4ff", "texto_suave": "#164b7d"},
-    "success": {"accent": "#087f70", "suave": "#e6f6f1", "texto_suave": "#075e54"},
-    "warning": {"accent": "#a96a10", "suave": "#fff5df", "texto_suave": "#825009"},
-    "danger": {"accent": "#b42318", "suave": "#fff0ed", "texto_suave": "#9b241b"},
-}
+
 
 # El diseño vigente vive en un archivo independiente para poder revisar
 # todos los tipos de correo sobre una sola plantilla.
@@ -114,11 +109,13 @@ def _correo_aviso_html(
     y la firma HTML son contenido preparado por el flujo; los demas parrafos
     se envuelven en p. El contacto determina el pie y la direccion de respuesta.
     """
-    colores = _PALETA_AVISO.get(tipo, _PALETA_AVISO["info"])
+    from app.domain.presentacion_correo import presentar, colores as colores_correo
+    colores = colores_correo(tipo)
+    presentacion = presentar(titulo, parrafos, tipo)
     cuerpo_parrafos = "".join(
         parrafo if parrafo.lstrip().startswith(("<div", "<table"))
         else f'<p class="email-copy" style="margin:0 0 15px;color:#334155;font-size:14px;line-height:1.65;">{parrafo}</p>'
-        for parrafo in parrafos
+        for parrafo in presentacion.parrafos
     )
     preheader = html.escape(html.unescape(re.sub(r"<[^>]+>", "", parrafos[0] if parrafos else titulo))[:140])
 
@@ -134,13 +131,18 @@ def _correo_aviso_html(
         pie = '<p style="margin:0;font-size:11px;color:#94a3b8;">Aviso automático del sistema. No responda a este correo.</p>'
 
     adjunto_logo = _adjunto_logo()
+    from app.integrations.logo_correo import adjunto
+    logo_oscuro = adjunto("blanco")
     from app.services.configuracion_correos import plantilla_vigente
     from app.domain.plantilla_correo import aplicar
     valores = (
+        ("__TITULO_CORTO__", presentacion.titulo), ("__REFERENCIA__", presentacion.referencia),
+        ("__ICONO__", presentacion.icono),
         ("__PREHEADER__", preheader), ("__FIRMA__", firma),
         ("__LOGO_URL__", f"cid:{_AMSAC_LOGO_CID}" if adjunto_logo else _AMSAC_LOGO_URL),
-        ("__ACCENT__", colores["accent"]), ("__SUAVE__", colores["suave"]),
-        ("__TEXTO_SUAVE__", colores["texto_suave"]), ("__ETIQUETA__", html.escape(etiqueta)),
+        ("__LOGO_OSCURO_URL__", f'cid:{logo_oscuro["content_id"]}' if logo_oscuro else _AMSAC_LOGO_URL),
+        ("__ACCENT__", colores.accent), ("__SUAVE__", colores.suave),
+        ("__TEXTO_SUAVE__", colores.texto_suave), ("__ETIQUETA__", html.escape(etiqueta)),
         ("__TITULO__", html.escape(titulo)), ("__PARRAFOS__", cuerpo_parrafos),
         ("__BOTON_TEXTO__", html.escape(boton_texto)),
         ("__BOTON_URL__", html.escape(boton_url, quote=True)), ("__PIE__", pie),
@@ -153,7 +155,7 @@ def _correo_aviso_html(
     aviso.valores_plantilla = valores
     aviso.tipo_correo = tipo_correo
     aviso.responder_a = [correo_contacto] if correo_contacto else []
-    aviso.adjuntos_en_linea = [adjunto_logo] if adjunto_logo else []
+    aviso.adjuntos_en_linea = [logo for logo in (adjunto_logo, logo_oscuro) if logo]
     return aviso
 
 

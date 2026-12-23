@@ -4,7 +4,7 @@ from html.parser import HTMLParser
 import re
 
 MARCADORES = ("TITULO", "PREHEADER", "PARRAFOS", "BOTON_TEXTO", "BOTON_URL", "PIE", "FIRMA",
-              "LOGO_URL", "ACCENT", "SUAVE", "TEXTO_SUAVE", "ETIQUETA")
+              "LOGO_URL", "LOGO_OSCURO_URL", "ACCENT", "SUAVE", "TEXTO_SUAVE", "ETIQUETA", "ICONO", "REFERENCIA", "TITULO_CORTO")
 OBLIGATORIOS = ("TITULO", "PARRAFOS", "BOTON_TEXTO", "BOTON_URL", "PIE", "FIRMA", "LOGO_URL")
 
 
@@ -46,7 +46,7 @@ class _Validador(HTMLParser):
                 raise ValueError("El HTML no admite scripts, formularios ni atributos ejecutables.")
             if clave == "http-equiv" and valor.lower() != "x-ua-compatible":
                 raise ValueError("No se permiten redirecciones ni cabeceras activas en el HTML.")
-            if clave in ("href", "src") and valor not in ("__BOTON_URL__", "__LOGO_URL__"):
+            if clave in ("href", "src") and valor not in ("__BOTON_URL__", "__LOGO_URL__", "__LOGO_OSCURO_URL__"):
                 raise ValueError("Use los marcadores de enlace y logo; no agregue destinos externos ni rastreadores.")
             if tag == "a" and clave == "href" and valor == "__BOTON_URL__":
                 self.marcadores.add("BOTON_URL")

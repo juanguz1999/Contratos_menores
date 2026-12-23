@@ -18,6 +18,14 @@ from app.db import Base
 from app.domain.historial_tdr import ACCIONES_REVISION_TDR
 
 
+class ConfiguracionAnalistaPredeterminado(Base):
+    __tablename__ = "ConfiguracionAnalistaPredeterminado"
+    __table_args__ = {"schema": "cm"}
+    id: Mapped[int] = mapped_column("Id", Integer, primary_key=True)
+    analista_id: Mapped[Optional[int]] = mapped_column("AnalistaId", ForeignKey("cm.Usuario.UsuarioId"))
+    version: Mapped[int] = mapped_column("Version", Integer, nullable=False, default=0)
+
+
 class ConfiguracionCorreoSistema(Base):
     __tablename__ = "ConfiguracionCorreoSistema"
     __table_args__ = {"schema": "cm"}
@@ -134,6 +142,16 @@ class SolicitudAvisoSSOMA(Base):
     usuario_id: Mapped[int] = mapped_column("UsuarioId", ForeignKey("cm.Usuario.UsuarioId"), nullable=False)
     recibir: Mapped[bool] = mapped_column("Recibir", nullable=False)
     fecha: Mapped[datetime] = mapped_column("Fecha", DateTime, server_default=text("SYSDATETIME()"))
+
+
+class ConfiguracionSeccionesRevision(Base):
+    """Apartados autorizados por tipo de documento y especialidad."""
+    __tablename__ = "ConfiguracionSeccionesRevision"
+    __table_args__ = {"schema": "cm"}
+    tipo: Mapped[str] = mapped_column("Tipo", String(8), primary_key=True)
+    rol: Mapped[str] = mapped_column("Rol", ForeignKey("cm.Rol.Codigo"), primary_key=True)
+    secciones_json: Mapped[str] = mapped_column("SeccionesJson", UnicodeText, nullable=False)
+    modificado_por_id: Mapped[int] = mapped_column("ModificadoPorId", ForeignKey("cm.Usuario.UsuarioId"))
 
 
 class ConfiguracionRevisionPaso(Base):

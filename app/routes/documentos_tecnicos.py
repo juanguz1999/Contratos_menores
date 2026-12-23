@@ -28,7 +28,7 @@ from app.services.pdf import save_pdf_bytes
 from app.services import plantillas_tecnicas as pt
 from app.services import completado_ia_config
 from app.services import organizacion_creadores
-from app.services import editor_word, word_archivos, revision_tdr, avisos_ssoma
+from app.services import editor_word, word_archivos, revision_tdr, avisos_ssoma, secciones_revision
 from fastapi.responses import FileResponse
 from starlette.datastructures import UploadFile, FormData
 from app.services.pdf import _sanitizar_nombre
@@ -553,10 +553,11 @@ def detalle(tid: int, request: Request, db: Session = Depends(get_db)):
         creador_vista=asdict(organizacion_creadores.para_vista(tdr)),
         correccion_vista=asdict(revision_tdr.correccion_actual(tdr)) if tdr.estado == "OBSERVADO" else None,
         opcion_aviso_ssoma=avisos_ssoma.mostrar_opcion(db, tdr, usuario),
+        campos_revision=secciones_revision.opciones(db, tdr, usuario),
         codigo_visible=codigo_visible,
         version_visible=version_visible,
         secciones_lectura=secciones_lectura, campos_cortos=pt.CORTOS,
-        campos=dt.campos_para(datos), etiquetas=dt.ETIQUETAS, tablas=pt.TABLAS, columnas_tablas={k:pt.columnas(k,tdr.tipo_documento) for k in pt.TABLAS}, tablas_fijas_lectura=pt.tablas_fijas_por_seccion(tdr.tipo_documento), pasos=pasos, turno=dt.paso_para_usuario(tdr, usuario), responsables_turno=responsables_turno, responsables_pasos=responsables_pasos, historial=historial,
+        campos=dt.campos_para(datos), etiquetas=secciones_revision.etiquetas(tdr.tipo_documento), tablas=pt.TABLAS, columnas_tablas={k:pt.columnas(k,tdr.tipo_documento) for k in pt.TABLAS}, tablas_fijas_lectura=pt.tablas_fijas_por_seccion(tdr.tipo_documento), pasos=pasos, turno=dt.paso_para_usuario(tdr, usuario), responsables_turno=responsables_turno, responsables_pasos=responsables_pasos, historial=historial,
         puede_editar=puede_editar(tdr, usuario), puede_revisar=dt.puede_revisar(tdr, usuario),
         puede_revisar_ia=(tdr.cargado_por_id == usuario.id or permissions.ADMIN in permissions.get_role_codes(usuario)
                           or dt.puede_revisar(tdr, usuario)),
@@ -814,15 +815,14 @@ async def descargar_editor_actual(formato: str, request: Request, db: Session = 
 def revisar(tid: int, request: Request, background_tasks: BackgroundTasks, edicion: int = Form(...), version: int = Form(...),
     decision: str = Form(...), campo: str = Form(""), observacion: str = Form(""),
     notificar_orden_ssoma: bool = Form(False), db: Session = Depends(get_db)):
-    usuario = permissions.require_roles(request, db, *dt.ROLES)
+    usuario = permissions.require_login(request, db)
     tdr = documento(db, tid, usuario)
     if version != tdr.version or not dt.puede_revisar(tdr, usuario):
         raise HTTPException(409, "Esta versión ya cambió o no le corresponde revisarla.")
     if decision not in ("CONFORME", "OBSERVADO"):
         raise HTTPException(422, "Decisión no válida.")
     observacion = observacion.strip()
-    campos = {k for k, _, aplica, _ in dt.campos_para(dt.cargar(tdr.datos_json)) if aplica in ("ambos", tdr.tipo_documento)} | {"general", "revisar_ssoma", "copia_ssoma"}
-    if len(observacion) > 4000 or (decision == "OBSERVADO" and (not observacion or campo not in campos)):
+    if len(observacion) > 4000 or (decision == "OBSERVADO" and not observacion):
         raise HTTPException(422, "Para observar, seleccione un campo e indique la corrección (máximo 4000 caracteres).")
     try:
         resultado = revision_tdr.registrar(db, tdr, usuario,

@@ -26,7 +26,7 @@
 <link rel="stylesheet" href="/static/vue/OrganizacionCreador.css?v={{ static_version('vue/OrganizacionCreador.css') }}">
 {% endblock %}
 {% block content %}
-{% if jefe_manual_panel %}<div id="documento-jefe-admin-vue" data-state='{{ jefe_manual_panel | tojson }}'></div>{% endif %}
+{% if jefe_manual_panel %}<details class="tdrd-admin-disclosure"><summary>Administrar jefe firmante</summary><div id="documento-jefe-admin-vue" data-state='{{ jefe_manual_panel | tojson }}'></div></details>{% endif %}
 <script src="/static/documento_detalle.js?v={{ static_version('documento_detalle.js') }}" defer></script>
 <script type="module" src="/static/pdf_mobile.mjs?v={{ static_version('pdf_mobile.mjs') }}"></script>
 <script type="module" src="/static/vue/documento_detalle.js?v={{ static_version('vue/documento_detalle.js') }}"></script>
@@ -37,8 +37,9 @@
    no tenga firma es lo esperado (no un error). #}
 {% set sin_firmar_aun = tdr.estado in ["PENDIENTE_VERIFICACION", "OBSERVADO"] or (tdr.estado == "PENDIENTE_FIRMA" and not (firma_pasos | selectattr("estado", "equalto", "FIRMADA") | list)) %}
 
-<section class="summary-detail exp-header" data-tour="td-cabecera">
+<section class="summary-detail exp-header tdrd-summary-compact" data-tour="td-cabecera" aria-label="Resumen del documento">
     <div class="exp-header-main">
+        <div class="tdrd-summary-top">
         <div class="exp-header-estado">
             {% if tdr.correccion_de_id %}<span class="status info">Corrección del mismo documento</span>{% endif %}
             {% if tdr.estado == "CONFORME" and tdr.expediente_id %}
@@ -48,19 +49,17 @@
             {% endif %}
             {% if sin_firmar_aun %}<span class="firma-pill" title="Se firma en el aplicativo cuando esté validado">Sin firmar aún</span>{% else %}{{ firma_badge(tdr) }}{% endif %}
         </div>
-        <h2 class="exp-title" title="{{ tdr.denominacion }}">{{ tdr.denominacion }}</h2>
+        <span class="tdrd-summary-version">{% if tdr.correccion_de_id and tdr.version == 0 %}Nueva versión en preparación{% else %}Versión {{ version_visible | default(tdr.version) }}{% endif %}</span>
+        </div>
         <p class="exp-meta">
-            <span>{{ tdr.tipo_documento }} &mdash; {{ tipos[tdr.tipo_documento] }}</span>
-            <span class="sep" aria-hidden="true">·</span>
-            <span>{{ tdr.area_usuaria or "Área usuaria no indicada" }}</span>
-            <span class="sep" aria-hidden="true">·</span>
-            <span>{% if tdr.correccion_de_id and tdr.version == 0 %}Nueva versión en preparación{% else %}Versión <b>{{ version_visible | default(tdr.version) }}</b>{% endif %}</span>
+            <span class="tdrd-summary-area-label">Área usuaria</span>
+            <span class="tdrd-summary-area">{{ tdr.area_usuaria or "No indicada" }}</span>
             {% if tdr.expediente %}
             <span class="sep" aria-hidden="true">·</span>
             <span>Expediente <a href="/expedientes/{{ tdr.expediente.id }}">{{ tdr.expediente.codigo }}</a></span>
             {% endif %}
         </p>
-        <div id="tdr-creador-vue" data-state="{{ creador_vista | tojson | forceescape }}" style="margin-top:14px"></div>
+        <div id="tdr-creador-vue" data-compact="true" data-state="{{ creador_vista | tojson | forceescape }}"></div>
     </div>
 </section>
 
@@ -83,40 +82,25 @@
     <a class="btn sm tdrd-proximo-btn" href="#form-verificar">Ir a decidir</a>
 </div>
 {% elif pendiente_no_mio %}
-<div class="notice tdrd-proximo" role="status">
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-clock-3"></use></svg>
+<div class="tdrd-revision-status" role="status">
+    <span class="tdrd-revision-status-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><use href="/static/vendor/lucide/icons.svg#lucide-clock-3"></use></svg></span>
     <div>
-        {% if persona_turno %}
-        <strong>Próximo paso: la validación del documento.</strong>
-        <span class="tdrd-proximo-quien">Las especialidades pendientes pueden revisar en paralelo.</span>
-        Cuando todos lo validen sin observaciones, pasará a la firma del área usuaria y de su jefe.
-        {% elif progreso and progreso.secuencial and progreso.paso_actual %}
-        {% set turno_rol = progreso.pasos | selectattr('orden', 'equalto', progreso.paso_actual) | first %}
-        <strong>Próximo paso: la validación del documento.</strong>
-        <span class="tdrd-proximo-quien">Le corresponde a {{ turno_rol.rol | rol_label }} (paso {{ progreso.paso_actual }} de {{ progreso.total }}).</span>
-        Cuando lo valide sin observaciones, pasará a la firma del área usuaria y de su jefe.
-        {% elif progreso and progreso.secuencial %}
-        <strong>Ya no queda nadie del flujo por verificar este documento.</strong>
-        Un administrador debe revisar el flujo de verificación en Administración &gt; Flujos de aprobación.
-        {% else %}
-        <strong>Próximo paso: la validación del documento.</strong>
-        <span class="tdrd-proximo-quien">Le corresponde al analista de compras.</span>
-        Cuando lo valide sin observaciones, pasará a la firma del área usuaria y de su jefe.
-        {% endif %}
+        <strong>{{ aviso_revision.responsables }}</strong>
+        <p>{{ aviso_revision.continuacion }}</p>
     </div>
 </div>
 {% elif tdr.estado == "OBSERVADO" %}
-<div class="notice warning tdrd-proximo{{ ' es-mio' if puede_subir_version }}" role="status">
+<div class="tdrd-corregir" role="status">
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-triangle-alert"></use></svg>
     <div>
         {# La observación puede no ser sobre el PDF (p. ej. un anexo): se
            muestra tal cual la escribió el analista. #}
         {% if puede_subir_version %}
-        <strong>Próximo paso: atienda la observación del analista.</strong>
+        <strong>El documento necesita correcciones</strong>
         {% else %}
-        <strong>Próximo paso: el área usuaria atiende la observación.</strong>
+        <strong>Pendiente de corrección por el elaborador</strong>
         {% endif %}
-        {% if tdr.observacion_verificacion %}
+        {% if tdr.observacion_verificacion and not revision_vista %}
         {% set obs_quien = (tdr.verificado_por.nombre_completo or tdr.verificado_por.correo) if tdr.verificado_por else "El analista" %}
         <figure class="tdrd-obs-cita">
             <figcaption>
@@ -127,49 +111,46 @@
         </figure>
         {% endif %}
         {% if puede_subir_version %}
-        <span class="tdrd-proximo-quien">Le corresponde a usted.</span>
-        <span class="tdrd-proximo-ayuda">Al terminar, súbalo en «Subir versión corregida»{% if tdr.observacion_verificacion %} y cuéntele al analista qué hizo en «Respuesta a la observación»{% endif %}.</span>
+        <p>Revisa las observaciones de las especialidades y adjunta el documento corregido.</p>
         {% else %}
-        <span class="tdrd-proximo-quien">Le corresponde a {{ (tdr.cargado_por.nombre_completo or tdr.cargado_por.correo) if tdr.cargado_por else "quien lo subió" }}.</span>
+        <p>Se retomará la revisión cuando el elaborador envíe una nueva versión.</p>
         {% endif %}
     </div>
-    {% if puede_subir_version %}<a class="btn sm tdrd-proximo-btn" href="#tdrd-archivo">Subsanar observación</a>{% endif %}
+    {% if puede_subir_version %}<a class="btn sm" href="#tdrd-archivo">Subir versión corregida</a>{% endif %}
 </div>
 {% elif tdr.estado == "PENDIENTE_FIRMA" %}
-<div class="notice tdrd-proximo{{ ' es-mio' if puede_firmar_tdr }}" role="status">
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-pen-line"></use></svg>
-    <div>
+<div class="tdrd-firma-siguiente tdrd-proximo{{ ' es-mio' if puede_firmar_tdr }}" role="status">
+    <span class="tdrd-firma-siguiente-icono" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-pen-line"></use></svg></span>
+    <div class="tdrd-firma-siguiente-texto"><span class="tdrd-firma-siguiente-etiqueta">Pendiente de firma</span>
         {% set jefe_txt = (tdr.jefe_area.nombre_completo or tdr.jefe_area.correo) if tdr.jefe_area else "el jefe del área (falta indicarlo)" %}
         {% set gerente_txt = (gerente_firmante.nombre_completo or gerente_firmante.correo) if gerente_firmante else "el gerente del área (pendiente de asignación)" %}
         {% if puede_firmar_tdr %}
-        <strong>Próximo paso: firme el documento.</strong>
-        <span class="tdrd-proximo-quien">Le corresponde a usted como {{ firma_etiquetas_tdr.get(firma_actual.paso) | lower }}.</span>
-        Ya fue validado sin observaciones. Las firmas siguen la ruta mostrada abajo.
+        <strong>Su firma es el siguiente paso</strong>
+        <span class="tdrd-proximo-quien">{{ firma_etiquetas_tdr.get(firma_actual.paso) }}</span>
+
         {% elif firma_actual %}
-        <strong>Próximo paso: la firma del {{ firma_etiquetas_tdr.get(firma_actual.paso) | lower }}.</strong>
-        <span class="tdrd-proximo-quien">Le corresponde a {% if firma_actual.rol == 'AREA_USUARIA' %}{{ (tdr.cargado_por.nombre_completo or tdr.cargado_por.correo) if tdr.cargado_por else "quien lo cargó" }}{% elif firma_actual.rol == 'JEFE_AREA' %}{{ jefe_txt }}{% elif firma_actual.rol == 'GERENTE_AREA_USUARIA' %}{{ gerente_txt }}{% else %}una persona con el rol {{ firma_actual.rol | rol_label }}{% endif %}.</span>
-        Ya fue validado sin observaciones; quedará conforme al completar la ruta de firmas.
+        <strong>{{ firma_etiquetas_tdr.get(firma_actual.paso) }}</strong>
+        <span class="tdrd-proximo-quien">{% if firma_actual.rol == 'AREA_USUARIA' %}{{ (tdr.cargado_por.nombre_completo or tdr.cargado_por.correo) if tdr.cargado_por else "quien lo cargó" }}{% elif firma_actual.rol == 'JEFE_AREA' %}{{ jefe_txt }}{% elif firma_actual.rol == 'GERENTE_AREA_USUARIA' %}{{ gerente_txt }}{% else %}una persona con el rol {{ firma_actual.rol | rol_label }}{% endif %}</span>
+
         {% endif %}
     </div>
-    {% if puede_firmar_tdr %}<a class="btn btn-signature sm tdrd-proximo-btn" href="#firma-tdr">Ir a firmar</a>{% endif %}
+    {% if puede_firmar_tdr %}<a class="btn btn-signature sm tdrd-proximo-btn" href="#firma-tdr">Firmar documento</a>{% endif %}
 </div>
 {% elif tdr.estado == "CONFORME" and not tdr.expediente_id and not tdr.anexos_confirmados %}
 <div class="notice tdrd-proximo tdrd-proximo-posteriores{{ ' es-mio' if puede_registrar_posteriores else '' }}" role="status">
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-files"></use></svg><div>
-    <strong>Próximo paso: {{ 'firmar los proveedores propuestos' if tdr.proveedores_url_archivo and not tdr.proveedores_firmado else 'confirmar los documentos opcionales' }}.</strong>
+    <strong>{{ 'Firmar propuesta de proveedores' if tdr.proveedores_url_archivo and not tdr.proveedores_firmado else 'Confirmar documentos opcionales' }}</strong>
     <span class="tdrd-proximo-quien">{{ 'Le corresponde a usted.' if puede_registrar_posteriores else 'Le corresponde a quien elaboró el TDR/EETT.' }}</span>
     {% if tdr.proveedores_url_archivo and not tdr.proveedores_firmado %}Falta firmar la propuesta de proveedores para avisar al analista.{% else %}Debe registrar los documentos que correspondan o confirmar que no presentará ninguno. El analista recibirá el aviso después.{% endif %}
-</div>{% if puede_registrar_posteriores %}<a class="btn sm tdrd-proximo-btn" href="#documentos-posteriores">Ver siguiente paso</a>{% endif %}</div>
+</div>{% if puede_registrar_posteriores %}<a class="btn sm tdrd-proximo-btn" href="#documentos-posteriores">Revisar documentos</a>{% endif %}</div>
 {% elif tdr.estado == "CONFORME" and not tdr.expediente_id %}
-<div class="notice {{ 'success' if not puede_vincular or (candidatos and candidatos[0].puntaje == 100) else 'warning' }} tdrd-proximo{{ ' es-mio' if nav_general | default(false) }}" role="{{ 'alert' if puede_vincular and candidatos is not none and not candidatos else 'status' }}">
+<div class="notice {{ 'success' if not puede_vincular or (candidatos and candidatos[0].puntaje == 100) else 'warning' }} tdrd-proximo tdrd-generar-expediente{{ ' es-mio' if nav_general | default(false) }}" role="{{ 'alert' if puede_vincular and candidatos is not none and not candidatos else 'status' }}">
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-circle-check"></use></svg>
     <div>
         {% if puede_vincular %}
-        <strong>Próximo paso: generar el expediente.</strong>
-        <span class="tdrd-proximo-quien">Le corresponde al analista de compras.</span>
+        <div class="tdrd-generar-cabecera"><span class="tdrd-generar-icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/><path d="M12 10v7m-3-3h6"/></svg></span><div><strong>Generar expediente</strong><span class="tdrd-proximo-quien">Responsable: analista de compras</span></div></div>
         {% if candidatos %}
-        Este es el requerimiento aprobado sin expediente con mayor afinidad con
-        <strong>{{ tdr.codigo }}</strong>. Verifique que sea el correcto antes de generar el expediente.
+        <p class="tdrd-generar-descripcion">Seleccione el requerimiento que corresponde a este TDR/EETT.</p>
         {% elif candidatos is not none %}
         No se encontr&oacute; un requerimiento con afinidad 100/100 en SAFNET. Aseg&uacute;rese de que el requerimiento est&eacute; registrado y aprobado. Si ya lo registr&oacute;, verifique que el nombre y el objeto coincidan con este TDR/EETT.
         {% elif candidatos_error %}
@@ -179,19 +160,19 @@
         <strong>{{ tdr.codigo }}</strong> como documento que lo respalda; quedará adjunto automáticamente al expediente.
         {% endif %}
         {% if candidatos %}
-        <p class="tdrd-cand-verificacion"><strong>{% if candidatos[0].puntaje < 100 %}Advertencia: la mejor sugerencia tiene una afinidad de {{ candidatos[0].puntaje }}/100 y no coincide plenamente con el TDR/EETT.{% else %}Verifique en SAFNET:{% endif %}</strong> Compruebe en SAFNET el número, la denominación y el objeto antes de vincular. Si el requerimiento correcto aún no existe o no está aprobado, complete su trámite allí y espere a que aparezca. No vincule uno con un objeto diferente.</p>
+        <p class="tdrd-cand-verificacion">{% if candidatos[0].puntaje < 100 %}<strong>Coincidencia parcial ({{ candidatos[0].puntaje }}/100).</strong> {% endif %}Antes de vincular, verifique en SAFNET el número, la denominación y el objeto. Si no corresponde, espere al requerimiento correcto aprobado.</p>
         <ul class="tdrd-candidatos" id="requerimientos-candidatos">
             {% for c in candidatos %}
             <li class="{{ 'sugerido' if c.puntaje == 100 else 'parcial' }}">
                 <div class="tdrd-cand-info">
                     <div class="tdrd-cand-cab">
-                        <span class="t-code">{{ c.numero }}</span>
+                        <span class="tdrd-cand-numero-etiqueta">Requerimiento</span><span class="t-code">{{ c.numero }}</span>
                         {% if c.puntaje == 100 %}<span class="req-tdr-sugerido-tag">★ Sugerido</span>{% else %}<span class="tdrd-cand-parcial-tag">Afinidad parcial</span>{% endif %}
                         {% if c.tipo_esperado in ["TDR", "EETT"] and c.tipo_esperado != tdr.tipo_documento %}<span class="tdrd-cand-alerta" title="Este requerimiento normalmente se respalda con {{ c.tipo_esperado }}">Espera {{ c.tipo_esperado }}</span>{% endif %}
                         <span class="tdrd-cand-parecido" title="Puntuación orientativa por área, denominación, tipo de documento y fechas; no es un porcentaje de igualdad del nombre">Afinidad {{ c.puntaje }}/100</span>
                     </div>
                     <b class="tdrd-cand-obj" title="{{ c.objeto }}">{{ c.objeto }}</b>
-                    <small>{{ c.area }} · Aprobado {{ c.fecha | fecha("—") }}{% if c.monto is not none %} · {{ c.monto | moneda(c.moneda) }}{% endif %}</small>
+                    <dl class="tdrd-cand-metadatos"><div><dt>Área usuaria</dt><dd>{{ c.area }}</dd></div><div><dt>Aprobado</dt><dd>{{ c.fecha | fecha("—") }}</dd></div>{% if c.monto is not none %}<div><dt>Importe</dt><dd>{{ c.monto | moneda(c.moneda) }}</dd></div>{% endif %}</dl>
                 </div>
                 <form action="/requerimientos/{{ c.numero | urlencode }}/crear-expediente" method="post"
                       data-busy-text="Generando expediente…"
@@ -199,14 +180,14 @@
                     <input type="hidden" name="compania" value="{{ c.compania or '' }}">
                     <input type="hidden" name="tdr_firmado_id" value="{{ tdr.id }}">
                     <input type="hidden" name="volver" value="/tdr-eett/{{ tdr.id }}">
-                    <button class="btn sm{{ '' if c.puntaje == 100 else ' secondary' }}" type="submit">Generar expediente con este</button>
+                    <button class="btn sm{{ '' if c.puntaje == 100 else ' secondary' }}" type="submit" aria-label="Generar expediente con este requerimiento {{ c.numero }}">Generar expediente</button>
                 </form>
             </li>
             {% endfor %}
         </ul>
         {% endif %}
         {% else %}
-        <strong>Etapa de documentos opcionales confirmada.</strong>
+        <strong>Documentos confirmados</strong>
         El analista de compras continuará con este TDR/EETT cuando corresponda.
         {% endif %}
     </div>
@@ -240,8 +221,15 @@
 
 <div class="tdrd-layout">
     <div>
+        {% if presentacion_detalle.tramite_compacto %}
+        <details class="card tdrd-tramite-completado">
+            <summary><span class="tdrd-tramite-completado-icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4L19 6"/></svg></span><span><strong>Trámite completado</strong><small>Revisión, firmas y documentos confirmados</small></span><span class="tdrd-tramite-completado-consulta">Consultar detalle</span></summary>
+            <div class="tdrd-tramite-completado-contenido">
+        {% endif %}
         {# Cada especialidad revisa en paralelo; el orden solo organiza la vista. #}
-        {% if progreso and progreso.total and tdr.estado in ["PENDIENTE_VERIFICACION", "PENDIENTE_FIRMA", "CONFORME"] %}
+        {% if revision_vista %}
+        <div class="dv-documento"><div id="documento-revision-vue" data-state='{{ revision_vista | tojson }}'></div></div>
+        {% elif progreso and progreso.total and tdr.estado in ["PENDIENTE_VERIFICACION", "PENDIENTE_FIRMA", "CONFORME"] %}
         <div class="card">
             <span class="eyebrow">Revisiones en paralelo</span>
             <ol class="tdrd-secuencia aprob-timeline" data-tour="td-secuencia">
@@ -339,7 +327,11 @@
 
 
         {% include "_tdr_documentos_posteriores.html" %}
-        {% include "_revision_integral_ia.html" %}
+        {% if presentacion_detalle.tramite_compacto %}
+            </div>
+        </details>
+        {% endif %}
+        {% if puede_verificar %}{% include "_revision_integral_ia.html" %}{% endif %}
         <section class="tdrd-visor-card" id="documentos-version" aria-labelledby="tdrd-archivos-titulo">
             <div class="dv-section-heading">
                 <h2 id="tdrd-archivos-titulo">Documentos de esta versi&oacute;n</h2>
@@ -391,7 +383,7 @@
     <div>
         {% if puede_verificar %}
         <div id="form-verificar" class="dv-documento">
-        <div id="documento-acciones-vue" data-state='{{ {"id": tdr.id, "canReview": true, "reviewRole": "especialidad asignada", "edition": tdr.edicion, "version": tdr.version, "reviewUrl": "/tdr-eett/" ~ tdr.id ~ "/verificar", "ssomaNotificationOption": opcion_aviso_ssoma | default(false), "fields": [{"value": "general", "label": "Documento en general"}]} | tojson }}'></div>
+        <div id="documento-acciones-vue" data-state='{{ {"id": tdr.id, "canReview": true, "reviewRole": "especialidad asignada", "edition": tdr.edicion, "version": tdr.version, "reviewUrl": "/tdr-eett/" ~ tdr.id ~ "/verificar", "ssomaNotificationOption": opcion_aviso_ssoma | default(false), "fields": campos_revision} | tojson }}'></div>
         </div>
         {% endif %}
 
@@ -412,38 +404,6 @@
             </form>
         </div>
         {% endif %}
-
-        <div class="card">
-            <span class="eyebrow">Datos del documento</span>
-            <div class="tdrd-meta">
-                <div><small>Especialista que lo elaboró</small><strong>{{ tdr.especialista_firmante or "—" }}</strong></div>
-                <div><small>Jefe del área que firma</small><strong>{{ (tdr.jefe_area.nombre_completo or tdr.jefe_area.correo) if tdr.jefe_area else "Sin indicar" }}</strong></div>
-                <div><small>Cargado por</small><strong>{{ (tdr.cargado_por.nombre_completo or tdr.cargado_por.correo) if tdr.cargado_por else "—" }}</strong>
-                    <small class="tdrd-fecha">{{ tdr.fecha_carga | fecha_hora("") }}</small></div>
-                {% if tdr.verificado_por %}
-                <div><small>Validado por</small><strong>{{ tdr.verificado_por.nombre_completo or tdr.verificado_por.correo }}</strong>
-                    <small class="tdrd-fecha">{{ tdr.fecha_verificacion | fecha_hora("") }}</small></div>
-                {% endif %}
-            </div>
-
-            {% if tdr.estado == "OBSERVADO" and tdr.observacion_verificacion %}
-            <div class="tdrd-obs u-mt-14">
-                <strong>Observación del analista:</strong><br>{{ tdr.observacion_verificacion }}
-            </div>
-            {% endif %}
-
-            {# Versión corregida pendiente: lo que se observó y lo que respondió el área. #}
-            {% if respuesta_area and (respuesta_area.respuesta or respuesta_area.observacion) %}
-            {% if respuesta_area.observacion %}
-            <div class="tdrd-obs u-mt-14">
-                <strong>Observación de la versión {{ tdr.version - 1 }}:</strong><br>{{ respuesta_area.observacion }}
-            </div>
-            {% endif %}
-            <div class="tdrd-respuesta u-mt-10">
-                <strong>Respuesta del área:</strong><br><span class="texto">{{ respuesta_area.respuesta or "El área no escribió una respuesta: revise los cambios en el PDF." }}</span>
-            </div>
-            {% endif %}
-        </div>
 
         {% if puede_cambiar_jefe %}
         <div class="card">
@@ -477,15 +437,12 @@
         </div>
         {% endif %}
 
-        <div class="card tdrd-hist-card">
-            <div class="tdrd-hist-head">
-                <div>
-                    <span class="eyebrow">Trazabilidad</span>
-                    <h2>Historial del documento</h2>
-                    <p>Eventos y versiones conservadas de este TDR/EETT.</p>
-                </div>
+        <details class="card tdrd-hist-card tdrd-hist-disclosure">
+            <summary class="tdrd-hist-head">
+                <span class="tdrd-hist-title">Historial del documento</span>
                 <span class="tdrd-hist-count">{{ tdr.revisiones | length }} eventos</span>
-            </div>
+                <span class="tdrd-hist-chevron" aria-hidden="true"></span>
+            </summary>
             <ul class="tdrd-hist" data-tour="td-historial">
                 {% for r in tdr.revisiones | reverse %}
                 <li class="tdrd-hist-item {{ 'is-sign' if r.accion == 'FIRMADO' else 'is-observed' if r.accion == 'OBSERVADO' else '' }}">
@@ -516,7 +473,7 @@
                 </li>
                 {% endfor %}
             </ul>
-        </div>
+        </details>
     </div>
 </div>
 {% endblock %}

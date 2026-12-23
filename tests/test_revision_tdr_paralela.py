@@ -6,7 +6,7 @@ import json
 import fitz
 
 from _qa_datos import BaseQA
-from app.models import TdrRevisionPaso
+from app.models import TdrRevisionPaso, TdrFirmadoRevision
 from app.services import documentos_tecnicos as dt, flujos
 
 
@@ -36,6 +36,156 @@ class RevisionParalela(BaseQA):
             self.db.add(TdrRevisionPaso(tdr_id=self.tdr.id, version=1,
                 orden=orden, rol=revisor.roles[-1].rol, dias=2, estado="PENDIENTE"))
         self.db.commit()
+
+    def test_apoyo_ia_se_oculta_al_revisor_que_ya_observo(self):
+        cliente = self.cliente(self.revisores[0].correo)
+        url = f"/tdr-eett/{self.tdr.id}"
+        antes = cliente.get(url)
+        self.assertEqual(antes.status_code, 200)
+        self.assertIn('class="revision-ia-inline"', antes.text)
+        self.assertNotIn('class="revision-ia-disclosure"', antes.text)
+        self.assertIn("Revisar con IA", antes.text)
+        respuesta = cliente.post(url + "/verificar", data={"decision": "OBSERVADO",
+            "campo": "general", "observacion": "Precisar las condiciones del servicio"})
+        self.assertEqual(respuesta.status_code, 303)
+        despues = cliente.get(url)
+        self.assertEqual(despues.status_code, 200)
+        self.assertNotIn('id="revision-integral-ia"', despues.text)
+        pendiente = self.cliente(self.revisores[1].correo).get(url)
+        self.assertIn('id="revision-integral-ia"', pendiente.text)
+
+    def test_aviso_muestra_contabilidad_pendiente_y_no_analista_fuera_del_flujo(self):
+        pasos = dt.pasos_vigentes(self.tdr)
+        for paso in pasos:
+            if paso.rol not in ("SSOMA", "CONTABILIDAD"):
+                paso.estado = "CONFORME"
+        ssoma = next(p for p in pasos if p.rol == "SSOMA")
+        ssoma.estado, ssoma.observacion = "OBSERVADO", "Precisar seguridad"
+        self.db.commit()
+        pagina = self.cliente(self.autor.correo).get(f"/tdr-eett/{self.tdr.id}")
+        self.assertEqual(pagina.status_code, 200)
+        self.assertIn("Revisión pendiente: Contabilidad.", pagina.text)
+        self.assertIn("Ya hay observaciones.", pagina.text)
+        self.assertNotIn("Le corresponde al analista de compras.", pagina.text)
+        self.assertIn("se devolverá al elaborador", pagina.text)
+
+    def test_pdf_usa_tarjetas_compartidas_con_observacion_y_pendientes(self):
+        import html
+        import re
+        paso = next(p for p in dt.pasos_vigentes(self.tdr) if p.rol == "SSOMA")
+        paso.estado, paso.observacion, paso.campo = "OBSERVADO", "Precisar seguridad", "general"
+        self.db.commit()
+        pagina = self.cliente(self.autor.correo).get(f"/tdr-eett/{self.tdr.id}")
+        self.assertEqual(pagina.status_code, 200)
+        estado = json.loads(html.unescape(re.search(
+            r"id=\"documento-revision-vue\" data-state='([^']+)'", pagina.text)[1]))
+        ssoma = next(p for p in estado["steps"] if p["role"] == "SSOMA")
+        self.assertEqual(ssoma["status"], "OBSERVADO")
+        self.assertEqual(ssoma["observation"], "Precisar seguridad")
+        self.assertTrue(any(p["current"] for p in estado["steps"]))
+        self.assertFalse(estado["canEdit"])
+        self.assertNotIn('class="tdrd-secuencia aprob-timeline"', pagina.text)
+
+    def test_detalle_omite_seccion_datos_documento(self):
+        pagina = self.cliente(self.autor.correo).get(f"/tdr-eett/{self.tdr.id}")
+        self.assertEqual(pagina.status_code, 200)
+        self.assertNotIn("Datos del documento", pagina.text)
+        self.assertNotIn('tdrd-datos-grid', pagina.text)
+        self.assertIn('id="documento-revision-vue"', pagina.text)
+
+    def test_resumen_no_repite_titulo_y_usa_creador_compacto(self):
+        pagina = self.cliente(self.autor.correo).get(f"/tdr-eett/{self.tdr.id}")
+        self.assertEqual(pagina.status_code, 200)
+        self.assertNotIn('class="exp-title"', pagina.text)
+        self.assertIn('id="tdr-creador-vue" data-compact="true"', pagina.text)
+        self.assertIn('aria-label="Resumen del documento"', pagina.text)
+
+    def test_respuesta_se_integra_solo_en_especialidad_que_observo_version_anterior(self):
+        from app.services.revision_tdr_vista import para_pdf
+        ssoma = next(p for p in dt.pasos_vigentes(self.tdr) if p.rol == "SSOMA")
+        ssoma.estado, ssoma.observacion, ssoma.campo = "OBSERVADO", "Precisar seguridad ocupacional", "general"
+        ssoma.usuario_id = self.revisores[-1].id
+        self.tdr.version = 2
+        self.tdr.revisiones.append(TdrFirmadoRevision(version=2, accion="NUEVA_VERSION",
+            comentario="Respuesta del área: Se actualizó la cláusula.\nPDF sin firmar (se firma en el aplicativo cuando esté validado).",
+            usuario_id=self.autor.id))
+        for orden, rol in enumerate(("SSOMA", "CONTABILIDAD"), 1):
+            self.tdr.revision_pasos.append(TdrRevisionPaso(version=2, orden=orden,
+                rol=rol, dias=2, estado="PENDIENTE"))
+        self.db.commit()
+        vista = para_pdf(self.db, self.tdr)
+        por_rol = {p.role: p for p in vista.steps}
+        atencion = por_rol["SSOMA"].attention
+        self.assertEqual(atencion.version, 1)
+        self.assertEqual(atencion.observation, "Precisar seguridad ocupacional")
+        self.assertEqual(atencion.response, "Se actualizó la cláusula.")
+        self.assertEqual(atencion.author, self.autor.nombre_completo)
+        self.assertIsNone(por_rol["CONTABILIDAD"].attention)
+        self.assertFalse(atencion.general)
+        pagina = self.cliente(self.revisores[-1].correo).get(f"/tdr-eett/{self.tdr.id}")
+        self.assertEqual(pagina.status_code, 200)
+        self.assertNotIn('class="tdrd-respuesta u-mt-10"', pagina.text)
+
+    def test_respuesta_general_no_se_presenta_como_respuesta_individual(self):
+        from app.services.revision_tdr_vista import atenciones_anteriores
+        for paso in dt.pasos_vigentes(self.tdr):
+            paso.estado, paso.observacion = "OBSERVADO", "Revisar condiciones"
+        self.tdr.version = 2
+        self.tdr.revisiones.append(TdrFirmadoRevision(version=2, accion="NUEVA_VERSION",
+            comentario="Respuesta del área: Se atendieron las observaciones.", usuario_id=self.autor.id))
+        self.db.commit()
+        atenciones = atenciones_anteriores(self.tdr)
+        self.assertTrue(all(a.general for a in atenciones.values()))
+        self.tdr.version = 3
+        self.assertEqual(atenciones_anteriores(self.tdr), {})
+
+    def test_eliminar_datos_conserva_observaciones(self):
+        self.tdr.estado = "OBSERVADO"
+        self.tdr.observacion_verificacion = "Observacion que debe conservarse"
+        paso = dt.pasos_vigentes(self.tdr)[0]
+        paso.estado = "OBSERVADO"
+        paso.observacion = "Observacion que debe conservarse"
+        self.db.commit()
+        pagina = self.cliente(self.autor.correo).get(f"/tdr-eett/{self.tdr.id}")
+        self.assertEqual(pagina.status_code, 200)
+        self.assertNotIn("Datos del documento", pagina.text)
+        self.assertIn("Observacion que debe conservarse", pagina.text)
+        self.assertIn('tdrd-hist-card', pagina.text)
+
+    def test_contabilidad_aprueba_y_observacion_ssoma_solo_aparece_en_su_tarjeta(self):
+        for paso in dt.pasos_vigentes(self.tdr):
+            if paso.rol not in ("SSOMA", "CONTABILIDAD"):
+                paso.estado = "CONFORME"
+        ssoma = next(p for p in dt.pasos_vigentes(self.tdr) if p.rol == "SSOMA")
+        ssoma.estado, ssoma.observacion, ssoma.campo = "OBSERVADO", "Corregir seguridad ocupacional", "general"
+        self.db.commit()
+        contabilidad = self.revisores[1]
+        cliente = self.cliente(contabilidad.correo)
+        cliente.post(f"/tdr-eett/{self.tdr.id}/verificar", data={"decision": "CONFORME"})
+        self.db.expire_all()
+        self.assertEqual(self.tdr.estado, "OBSERVADO")
+        pagina = cliente.get(f"/tdr-eett/{self.tdr.id}")
+        self.assertEqual(pagina.status_code, 200)
+        self.assertNotIn("Observación del analista:", pagina.text)
+        self.assertNotIn('class="tdrd-obs-cita"', pagina.text)
+        import html
+        import re
+        estado = json.loads(html.unescape(re.search(
+            r"id=\"documento-revision-vue\" data-state='([^']+)'", pagina.text)[1]))
+        por_rol = {p["role"]: p for p in estado["steps"]}
+        self.assertEqual(por_rol["SSOMA"]["observation"], "Corregir seguridad ocupacional")
+        self.assertEqual(por_rol["CONTABILIDAD"]["status"], "CONFORME")
+        self.assertIsNone(por_rol["CONTABILIDAD"]["observation"])
+
+    def test_apoyo_ia_no_aparece_tras_devolver_documento_al_elaborador(self):
+        for revisor in self.revisores:
+            cliente = self.cliente(revisor.correo)
+            cliente.post(f"/tdr-eett/{self.tdr.id}/verificar", data={"decision": "OBSERVADO",
+                "campo": "general", "observacion": "Precisar las condiciones del servicio"})
+        self.db.expire_all()
+        self.assertEqual(self.tdr.estado, "OBSERVADO")
+        detalle = self.cliente(self.revisores[0].correo).get(f"/tdr-eett/{self.tdr.id}")
+        self.assertNotIn('id="revision-integral-ia"', detalle.text)
 
     def test_todas_pueden_revisar_en_cualquier_orden_y_ultima_pasa_a_firma(self):
         for revisor in reversed(self.revisores):

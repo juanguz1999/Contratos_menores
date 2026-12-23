@@ -1,0 +1,40 @@
+<section class="card sr-panel" id="secciones-revision" aria-labelledby="secciones-revision-titulo">
+  <header class="sr-heading">
+    <span class="sr-heading-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M9 5H6a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3"/><rect x="9" y="2" width="6" height="6" rx="2"/><path d="m9 15 2 2 4-4"/></svg></span>
+    <div><span class="sr-eyebrow">Permisos de revisión</span><h2 id="secciones-revision-titulo">Apartados por especialidad</h2><p>Define qué títulos, subtítulos y cláusulas puede observar cada revisor.</p></div>
+  </header>
+  <div class="sr-grid">
+  {% for tipo, nombre, descripcion in [('TDR', 'Servicios y consultorías', 'Términos de referencia'), ('EETT', 'Bienes', 'Especificaciones técnicas')] %}
+    <form action="/admin/flujos/secciones-revision" method="post" class="sr-card" aria-labelledby="sr-titulo-{{ tipo }}" data-secciones-revision data-asignaciones='{{ secciones_revision[tipo].asignaciones | tojson }}'>
+      <input type="hidden" name="tipo" value="{{ tipo }}">
+      <div class="sr-card-heading"><span class="sr-type">{{ tipo }}</span><div><h3 id="sr-titulo-{{ tipo }}">{{ nombre }}</h3><p>{{ descripcion }}</p></div></div>
+      <div class="sr-card-body">
+        <label class="sr-role-label" for="sr-rol-{{ tipo }}">Especialidad revisora</label>
+        <select class="sr-role" id="sr-rol-{{ tipo }}" name="rol" required><option value="">Selecciona una especialidad</option>{% for especialidad in secciones_revision[tipo].especialidades %}<option value="{{ especialidad.rol }}">{{ especialidad.nombre }}</option>{% endfor %}</select>
+        <p class="sr-list-help">Aquí aparecen las especialidades guardadas arriba para {{ tipo }}. Para añadir otra, guarda primero «Especialidades que revisan en paralelo».</p>
+        <div class="sr-placeholder" data-secciones-placeholder><span aria-hidden="true">＋</span><strong>Empieza por elegir una especialidad</strong><p>Después podrás darle acceso a todo el documento o elegir sus apartados.</p></div>
+        <div data-secciones-opciones hidden>
+          <label class="sr-scope"><span class="sr-scope-copy"><strong>Puede revisar todo el documento</strong><small>Desactiva para elegir apartados específicos.</small></span><input type="checkbox" name="todos" value="true" data-todos><span class="sr-switch" aria-hidden="true"></span></label>
+          <div class="sr-all-summary" data-todos-resumen><span class="sr-summary-icon" aria-hidden="true">✓</span><div><strong>Todos los apartados habilitados</strong><p>Esta especialidad puede observar cualquier sección del documento.</p></div></div>
+          <div data-selector-apartados hidden>
+            <div class="sr-list-heading"><strong>Selecciona los apartados</strong><span data-seleccion-cantidad>0 seleccionados</span></div>
+            <label class="sr-search"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><input type="search" data-buscar-apartados aria-label="Buscar apartados de {{ tipo }}" placeholder="Buscar título o subtítulo…" autocomplete="off"></label>
+            <p class="sr-list-help">Al elegir un título, también incluyes sus subtítulos.</p>
+            <div class="sr-list" data-apartados>
+              {% for apartado in secciones_revision[tipo].apartados %}
+              <label class="sr-item sr-level-{{ apartado.level }}" data-apartado data-busqueda="{{ apartado.label }}" data-ancestros='{{ apartado.ancestors | default([]) | tojson }}'>
+                <input type="checkbox" name="secciones" value="{{ apartado.value }}"><span class="sr-item-label" title="{{ apartado.label }}">{{ apartado.label.rsplit(' › ', 1)[-1] }}</span><span class="sr-level-tag">{{ 'Título' if apartado.level == 1 else 'Subtítulo' }}</span><span class="sr-included" hidden>Incluido</span>
+              </label>
+              {% endfor %}
+              <p class="sr-no-results" data-sin-resultados hidden>No encontramos apartados con ese nombre.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+      <footer class="sr-footer"><span class="sr-status" data-secciones-estado role="status">Selecciona una especialidad.</span><button type="submit" class="btn sr-save" data-busy-text="Guardando apartados…" disabled>Guardar apartados de {{ tipo }}</button></footer>
+    </form>
+  {% endfor %}
+  </div>
+  <p class="sr-note"><span aria-hidden="true">ⓘ</span> Los cambios se aplican a revisiones pendientes. Las observaciones registradas conservan su historial.</p>
+</section>
+<script src="/static/secciones_revision.js?v={{ static_version('secciones_revision.js') }}" defer></script>

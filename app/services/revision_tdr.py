@@ -25,12 +25,35 @@ class ObservacionRevision:
     campo: str | None
     usuario: str | None
     usuario_id: int | None
+    apartado: str = ""
 
 
 @dataclass(frozen=True)
 class RondaRevision:
     pendientes: int
     observaciones: tuple[ObservacionRevision, ...]
+
+
+@dataclass(frozen=True)
+class AvisoPendientes:
+    responsables: str
+    continuacion: str
+
+
+def aviso_pendientes(tdr: TdrFirmado, personas: list[Usuario]) -> AvisoPendientes:
+    pasos = dt.pasos_vigentes(tdr)
+    if pasos:
+        roles = list(dict.fromkeys(permissions.role_label(p.rol) for p in pasos if p.estado == "PENDIENTE"))
+        responsables = "Revisión pendiente: " + ", ".join(roles) + "." if roles else "No quedan especialidades pendientes de revisión."
+    else:
+        decisiones = flujos.decisiones_tdr_vigentes(tdr)
+        pendientes = [u.nombre_completo or "Revisor asignado" for u in personas if u.id not in decisiones]
+        responsables = ("Revisión pendiente: " + ", ".join(pendientes) + "." if pendientes
+                         else "Consulte la ruta de revisión configurada para este documento.")
+    observada = bool(resumir(tdr, personas).observaciones)
+    continuacion = ("Ya hay observaciones. Al finalizar las revisiones pendientes, se devolverá al elaborador para corregirlas."
+                    if observada else "Las especialidades pendientes pueden revisar en paralelo. Si todas dan conformidad, el documento pasará a firma.")
+    return AvisoPendientes(responsables, continuacion)
 
 
 @dataclass(frozen=True)
@@ -50,10 +73,13 @@ class CorreccionRevision:
 
 
 def resumir(tdr: TdrFirmado, personas: list[Usuario]) -> RondaRevision:
+    from app.services.secciones_revision import etiquetas
+    titulos = etiquetas(tdr.tipo_documento)
     pasos = dt.pasos_vigentes(tdr)
     if pasos:
         observaciones = tuple(ObservacionRevision(p.observacion or "", permissions.role_label(p.rol),
-            p.campo, p.usuario.nombre_completo if p.usuario else None, p.usuario_id)
+            p.campo, p.usuario.nombre_completo if p.usuario else None, p.usuario_id,
+            titulos.get(p.campo, "") if (p.campo or "").startswith("apartado_") else "")
             for p in pasos if p.estado == "OBSERVADO")
         return RondaRevision(sum(p.estado == "PENDIENTE" for p in pasos), observaciones)
     decisiones = flujos.decisiones_tdr_vigentes(tdr)
@@ -65,8 +91,10 @@ def resumir(tdr: TdrFirmado, personas: list[Usuario]) -> RondaRevision:
 
 def texto_observaciones(observaciones: tuple[ObservacionRevision, ...]) -> str:
     if len(observaciones) == 1:
-        return observaciones[0].texto
-    return "\n\n".join(f"{o.rol}{' · ' + o.usuario if o.usuario else ''}:\n{o.texto}"
+        o = observaciones[0]
+        return f"{o.apartado}:\n{o.texto}" if o.apartado else o.texto
+    return "\n\n".join(f"{o.rol}{' · ' + o.usuario if o.usuario else ''}:\n"
+                        f"{o.apartado + ': ' if o.apartado else ''}{o.texto}"
                         for o in observaciones)
 
 
@@ -77,7 +105,8 @@ def correccion_actual(tdr: TdrFirmado) -> CorreccionRevision | None:
     if len(observaciones) == 1:
         observacion = observaciones[0]
         campo = observacion.campo or "general"
-        return CorreccionRevision(campo, dt.ETIQUETAS.get(campo, "Documento en general"),
+        from app.services.secciones_revision import etiquetas
+        return CorreccionRevision(campo, etiquetas(tdr.tipo_documento).get(campo, "Documento en general"),
             observacion.texto, observacion.rol, observacion.usuario)
     return CorreccionRevision("general", "Observaciones de las especialidades",
         texto_observaciones(observaciones) or tdr.observacion_verificacion or "",
@@ -128,6 +157,7 @@ def registrar(db: Session, tdr: TdrFirmado, usuario: Usuario, entrada: DecisionR
     if tdr.estado != "PENDIENTE_VERIFICACION":
         raise dt.ErrorDocumento("Este documento ya fue validado o devuelto. Actualice la página.")
     if (entrada.decision == "OBSERVADO" and entrada.campo not in (None, "", "general")
+            and not (entrada.campo or "").startswith("apartado_")
             and dt.cargar(tdr.datos_json).get("_word_manual")):
         raise dt.ErrorDocumento("Esta versión se editó en Word. Indique la página o el apartado del PDF en una observación general.")
     dt.reservar_revision(db, tdr, entrada.version)
@@ -137,6 +167,9 @@ def registrar(db: Session, tdr: TdrFirmado, usuario: Usuario, entrada: DecisionR
         raise dt.ErrorDocumento("No le corresponde revisar esta versión o la revisión ya fue atendida.")
     paso = dt.paso_para_usuario(tdr, usuario)
     rol = paso.rol if paso else ""
+    if entrada.decision == "OBSERVADO":
+        from app.services.secciones_revision import validar
+        validar(db, tdr, usuario, entrada.campo)
     from app.services import avisos_ssoma
     avisos_ssoma.registrar(db, tdr, usuario, entrada.decision, entrada.notificar_orden_ssoma)
     if paso is not None:

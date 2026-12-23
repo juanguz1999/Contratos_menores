@@ -1,6 +1,7 @@
 ﻿{% extends "base.html" %}
 {% block heading %}Asignar analistas{% endblock %}
 {% block subheading %}Defina quién continuará cada documento y expediente.{% endblock %}
+{% block page_styles %}<link rel="stylesheet" href="/static/vue/asignaciones.css?v={{ static_version('vue/asignaciones.css') }}">{% endblock %}
 {% block content %}
 <div id="asignaciones-vue" data-state='{{ vue_state | tojson }}'></div>
 <noscript>Active JavaScript para gestionar las asignaciones.</noscript>

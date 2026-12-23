@@ -29,6 +29,7 @@ class PlantillaCorreosTests(unittest.TestCase):
         self.assertIn("ana@example.org", aviso)
         self.assertEqual(aviso.responder_a, ["ana@example.org"])
         self.assertEqual(aviso.adjuntos_en_linea[0]["content_id"], "logo-amsac")
+        self.assertEqual(aviso.adjuntos_en_linea[1]["content_id"], "logo-amsac-blanco")
         self.assertNotIn("__TITULO__", aviso)
 
     def test_aviso_tecnico_heredado_separa_parrafos_y_accion(self):
@@ -45,6 +46,37 @@ class PlantillaCorreosTests(unittest.TestCase):
         aviso = _cuerpo_con_plantilla("Observación", "<p>Corrija &lt;script&gt;este campo&lt;/script&gt;</p>")
         self.assertIn("&lt;script&gt;", aviso)
         self.assertNotIn("<script>", aviso)
+
+    def test_firma_pendiente_no_se_presenta_como_proceso_completado(self):
+        from html.parser import HTMLParser
+        class Texto(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.textos = []
+            def handle_data(self, data):
+                self.textos.append(data)
+        titulo = "TDR-2026-000001: Revisión aprobada: documento pendiente de firma"
+        aviso = _cuerpo_con_plantilla(titulo,
+            '<p>Revisión aprobada: documento pendiente de firma</p><p>Servicio de prueba</p>'
+            '<p><a href="https://example.invalid/tdr/7">Ver documento</a></p>')
+        self.assertIn("Firma pendiente", aviso)
+        self.assertNotIn("Proceso completado", aviso)
+        self.assertIn('class="email-reference"', aviso)
+        self.assertIn("Servicio de prueba", aviso)
+        parser = Texto()
+        parser.feed(str(aviso))
+        contenido = " ".join(parser.textos)
+        self.assertEqual(contenido.count("TDR-2026-000001"), 2)  # asunto HTML y referencia
+        self.assertNotIn("__ICONO__", aviso)
+        self.assertNotIn("__TITULO_CORTO__", aviso)
+
+    def test_presentacion_preserva_contenido_y_escapa_el_titulo(self):
+        from app.domain.presentacion_correo import presentar
+        resultado = presentar('TDR-2026-1: Corregir <script>alert(1)</script>',
+            ['Corregir &lt;script&gt;alert(1)&lt;/script&gt;', 'Contenido &lt;seguro&gt;'], 'warning')
+        self.assertNotIn('<script>', resultado.titulo)
+        self.assertEqual(resultado.parrafos, ('Contenido &lt;seguro&gt;',))
+        self.assertEqual(presentar('Aviso', ['Aviso'], 'info').parrafos, ('Aviso',))
 
 
 if __name__ == "__main__":
