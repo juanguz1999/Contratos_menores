@@ -17,6 +17,7 @@ from typing import Any, Iterable, Optional, Sequence
 import pymssql
 
 from app.config import cfg
+from app.domain.importes_requerimiento import total_requerimiento
 from app.services.importes_formato_requerimiento import calcular_importes_formato
 
 
@@ -334,7 +335,8 @@ def _format_header(row: dict[str, Any]) -> dict[str, Any]:
         "objeto": description,
         "justificacion": clean_text(row.get("Justificacion")),
         "notas": clean_text(row.get("Notas")),
-        "monto": amount,
+        "monto": float(total_requerimiento(row.get("PrecioTotal"), row.get("MontoImpuestoVentas"))),
+        "subtotal": amount,
         "precio_total": amount,
         "monto_impuesto": tax_amount,
         "moneda": currency["code"],
