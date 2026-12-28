@@ -236,9 +236,6 @@ def registrar(db: Session, usuario: Usuario, entrada: EntradaCarga, archivo: Upl
             return _reintento(existente, entrada, raw)
         area = _validar_datos(db, entrada)
         jefe = _resolver_jefe(db, usuario, entrada)
-        elaborador = _resolver_elaborador(db, usuario, entrada)
-        if jefe and jefe.id == elaborador.id:
-            raise ErrorCarga("Elija personas distintas para la elaboración y la firma del jefe del área.", "jefe_area_id")
         analisis = archivos.validar_sin_firma(archivo, raw)
         origen = organizacion_creadores.consultar(usuario)
         codigo = nuevo_codigo(db, entrada.tipo)

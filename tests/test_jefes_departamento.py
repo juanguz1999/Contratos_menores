@@ -62,6 +62,22 @@ class DepartamentoFirmante(BaseQA):
         self.assertTrue(fo.puede_firmar(self.colega, None, paso))
         self.assertFalse(fo.puede_firmar(self.autor, None, paso))
 
+    def test_misma_persona_puede_ser_elaborador_y_jefe(self):
+        propia = IntegranteEntra(str(uuid4()), "Registrador QA", self.autor.correo,
+                                self.autor.correo, "Tecnologia", True)
+        self.grupo = DepartamentoEntra("ok", "Tecnologia", (propia, self.persona))
+        self.parchar(firma_digital, "validar_pdf", firma_falsa("SIN_FIRMA"))
+        client = self.cliente(self.autor.correo)
+        respuesta = client.post("/tdr-eett/subir", data={
+            "tipo_documento": "TDR", "denominacion": "Mismo firmante QA", "area_usuaria": "GG",
+            "jefe_area_id": str(self.autor.id), "elaborador_id": str(self.autor.id),
+            "clave": "mismo-firmante-qa-000001",
+        }, files={"file": self.pdf("tdr.pdf")})
+        self.assertEqual(respuesta.status_code, 303)
+        tdr = self.db.query(TdrFirmado).filter_by(denominacion="Mismo firmante QA").one()
+        self.assertEqual(tdr.elaborador_id, self.autor.id)
+        self.assertEqual(tdr.jefe_area_id, self.autor.id)
+
     def test_carga_rechaza_identificador_de_otro_departamento(self):
         self.parchar(firma_digital, "validar_pdf", firma_falsa("SIN_FIRMA"))
         client = self.cliente(self.autor.correo)
