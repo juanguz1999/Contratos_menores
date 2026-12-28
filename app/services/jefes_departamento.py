@@ -36,19 +36,19 @@ def _cohorte(db: Session, autor_id: int) -> tuple[Usuario | None, DepartamentoEn
     return autor, departamentos_entra.departamento_de(autor.correo, str(autor.entra_object_id or ""))
 
 
-def _miembros(autor: Usuario, grupo: DepartamentoEntra) -> tuple[IntegranteEntra, ...]:
-    return tuple(p for p in grupo.integrantes if p.activo and not _corresponde(autor, p)
+def _miembros(autor: Usuario, grupo: DepartamentoEntra, incluir_autor: bool = False) -> tuple[IntegranteEntra, ...]:
+    return tuple(p for p in grupo.integrantes if p.activo and (incluir_autor or not _corresponde(autor, p))
                  and p.departamento.strip().casefold() == grupo.departamento.strip().casefold())
 
 
-def opciones(db: Session, autor_id: int) -> OpcionesJefe:
+def opciones(db: Session, autor_id: int, *, incluir_autor: bool = False) -> OpcionesJefe:
     autor, grupo = _cohorte(db, autor_id)
     if grupo.estado != "ok" or not grupo.departamento.strip() or not autor:
         aviso = ("No se pudo consultar su departamento en Entra ID. Vuelva a intentar."
                  if grupo.estado == "no_disponible" else
                  "Su departamento debe estar registrado en Entra ID para seleccionar al firmante.")
         return OpcionesJefe(grupo.departamento, (), aviso)
-    miembros = _miembros(autor, grupo)
+    miembros = _miembros(autor, grupo, incluir_autor)
     locales = repo.personas(db, miembros)
     opciones = []
     for persona in miembros:
@@ -73,12 +73,12 @@ def coincide_seleccion(valor: str, usuario: Usuario | None) -> bool:
             and int(valor) == usuario.id)
 
 
-def resolver(db: Session, seleccion: str | int, autor_id: int, *, crear: bool = True) -> Usuario | None:
+def resolver(db: Session, seleccion: str | int, autor_id: int, *, crear: bool = True, incluir_autor: bool = False) -> Usuario | None:
     autor, grupo = _cohorte(db, autor_id)
     if not autor or grupo.estado != "ok" or not grupo.departamento.strip():
         return None
     valor = str(seleccion or "")
-    miembros = _miembros(autor, grupo)
+    miembros = _miembros(autor, grupo, incluir_autor)
     if valor.startswith("entra:"):
         persona = next((p for p in miembros if f"entra:{p.id}" == valor), None)
         if not persona:
@@ -90,7 +90,7 @@ def resolver(db: Session, seleccion: str | int, autor_id: int, *, crear: bool = 
         usuario = db.get(Usuario, int(valor))
     else:
         return None
-    if not usuario or not usuario.activo or usuario.id == autor.id:
+    if not usuario or not usuario.activo or (usuario.id == autor.id and not incluir_autor):
         return None
     return usuario if any(_corresponde(usuario, p) for p in miembros) else None
 

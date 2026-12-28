@@ -216,7 +216,7 @@ def puede_firmar(usuario: Optional[Usuario], expediente: Optional[Expediente], p
         if tdr is None or tdr.estado != ESTADO_TDR_EN_FIRMA:
             return False
         if paso.rol == FIRMA_AREA:
-            return tdr.cargado_por_id == usuario.id
+            return (tdr.elaborador_id or tdr.cargado_por_id) == usuario.id
         if paso.rol == FIRMA_JEFE_AREA:
             return tdr.jefe_area_id is not None and tdr.jefe_area_id == usuario.id
         if paso.rol == FIRMA_GERENTE_AREA or (paso.rol == permissions.GERENTE and paso.paso == 3):

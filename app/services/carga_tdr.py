@@ -27,6 +27,7 @@ class EntradaCarga:
     area: str
     jefe: str
     clave: str = ""
+    elaborador: str = ""
 
 
 @dataclass(frozen=True)
@@ -81,8 +82,8 @@ def _resolver_jefe(db: Session, usuario: Usuario, entrada: EntradaCarga) -> Usua
     requisitos = requisitos_firma(db)
     jefe = None
     if entrada.jefe:
-        jefe = jefes_departamento.resolver(db, entrada.jefe, usuario.id)
-        if jefe is None or not jefe.activo or jefe.id == usuario.id:
+        jefe = jefes_departamento.resolver(db, entrada.jefe, usuario.id, incluir_autor=True)
+        if jefe is None or not jefe.activo:
             raise ErrorCarga("Seleccione un jefe del área entre los integrantes activos de su departamento en Entra ID.", "jefe_area_id")
     elif requisitos.jefe_requerido:
         perfil = graph_directory.jefe_de(usuario.correo)
@@ -107,10 +108,22 @@ def _clave(usuario_id: int, entrada: EntradaCarga, raw: bytes) -> str:
     return hashlib.sha256(f"carga-pdf:{usuario_id}:{solicitud}".encode()).hexdigest()
 
 
+def _resolver_elaborador(db: Session, usuario: Usuario, entrada: EntradaCarga) -> Usuario:
+    if not entrada.elaborador or entrada.elaborador == str(usuario.id):
+        return usuario
+    elegido = jefes_departamento.resolver(db, entrada.elaborador, usuario.id, incluir_autor=True)
+    if elegido is None:
+        raise ErrorCarga("Seleccione un responsable activo de su departamento en Entra ID.", "elaborador_id")
+    return elegido
+
+
 def _reintento(existente: TdrFirmado, entrada: EntradaCarga, raw: bytes) -> ResultadoCarga:
     inicial = next((r for r in existente.revisiones if r.accion == "CARGA" and r.version == 1), None)
     sha_original = inicial.hash_sha256 if inicial else existente.hash_sha256
     area = areas.canonica(entrada.area)
+    if entrada.elaborador and not jefes_departamento.coincide_seleccion(
+            entrada.elaborador, existente.elaborador or existente.cargado_por):
+        raise ErrorCarga("La solicitud ya fue registrada con otro elaborador. Abra una nueva carga.", status=409)
     if (sha_original != hashlib.sha256(raw).hexdigest()
             or existente.tipo_documento != entrada.tipo
             or existente.denominacion != entrada.denominacion
@@ -142,13 +155,15 @@ class PdfGuardado:
 
 def _registrar(db: Session, usuario: Usuario, registro: RegistroCarga, archivo: PdfGuardado) -> TdrFirmado:
     entrada = registro.entrada
+    elaborador = _resolver_elaborador(db, usuario, entrada)
     tdr = TdrFirmado(
         codigo=registro.codigo,
         fecha_creacion=registro.fecha,
         tipo_documento=entrada.tipo,
         denominacion=entrada.denominacion,
         area_usuaria=registro.area,
-        especialista_firmante=usuario.nombre_completo or usuario.correo,
+        especialista_firmante=elaborador.nombre_completo or elaborador.correo,
+        elaborador_id=elaborador.id,
         estado="PENDIENTE_VERIFICACION",
         version=1,
         nombre_archivo=archivo.nombre,
@@ -221,6 +236,9 @@ def registrar(db: Session, usuario: Usuario, entrada: EntradaCarga, archivo: Upl
             return _reintento(existente, entrada, raw)
         area = _validar_datos(db, entrada)
         jefe = _resolver_jefe(db, usuario, entrada)
+        elaborador = _resolver_elaborador(db, usuario, entrada)
+        if jefe and jefe.id == elaborador.id:
+            raise ErrorCarga("Elija personas distintas para la elaboración y la firma del jefe del área.", "jefe_area_id")
         analisis = archivos.validar_sin_firma(archivo, raw)
         origen = organizacion_creadores.consultar(usuario)
         codigo = nuevo_codigo(db, entrada.tipo)

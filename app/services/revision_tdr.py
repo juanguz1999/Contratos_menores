@@ -142,7 +142,7 @@ def finalizar_ronda(db: Session, tdr: TdrFirmado, usuario: Usuario,
         return ResultadoRevision(tdr.estado, "Ronda finalizada: documento devuelto con todas las observaciones.", rol)
     flujos.pasar_a_firma(db, tdr, usuario.id)
     dt.encolar_aviso(db, tdr, "firma", "Revisión aprobada: documento pendiente de firma",
-        usuario_id=tdr.cargado_por_id,
+        usuario_id=tdr.elaborador_id or tdr.cargado_por_id,
         url=f"/documentos-tecnicos/{tdr.id}" if tdr.datos_json else f"/tdr-eett/{tdr.id}")
     return ResultadoRevision(tdr.estado, "Todas las especialidades dieron conformidad. Documento listo para firma.", rol)
 

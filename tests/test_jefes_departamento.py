@@ -28,6 +28,40 @@ class DepartamentoFirmante(BaseQA):
         self.assertIsNone(servicio.resolver(self.db, self.otro.id, self.autor.id))
         self.assertEqual(servicio.resolver(self.db, self.colega.id, self.autor.id).id, self.colega.id)
 
+    def test_carga_permite_elegir_otro_elaborador_y_al_registrador_como_jefe(self):
+        from app.services import carga_tdr
+        propia = IntegranteEntra(str(uuid4()), "Registrador QA", self.autor.correo,
+                                self.autor.correo, "Tecnologia", True)
+        self.grupo = DepartamentoEntra("ok", "Tecnologia", (propia, self.persona))
+        self.assertIn(self.autor.id, [p.id for p in servicio.opciones(
+            self.db, self.autor.id, incluir_autor=True).personas])
+        entrada = carga_tdr.EntradaCarga("TDR", "Prueba", "GG", str(self.autor.id),
+                                        elaborador=str(self.colega.id))
+        self.assertEqual(carga_tdr._resolver_elaborador(self.db, self.autor, entrada).id, self.colega.id)
+        self.assertEqual(servicio.resolver(self.db, entrada.jefe, self.autor.id,
+                                         incluir_autor=True).id, self.autor.id)
+        self.parchar(firma_digital, "validar_pdf", firma_falsa("SIN_FIRMA"))
+        client = self.cliente(self.autor.correo)
+        respuesta = client.post("/tdr-eett/subir", data={
+            "tipo_documento": "TDR", "denominacion": "Carga delegada QA", "area_usuaria": "GG",
+            "jefe_area_id": str(self.autor.id), "elaborador_id": str(self.colega.id),
+            "clave": "carga-delegada-qa-000001",
+        }, files={"file": self.pdf("tdr.pdf")})
+        self.assertEqual(respuesta.status_code, 303)
+        tdr = self.db.query(TdrFirmado).filter_by(denominacion="Carga delegada QA").one()
+        self.assertEqual(tdr.cargado_por_id, self.autor.id)
+        self.assertEqual(tdr.elaborador_id, self.colega.id)
+        self.assertEqual(tdr.jefe_area_id, self.autor.id)
+
+    def test_firma_corresponde_al_elaborador_designado(self):
+        from app.services import firma_orden as fo
+        from types import SimpleNamespace
+        tdr = SimpleNamespace(estado=fo.ESTADO_TDR_EN_FIRMA, elaborador_id=self.colega.id,
+                              cargado_por_id=self.autor.id)
+        paso = SimpleNamespace(es_tdr=True, estado="PENDIENTE", rol=fo.FIRMA_AREA, tdr=tdr)
+        self.assertTrue(fo.puede_firmar(self.colega, None, paso))
+        self.assertFalse(fo.puede_firmar(self.autor, None, paso))
+
     def test_carga_rechaza_identificador_de_otro_departamento(self):
         self.parchar(firma_digital, "validar_pdf", firma_falsa("SIN_FIRMA"))
         client = self.cliente(self.autor.correo)

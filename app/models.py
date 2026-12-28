@@ -1365,6 +1365,10 @@ class TdrFirmado(Base):
     especialista_firmante: Mapped[Optional[str]] = mapped_column(
         "EspecialistaFirmante", String(250), nullable=True
     )
+    elaborador_id: Mapped[Optional[int]] = mapped_column(
+        "ElaboradorId", ForeignKey("cm.Usuario.UsuarioId"), nullable=True
+    )
+    elaborador: Mapped[Optional[Usuario]] = relationship(foreign_keys=[elaborador_id])
     estado: Mapped[str] = mapped_column(
         "Estado",
         String(30),

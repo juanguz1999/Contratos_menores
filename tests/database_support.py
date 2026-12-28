@@ -144,6 +144,9 @@ def _organizacion_creadores(engine):
         calendario = CARPETA / "2026-12-25_calendario_laboral.sql"
         for sentencia in _sentencias(calendario.read_text(encoding="utf-8")):
             con.execute(text(sentencia))
+        elaborador = CARPETA / "2026-12-28_tdr_elaborador.sql"
+        for sentencia in _sentencias(elaborador.read_text(encoding="utf-8")):
+            con.execute(text(sentencia))
 
 
 def preparar() -> None:

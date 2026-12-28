@@ -120,7 +120,7 @@ def _cargar_tdr(db: Session, tid: int, usuario: Usuario) -> TdrFirmado:
     ).limit(1)) or db.scalar(select(FirmaOrden.id).where(
         FirmaOrden.tdr_id == tdr.id, FirmaOrden.rol.in_(roles)
     ).limit(1))))
-    if usuario.id not in (tdr.cargado_por_id, tdr.jefe_area_id) and not (roles & ROLES_BANDEJA) and not rol_en_ruta:
+    if usuario.id not in (tdr.cargado_por_id, tdr.jefe_area_id, tdr.elaborador_id) and not (roles & ROLES_BANDEJA) and not rol_en_ruta:
         raise HTTPException(status_code=403, detail="No tiene acceso a este documento.")
     return tdr
 
@@ -237,10 +237,10 @@ BANDEJA_POR_PAGINA = 25
 # Clave de sesión con lo escrito en el formulario de carga cuando el PDF fue
 # rechazado (p. ej. sin firma digital), para precargarlo y no perderlo.
 _FORM_PREVIO_KEY = "tdr_firmado_form_previo"
-_CAMPOS_FORM = ("tipo_documento", "denominacion", "area_usuaria", "jefe_area_id", "clave")
+_CAMPOS_FORM = ("tipo_documento", "denominacion", "area_usuaria", "jefe_area_id", "elaborador_id", "clave")
 # Campos del formulario de carga que pueden causar el rechazo; la pantalla
 # pone el foco en el que falló (no siempre en el TDR firmado).
-_CAMPOS_ERROR = {"tipo_documento", "denominacion", "area_usuaria", "jefe_area_id", "file", "proveedores", "informe"}
+_CAMPOS_ERROR = {"tipo_documento", "denominacion", "area_usuaria", "jefe_area_id", "elaborador_id", "file", "proveedores", "informe"}
 
 
 def _rechazar_carga(request: Request, mensaje: str, valores: dict, campo_error: str = "file") -> RedirectResponse:
@@ -440,7 +440,7 @@ def avisar_firma_tdr(db: Session, tdr: TdrFirmado) -> bool:
     if actual is None:
         return False
     if actual.rol == fo.FIRMA_AREA:
-        siguiente = tdr.cargado_por
+        siguiente = tdr.elaborador or tdr.cargado_por
         cargo = "elaborador del documento"
     elif actual.rol == fo.FIRMA_JEFE_AREA:
         siguiente = tdr.jefe_area
@@ -506,7 +506,7 @@ def listado(
     )
 
     mis_tdr_todos = db.scalars(
-        base_query.where(TdrFirmado.cargado_por_id == usuario.id)
+        base_query.where(or_(TdrFirmado.cargado_por_id == usuario.id, TdrFirmado.elaborador_id == usuario.id))
         .order_by(TdrFirmado.id.desc())
     ).all()
     # Una corrección es otra fila para conservar PDFs y firmas, pero en la
@@ -709,7 +709,7 @@ def listado(
     vue_listas = {"firmar": [_tarjeta_vue(t) for t in por_firmar],
                   "bandeja": [_tarjeta_vue(t) for t in bandeja],
                   "mis": [_tarjeta_vue(t) for t in mis_tdr]}
-    opciones_jefe = jefes_departamento.opciones(db, usuario.id)
+    opciones_jefe = jefes_departamento.opciones(db, usuario.id, incluir_autor=True)
     jefes = opciones_jefe.personas
     previo = request.session.pop(_FORM_PREVIO_KEY, None) or {}
     tipos_carga = _tipos_tdr(db, solo_activos=True)
@@ -732,6 +732,7 @@ def listado(
                          "email": jefe.correo} for jefe in jefes],
         "suggestedSupervisorId": jefe_sugerido.id if jefe_sugerido else None,
         "author": usuario.nombre_completo or usuario.correo,
+        "authorId": usuario.id,
         "previous": previo, "maxPdfMb": settings.max_pdf_mb,
     }
     return templates.TemplateResponse(
@@ -752,7 +753,7 @@ def subir(
     tipo_documento: str = Form(""), denominacion: str = Form(...),
     area_usuaria: Optional[str] = Form(None), jefe_area_id: Optional[str] = Form(None),
     file: UploadFile = File(...), proveedores: Optional[UploadFile] = File(None),
-    informe: Optional[UploadFile] = File(None), clave: str = Form(""),
+    informe: Optional[UploadFile] = File(None), clave: str = Form(""), elaborador_id: str = Form(""),
 ):
     usuario = permissions.require_login(request, db)
     entrada = carga_tdr.EntradaCarga(
@@ -761,9 +762,11 @@ def subir(
         area=(area_usuaria or "").strip(),
         jefe=(jefe_area_id or "").strip(),
         clave=clave,
+        elaborador=elaborador_id.strip(),
     )
     valores = {"tipo_documento": entrada.tipo, "denominacion": entrada.denominacion,
-               "area_usuaria": entrada.area, "jefe_area_id": entrada.jefe, "clave": clave}
+               "area_usuaria": entrada.area, "jefe_area_id": entrada.jefe, "clave": clave,
+               "elaborador_id": entrada.elaborador}
     try:
         resultado = carga_tdr.registrar(db, usuario, entrada, file)
     except carga_tdr.ErrorCarga as error:
