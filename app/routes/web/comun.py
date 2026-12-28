@@ -946,7 +946,9 @@ def _estados_aprobacion(
         return {}
     if niveles_config is None:
         niveles_config = _pasos_aprobacion(db)
-    por_roles = bool(flujos.ruta_aprobacion_roles(db))
+    ruta_roles = flujos.ruta_aprobacion_roles(db)
+    por_roles = bool(ruta_roles)
+    etiquetas_roles = {paso.orden: permissions.role_label(paso.rol) for paso in ruta_roles}
 
     inicio_ronda: dict[int, int] = {}
     analistas: dict[int, Optional[int]] = {}
@@ -1013,6 +1015,7 @@ def _estados_aprobacion(
                 nivel_actual = nivel
             niveles.append({
                 "nivel": nivel,
+                "rol_nombre": etiquetas_roles.get(nivel, "Aprobador"),
                 "detalle": detalle,
                 "completo": completo,
                 "sin_aprobadores": sin_aprobadores,

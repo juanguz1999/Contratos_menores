@@ -938,7 +938,7 @@
   {% for fila in nivel.detalle %}
     {% set _ = approval_people.items.append({'name': fila.aprobador.nombre_completo or fila.aprobador.correo, 'approved': fila.aprobado | default(false)}) %}
   {% endfor %}
-  {% set _ = approval_levels.items.append({'number': nivel.nivel, 'status': nivel.situacion | default('en_espera'), 'people': approval_people.items}) %}
+  {% set _ = approval_levels.items.append({'number': nivel.nivel, 'role': nivel.rol_nombre | default('Aprobador'), 'status': nivel.situacion | default('en_espera'), 'people': approval_people.items}) %}
 {% endfor %}
 {% set approval_requirements = namespace(items=[]) %}
 {% for item in requisitos_envio | default([]) %}

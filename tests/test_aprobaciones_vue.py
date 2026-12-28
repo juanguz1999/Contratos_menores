@@ -45,6 +45,11 @@ class AprobacionesVue(BaseQA):
         self.assertNotIn('ap-jinja-fallback', pagina.text)
         self.assertNotIn('id="ap-vue-root" hidden', pagina.text)
 
+    def test_niveles_muestran_el_rol_configurado(self):
+        from app.routes.web.comun import _estados_aprobacion
+        estado = _estados_aprobacion(self.db, [self.pendiente.id])[self.pendiente.id]
+        self.assertEqual(estado['niveles'][0]['rol_nombre'], 'Gerente General')
+
     def test_usuario_sin_turno_no_recibe_expedientes_pendientes_de_otro_aprobador(self):
         _, state = self.state(self.autor)
         self.assertNotIn(self.pendiente.id, {item['id'] for item in state['items']})
