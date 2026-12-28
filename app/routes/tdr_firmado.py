@@ -992,6 +992,7 @@ def detalle(tid: int, request: Request, db: Session = Depends(get_db)):
                 and (tdr.expediente_id is None or (tdr.expediente and tdr.expediente.estado == "PENDIENTE_ENVIO_APROBACION"))
                 and tdr.cargado_por_id == usuario.id),
             puede_vincular=expedientes_area.puede_iniciar(usuario),
+            vinculacion_manual=expedientes_area.permite_vinculacion_manual(usuario),
             puede_desvincular=puede_desvincular,
             puede_firmar_proveedores=bool(tdr.estado == "CONFORME" and tdr.proveedores_url_archivo and not tdr.proveedores_firmado and not tdr.expediente_id and tdr.cargado_por_id == usuario.id),
             firma_pasos=firma_pasos,

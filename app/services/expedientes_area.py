@@ -23,11 +23,10 @@ def evaluar_vinculacion(usuario: Usuario, requerimiento: dict, tdr: TdrFirmado,
                         disponibles: list[TdrFirmado]) -> DecisionVinculacion:
     sugerencia = emparejar_tdr.sugerido(requerimiento, disponibles)
     automatica = sugerencia is not None and sugerencia.id == tdr.id
-    roles = permissions.get_role_codes(usuario)
     area_valida = not es_usuario_area(usuario) or puede_crear(
         usuario, emparejar_tdr.area_req(requerimiento), tdr
     )
-    puede_vincular_manual = permissions.ANALISTA in roles
+    puede_vincular_manual = permite_vinculacion_manual(usuario)
     return DecisionVinculacion(
         permitida=area_valida and (automatica or puede_vincular_manual),
         automatica=automatica,
@@ -45,6 +44,10 @@ def es_usuario_area(usuario: Usuario) -> bool:
 def puede_iniciar(usuario: Usuario) -> bool:
     roles = permissions.get_role_codes(usuario)
     return bool(roles.intersection({permissions.ADMIN, permissions.ANALISTA})) or es_usuario_area(usuario)
+
+
+def permite_vinculacion_manual(usuario: Usuario) -> bool:
+    return permissions.ANALISTA in permissions.get_role_codes(usuario)
 
 
 def area_activa(usuario: Usuario) -> str | None:

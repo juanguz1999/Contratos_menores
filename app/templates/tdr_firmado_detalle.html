@@ -148,19 +148,19 @@
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-circle-check"></use></svg>
     <div>
         {% if puede_vincular %}
-        <div class="tdrd-generar-cabecera"><span class="tdrd-generar-icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/><path d="M12 10v7m-3-3h6"/></svg></span><div><strong>Generar expediente</strong><span class="tdrd-proximo-quien">Responsable: analista de compras</span></div></div>
+        <div class="tdrd-generar-cabecera"><span class="tdrd-generar-icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/><path d="M12 10v7m-3-3h6"/></svg></span><div><strong>Generar expediente</strong><span class="tdrd-proximo-quien">{{ 'Vinculación manual o automática' if vinculacion_manual else 'Área usuaria · Vinculación automática' }}</span></div></div>
         {% if candidatos %}
-        <p class="tdrd-generar-descripcion">Seleccione el requerimiento que corresponde a este TDR/EETT.</p>
+        <p class="tdrd-generar-descripcion">{{ 'Seleccione el requerimiento que corresponde a este TDR/EETT.' if vinculacion_manual else 'Revise el requerimiento coincidente antes de generar el expediente.' }}</p>
         {% elif candidatos is not none %}
         <p class="tdrd-generar-descripcion">No se encontr&oacute; un requerimiento con afinidad 100/100 en SAFNET. Aseg&uacute;rese de que el requerimiento est&eacute; registrado y aprobado. Si ya lo registr&oacute;, verifique que el nombre y el objeto coincidan con este TDR/EETT.</p>
         {% elif candidatos_error %}
-        <p class="tdrd-generar-descripcion">{{ candidatos_error }} Puede generarlo desde Requerimientos eligiendo este <strong>{{ tdr.codigo }}</strong>.</p>
+        <p class="tdrd-generar-descripcion">{{ candidatos_error }} Consulte de nuevo en Requerimientos cuando el servicio esté disponible.</p>
         {% else %}
         <div class="tdrd-generar-instrucciones" aria-label="Pasos para generar el expediente">
             <p>Cuando el requerimiento del &aacute;rea est&eacute; aprobado:</p>
             <ol>
-                <li><span aria-hidden="true">1</span><span>En <strong>Requerimientos</strong>, pulse <strong>Generar</strong>.</span></li>
-                <li><span aria-hidden="true">2</span><span>Seleccione <code>{{ tdr.codigo }}</code> como documento de respaldo. Se adjuntar&aacute; al expediente.</span></li>
+                <li><span aria-hidden="true">1</span><span>Abra <strong>Requerimientos</strong> y busque el requerimiento aprobado de su área.</span></li>
+                <li><span aria-hidden="true">2</span><span>{% if vinculacion_manual %}Seleccione <code>{{ tdr.codigo }}</code> como respaldo y pulse <strong>Generar</strong>.{% else %}Si coincide con <code>{{ tdr.codigo }}</code>, el sistema lo vinculará automáticamente. Pulse <strong>Generar</strong>.{% endif %}</span></li>
             </ol>
         </div>
         {% endif %}

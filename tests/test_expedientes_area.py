@@ -29,6 +29,20 @@ class ExpedientesArea(BaseQA):
         self.db.commit()
         return expediente
 
+    def test_instrucciones_de_generacion_segun_permisos(self):
+        self.assertFalse(expedientes_area.permite_vinculacion_manual(self.area))
+        self.assertTrue(expedientes_area.permite_vinculacion_manual(self.analista))
+        tdr = self.tdr(self.area, estado="CONFORME")
+        tdr.anexos_confirmados = True
+        self.db.commit()
+        from unittest.mock import patch
+        with patch("app.routes.tdr_firmado._requerimientos_candidatos", return_value=(None, None)):
+            page = self.cliente(self.area.correo).get(f"/tdr-eett/{tdr.id}")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("Vinculación automática", page.text)
+        self.assertNotIn("Responsable: analista de compras", page.text)
+        self.assertIn("el sistema lo vinculará automáticamente", page.text)
+
     def test_listado_y_detalle_solo_muestran_expedientes_del_area(self):
         propio = self._expediente_con_tdr("Gerencia General")
         ajeno = self._expediente_con_tdr("Gerencia Legal")
