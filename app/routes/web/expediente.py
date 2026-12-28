@@ -912,6 +912,8 @@ def detail(eid: int, request: Request, db: Session = Depends(get_db)):
     requisitos_envio = _requisitos_envio_aprobacion_db(
         db, eid, expediente, verificar_formato=puede_enviar_aprobacion
     )
+    from app.services import documentos_envio
+    adjuntos_envio = documentos_envio.adicionales(docs, eid)
     envio_listo = all(item["cumple"] for item in requisitos_envio)
 
     # Lo escrito en un formulario que el servidor rechazó: se precarga una
@@ -1144,6 +1146,7 @@ def detail(eid: int, request: Request, db: Session = Depends(get_db)):
             doc_proveedores=doc_proveedores,
             doc_informe=doc_informe,
             puede_enviar_aprobacion=puede_enviar_aprobacion,
+            adjuntos_envio=[asdict(adjunto) for adjunto in adjuntos_envio],
             puede_revisar_aprobador=puede_revisar_aprobador,
             cotizacion_habilitada=cotizacion_habilitada,
             puede_seleccionar_proveedor=puede_seleccionar_proveedor,

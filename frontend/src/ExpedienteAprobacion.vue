@@ -127,6 +127,16 @@ function confirmSubmit() {
       <div class="exp-approval__section-head"><div class="exp-approval__verification-title"><ClipboardCheck :size="20" aria-hidden="true" /><h3>Enviar expediente a aprobación</h3></div><span v-if="pending.length" class="status warning">{{ pending.length }} pendientes</span></div>
       <ul v-if="requirements.length" class="exp-approval__checklist exp-approval__verification"><li v-for="item in requirements" :key="item.code" :class="item.done ? 'is-done' : 'is-missing'"><span class="exp-approval__verification-icon"><Check v-if="item.done" :size="18" aria-hidden="true" /><Clock3 v-else :size="18" aria-hidden="true" /></span><span class="exp-approval__verification-copy"><strong>{{ item.label }}</strong><small>{{ requirementDetail(item) }}</small></span><a :href="item.url">{{ item.done ? 'Revisar' : item.code === 'formato_requerimiento' ? 'Ver formato' : 'Adjuntar' }}</a></li></ul>
       <p v-for="item in requirements.filter(item => item.code === 'formato_requerimiento' && !item.done && item.notice)" :key="item.code" class="alert-box warning" role="status">{{ item.notice }}</p>
+      <div v-if="state.attachments?.length" class="exp-approval__attachments">
+        <h4>Otros documentos adjuntos ({{ state.attachments.length }})</h4>
+        <ul class="exp-approval__checklist exp-approval__verification">
+          <li v-for="file in state.attachments" :key="file.id" class="is-done">
+            <span class="exp-approval__verification-icon"><Check :size="18" aria-hidden="true" /></span>
+            <span class="exp-approval__verification-copy"><strong>{{ file.label }}</strong><small>{{ file.name }}</small></span>
+            <a :href="file.url" target="_blank" rel="noopener">Revisar</a>
+          </li>
+        </ul>
+      </div>
       <template v-if="state.canSend">
         <p v-if="state.correction?.pending" class="exp-approval__hint">Esperando revisión y firma del TDR/EETT.</p>
         <div v-else-if="state.block" class="exp-approval__block" role="status"><span class="exp-approval__block-icon" aria-hidden="true"><AlertTriangle :size="22" /></span><div><span class="exp-approval__block-kicker">ENVÍO BLOQUEADO</span><strong>Revise la configuración de aprobadores</strong><p>{{ state.block }}</p></div><a v-if="state.isAdmin" class="btn" href="/admin/flujos#flujo-expediente">Configurar aprobadores <ArrowRight :size="16" aria-hidden="true" /></a><span v-else class="exp-approval__block-owner">Responsable<strong>Administración</strong></span></div>

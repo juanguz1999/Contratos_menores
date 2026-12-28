@@ -967,6 +967,7 @@
   'heading': ('Observación pendiente de atención' if ultima_devolucion else (e.estado_texto if e.estado_texto is defined and e.estado_texto else estado | estado_label)) if estado == 'PENDIENTE_ENVIO_APROBACION' else ('En aprobación' if estado == 'PENDIENTE_APROBACION' else (titulo_cancelado if estado == 'CANCELADO' else ('Expediente aprobado' if estado in ['PENDIENTE_REGISTRO_PROVEEDORES', 'PENDIENTE_EVALUACION', 'EN_EVALUACION', 'PENDIENTE_CUADRO_COMPARATIVO', 'PENDIENTE_VALIDACION_TECNICA', 'PENDIENTE_ORDEN', 'ORDEN_EMITIDA', 'ORDEN_NOTIFICADA', 'CULMINADO'] else estado | estado_label))),
   'code': e.codigo, 'analyst': analista_nombre if analista else '', 'canManage': can_manage,
   'canSend': puede_enviar_aprobacion, 'canReview': puede_revisar_aprobador,
+  'attachments': adjuntos_envio | default([]),
   'ready': envio_listo | default(true), 'block': bloqueo_config_aprobacion,
   'isAdmin': is_admin | default(false), 'currentLevel': aprobacion.nivel_actual | default(0),
   'threads': correction_threads, 'levels': approval_levels.items, 'requirements': approval_requirements.items, 'reviews': approval_reviews.items,
