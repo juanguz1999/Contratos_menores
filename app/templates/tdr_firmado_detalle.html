@@ -29,6 +29,7 @@
 {% if jefe_manual_panel %}<details class="tdrd-admin-disclosure"><summary>Administrar jefe firmante</summary><div id="documento-jefe-admin-vue" data-state='{{ jefe_manual_panel | tojson }}'></div></details>{% endif %}
 <script src="/static/documento_detalle.js?v={{ static_version('documento_detalle.js') }}" defer></script>
 <script type="module" src="/static/pdf_mobile.mjs?v={{ static_version('pdf_mobile.mjs') }}"></script>
+<script defer src="/static/expediente_visor.js?v={{ static_version('expediente_visor.js') }}"></script>
 <script type="module" src="/static/vue/documento_detalle.js?v={{ static_version('vue/documento_detalle.js') }}"></script>
 {% set max_mb = max_pdf_mb | default(25) %}
 {% set pendiente_no_mio = tdr.estado == "PENDIENTE_VERIFICACION" and not puede_verificar %}
