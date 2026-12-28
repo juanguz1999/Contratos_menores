@@ -13,6 +13,7 @@ ADMIN = "ADMINISTRADOR"
 ENTRA_ADMIN_APP_ROLE = "admin.cm"
 ENTRA_USER_APP_ROLE = "users.cm"
 ANALISTA = "ANALISTA_COMPRAS"
+DASHBOARD = "DASHBOARD_INSTITUCIONAL"
 GERENTE_GENERAL = "GERENTE_GENERAL"
 USUARIO = "USUARIO"
 PRESUPUESTO = "PRESUPUESTO"
@@ -24,10 +25,10 @@ GERENTE_OPERACIONES = "GERENTE_OPERACIONES"
 GERENTE_LEGAL = "GERENTE_LEGAL"
 GERENTE_INVERSION_PRIVADA = "GERENTE_INVERSION_PRIVADA"
 OPERATIONAL_ROLES = {ANALISTA}
-ACCESS_ROLES = {ANALISTA, GERENTE_GENERAL, PRESUPUESTO, CONTABILIDAD, SSOMA, JEFE_LOGISTICA, GERENTE, GERENTE_OPERACIONES, GERENTE_LEGAL, GERENTE_INVERSION_PRIVADA}
-ROLE_PRIORITY = [ADMIN, GERENTE_GENERAL, GERENTE, GERENTE_OPERACIONES, GERENTE_LEGAL, GERENTE_INVERSION_PRIVADA, ANALISTA, PRESUPUESTO, CONTABILIDAD, SSOMA, JEFE_LOGISTICA, USUARIO]
+ACCESS_ROLES = {DASHBOARD, ANALISTA, GERENTE_GENERAL, PRESUPUESTO, CONTABILIDAD, SSOMA, JEFE_LOGISTICA, GERENTE, GERENTE_OPERACIONES, GERENTE_LEGAL, GERENTE_INVERSION_PRIVADA}
+ROLE_PRIORITY = [ADMIN, DASHBOARD, GERENTE_GENERAL, GERENTE, GERENTE_OPERACIONES, GERENTE_LEGAL, GERENTE_INVERSION_PRIVADA, ANALISTA, PRESUPUESTO, CONTABILIDAD, SSOMA, JEFE_LOGISTICA, USUARIO]
 ROLE_LABELS = {
-    ADMIN: "Administrador", ANALISTA: "Analista de compras",
+    ADMIN: "Administrador", DASHBOARD: "Dashboard institucional", ANALISTA: "Analista de compras",
     GERENTE_GENERAL: "Gerente General", USUARIO: "Área usuaria",
     PRESUPUESTO: "Presupuesto", CONTABILIDAD: "Contabilidad", SSOMA: "SSOMA",
     JEFE_LOGISTICA: "Jefe del Departamento de Administración y Logística",
@@ -43,8 +44,12 @@ def role_label(code) -> str:
     return ROLE_LABELS.get(codigo, codigo.replace("_", " ").capitalize())
 
 MANAGER_ROLES = {GERENTE_GENERAL, GERENTE, GERENTE_OPERACIONES, GERENTE_LEGAL, GERENTE_INVERSION_PRIVADA}
-EXPEDIENTE_VIEW_ROLES = {ADMIN, ANALISTA, USUARIO} | MANAGER_ROLES
-BROAD_VIEW_ROLES = {ADMIN} | MANAGER_ROLES
+EXPEDIENTE_VIEW_ROLES = {ADMIN, DASHBOARD, ANALISTA, USUARIO} | MANAGER_ROLES
+BROAD_VIEW_ROLES = {ADMIN, DASHBOARD} | MANAGER_ROLES
+
+
+def puede_ver_dashboard(user: Usuario) -> bool:
+    return user.activo and bool(get_role_codes(user) & {ADMIN, DASHBOARD})
 
 def ensure_role_codes(db: Session, codes: set[str]) -> None:
     """Create valid local role catalog entries needed after a database reset."""
@@ -169,4 +174,12 @@ def require_admin(request: Request, db: Session) -> Usuario:
     user = require_login(request, db)
     if not has_entra_admin_role(request) or ADMIN not in get_role_codes(user):
         raise HTTPException(status_code=403, detail="Microsoft Entra ID no le asignó el rol Administrador de esta aplicación.")
+    return user
+
+
+def require_dashboard(request: Request, db: Session) -> Usuario:
+    user = require_login(request, db)
+    admin_valido = ADMIN in get_role_codes(user) and has_entra_admin_role(request)
+    if not admin_valido and DASHBOARD not in get_role_codes(user):
+        raise HTTPException(status_code=403, detail="No tiene acceso al dashboard institucional.")
     return user

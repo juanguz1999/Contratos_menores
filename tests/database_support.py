@@ -141,6 +141,9 @@ def _organizacion_creadores(engine):
         ssoma = CARPETA / "2026-12-18_notificaciones_orden_ssoma.sql"
         for sentencia in _sentencias(ssoma.read_text(encoding="utf-8")):
             con.execute(text(sentencia))
+        calendario = CARPETA / "2026-12-25_calendario_laboral.sql"
+        for sentencia in _sentencias(calendario.read_text(encoding="utf-8")):
+            con.execute(text(sentencia))
 
 
 def preparar() -> None:

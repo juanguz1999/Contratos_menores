@@ -1,6 +1,9 @@
-"""Dashboard e inicio de sesión."""
+﻿"""Dashboard e inicio de sesión."""
 
-from datetime import datetime
+from datetime import date, datetime
+from decimal import Decimal
+from zoneinfo import ZoneInfo
+from app.domain.filtro_compras import FiltroCompras
 from typing import Optional
 
 from fastapi import Depends, HTTPException, Request
@@ -10,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app import permissions
 from app.services import alertas as alertas_service
+from app.services import dashboard_expedientes
 from app.services import mi_trabajo as mi_trabajo_service
 from app.routes.web.comun import (
     ctx,
@@ -73,6 +77,35 @@ def dashboard(request: Request, db: Session = Depends(get_db)):
             hoy_texto=mi_trabajo_service.fecha_larga(datetime.now()),
             vue_state=vue_state,
         ),
+    )
+
+
+@router.get("/dashboard", response_class=HTMLResponse)
+def panel_expedientes(request: Request, db: Session = Depends(get_db), desde: str = "",
+                      hasta: str = "", estado: str = "", clase: str = "", moneda: str = "",
+                      minimo: str = "", maximo: str = "", pagina: int = 1):
+    usuario = permissions.require_dashboard(request, db)
+    administrador = (permissions.ADMIN in permissions.get_role_codes(usuario)
+                     and permissions.has_entra_admin_role(request))
+    if administrador:
+        permissions.require_admin(request, db)
+    filtro = compras = mensaje = None
+    if administrador or permissions.DASHBOARD in permissions.get_role_codes(usuario):
+        hoy = datetime.now(ZoneInfo("America/Lima")).date()
+        try:
+            inicio = date.fromisoformat(desde) if desde else hoy.replace(month=1, day=1)
+            fin = date.fromisoformat(hasta) if hasta else hoy
+            filtro = FiltroCompras(inicio, fin, estado,
+                                  clase, moneda, Decimal(minimo) if minimo else None,
+                                  Decimal(maximo) if maximo else None, pagina)
+        except (ValueError, ArithmeticError) as exc:
+            mensaje = str(exc) if isinstance(exc, ValueError) else "Ingrese importes numéricos válidos."
+        if filtro:
+            compras = dashboard_expedientes.consultar_compras(filtro)
+    panel = dashboard_expedientes.construir(db, usuario)
+    return templates.TemplateResponse(
+        "dashboard_expedientes.html", ctx(request, "dashboard_expedientes", panel=panel, filtro=filtro,
+                                        compras=compras, mensaje=mensaje)
     )
 
 

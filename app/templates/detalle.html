@@ -1,8 +1,8 @@
 ﻿{% extends "base.html" %}
 
 {% block title %}{{ e.codigo }} | Contratos Menores AMSAC{% endblock %}
-{% block heading %}{{ e.codigo }}{% endblock %}
-{% block subheading %}{{ (e.requirement or {}).get('objeto') or 'Consulte el avance y los documentos de este expediente.' }}{% endblock %}
+{% block heading %}Expediente{% endblock %}
+{% block subheading %}{% endblock %}
 {# Enlace de vuelta a la lista de origen: el analista responsable vuelve a
    "Mis expedientes"; el resto, a la lista general. #}
 {% block crumb %}{% set _flecha %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-arrow-left"></use></svg>{% endset %}{% if can_manage | default(false) %}<a class="volver" href="/mis-expedientes" title="Volver a Mis expedientes">{{ _flecha }}Mis expedientes</a>{% elif nav_expedientes | default(false) %}<a class="volver" href="/expedientes" title="Volver a Expedientes">{{ _flecha }}Expedientes</a>{% else %}<a class="volver" href="/" title="Volver al inicio">{{ _flecha }}Inicio</a>{% endif %}{% endblock %}
@@ -646,15 +646,15 @@
     {% set ps.tono = "warning" %}
     {% if is_admin | default(false) %}{% set ps.href = "/admin/asignaciones" %}{% set ps.boton = "Asignar analista" %}{% endif %}
 {% elif estado == "PENDIENTE_ENVIO_APROBACION" %}
-    {% if not doc_principal %}
+    {% if ultima_devolucion %}
+        {% set ps.titulo = "Expediente devuelto con observaciones" %}
+        {% set ps.detalle = "Consulte qué pidió corregir el aprobador." %}
+        {% set ps.tono = "warning" %}
+        {% set ps.href = "#observaciones-aprobacion" %}{% set ps.boton = "Ver conversación" %}
+    {% elif not doc_principal %}
         {% set ps.titulo = "Cargar el documento técnico (" ~ nombre_documento ~ ")" %}
         {% set ps.detalle = "Es necesario antes de enviar el expediente a aprobación." %}
         {% set ps.href = "#seccion-documentos" %}{% set ps.boton = "Ir a documentos técnicos" %}
-    {% elif ultima_devolucion %}
-        {% set ps.titulo = "Atender las observaciones y volver a enviar a aprobación" %}
-        {% set ps.detalle = "Revise la observación y responda al aprobador. Si requiere cambiar el TDR/EETT ya firmado o sus anexos, ese cambio no está habilitado en esta etapa." %}
-        {% set ps.tono = "warning" %}
-        {% set ps.href = "#seccion-aprobacion" %}{% set ps.boton = "Ver observaciones" %}
     {% else %}
         {% set ps.titulo = "Configurar la aprobación" if bloqueo_config_aprobacion else "Enviar el expediente a aprobación" %}
         {% set ps.detalle = bloqueo_config_aprobacion if bloqueo_config_aprobacion else "Revise los datos y el documento técnico antes de enviarlo." %}
@@ -770,7 +770,6 @@
     {% endif %}
 
     <!-- Próximo paso -->
-    {# Borde de color según quién actúa: verde de marca si le toca al usuario. #}
     {% set ps_mio = ps.quien.startswith('Le corresponde') %}
     <div class="next-step {{ ps.tono }}{{ ' mine' if ps_mio }}" role="region" aria-label="Próximo paso" data-tour="exp-proximo">
         <div class="next-step-body">
@@ -891,6 +890,42 @@
         </section>
 {% endif %}
 {% endif %}
+<details id="tab-historial" class="exp-trazabilidad">
+  <summary>
+    <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-clock-3"></use></svg>
+    Historial y tiempos del expediente
+  </summary>
+  <div class="exp-trazabilidad__contenido">
+{% set historial_vue_etapas = [] %}
+{% if tiempos is defined and tiempos and tiempos.etapas %}
+{% for et in tiempos.etapas %}
+{% set _ = historial_vue_etapas.append({"name": et.nombre, "start": et.inicio | fecha_hora, "from": et.desde, "end": et.fin | fecha_hora if not et.en_curso else none, "milestone": et.hito, "duration": et.duracion, "businessDays": et.habiles, "actor": et.actor or ("Pendiente" if et.en_curso else "—"), "active": et.en_curso, "slowest": et.mas_lenta}) %}
+{% endfor %}{% endif %}
+{% set historial_vue_eventos = [] %}
+{% for h in historial %}
+{% set com = (h.comentario or "") | trim %}
+{% set es_ajuste = com.startswith("Corrección de datos:") or com.startswith("Corrección:") or com.startswith("Cambio de flujo:") %}
+{% if com.startswith("Aprobador: DEVUELTO_CON_OBSERVACIONES") %}
+{% set com = "El aprobador devolvió la recomendación con observaciones" ~ ((": " ~ (com.split("Observación:", 1)[1] | trim)) if "Observación:" in com else ".") %}
+{% elif com.startswith("Aprobador: RECHAZADO") %}
+{% set com = "El aprobador rechazó la recomendación" ~ ((": " ~ (com.split("Observación:", 1)[1] | trim)) if "Observación:" in com else ".") %}
+{% elif com.startswith("Aprobador: APROBADO") %}
+{% set com = "El aprobador aprobó la recomendación." %}
+{% else %}
+{% set com = (com | estados_legibles) | replace("verificado CONFORME", "verificado conforme") | replace("Expediente creado desde", "Expediente generado desde") %}
+{% endif %}
+{% set titulo = "Ajuste del sistema" if es_ajuste else (("De " ~ (h.estado_anterior | estado_label) ~ " a " ~ (h.estado_nuevo | estado_label)) if h.estado_anterior and h.estado_anterior != h.estado_nuevo else (h.estado_nuevo | estado_label)) %}
+{% set descripcion = ("El sistema actualizó el estado del expediente para adecuarlo al flujo actual" ~ ((" (de " ~ (h.estado_anterior | estado_label) ~ " a " ~ (h.estado_nuevo | estado_label) ~ ").") if h.estado_anterior and h.estado_anterior != h.estado_nuevo else ".")) if es_ajuste else com %}
+{% set _ = historial_vue_eventos.append({"title": titulo, "date": h.fecha_cambio | fecha_hora, "description": descripcion, "note": com if es_ajuste else none, "actor": ((h.usuario.nombre_completo or h.usuario.correo) if h.usuario else "Sistema") if not es_ajuste else "Sistema", "adjustment": es_ajuste}) %}
+{% endfor %}
+{% set historial_vue_anterior = [] %}
+{% for revision in revisiones_recomendacion | default([]) %}
+{% set _ = historial_vue_anterior.append({"decision": revision.decision | estado_label, "approver": (revision.aprobador.nombre_completo or revision.aprobador.correo) if revision.aprobador else "—", "date": revision.fecha_revision | fecha_hora, "notes": revision.observaciones}) %}
+{% endfor %}
+{% set historial_vue_state = {"timing": {"active": tiempos.en_curso, "total": tiempos.total, "businessDays": tiempos.total_habiles, "stages": historial_vue_etapas} if tiempos is defined and tiempos and tiempos.etapas else none, "events": historial_vue_eventos, "legacy": historial_vue_anterior} %}
+<div id="expediente-historial-vue" data-state="{{ historial_vue_state | tojson | forceescape }}"></div>
+  </div>
+</details>
 </div>{# fin pestaña resumen #}
 
 {# Aprobación escalonada del expediente: sigue al requerimiento y a los
@@ -914,6 +949,19 @@
 {% for revision in revisiones_expediente | default([]) %}
   {% set _ = approval_reviews.items.append({'decision': revision.decision | estado_label, 'decisionClass': revision.decision | lower, 'by': revision.aprobador.nombre_completo or revision.aprobador.correo, 'level': revision.nivel, 'date': revision.fecha_revision | fecha_hora, 'note': revision.observaciones}) %}
 {% endfor %}
+{% set correction_threads = [] %}
+{% for hilo in conversaciones | default([]) %}
+  {% set _ = correction_threads.append({
+    'reviewer': (hilo.devolucion.aprobador.nombre_completo or hilo.devolucion.aprobador.correo) if hilo.devolucion.aprobador else 'Aprobador',
+    'reviewerRole': 'Nivel ' ~ hilo.devolucion.nivel,
+    'fieldLabel': hilo.devolucion.fecha_revision | fecha_hora,
+    'observation': hilo.devolucion.observaciones,
+    'author': (hilo.reenvio.usuario.nombre_completo or hilo.reenvio.usuario.correo) if hilo.reenvio.usuario else 'Analista',
+    'authorRole': 'Analista',
+    'response': hilo.respuesta,
+    'submitted': hilo.reenvio.fecha_cambio | fecha_hora
+  }) %}
+{% endfor %}
 {% set approval_state = {
   'status': estado,
   'heading': ('Observación pendiente de atención' if ultima_devolucion else (e.estado_texto if e.estado_texto is defined and e.estado_texto else estado | estado_label)) if estado == 'PENDIENTE_ENVIO_APROBACION' else ('En aprobación' if estado == 'PENDIENTE_APROBACION' else (titulo_cancelado if estado == 'CANCELADO' else ('Expediente aprobado' if estado in ['PENDIENTE_REGISTRO_PROVEEDORES', 'PENDIENTE_EVALUACION', 'EN_EVALUACION', 'PENDIENTE_CUADRO_COMPARATIVO', 'PENDIENTE_VALIDACION_TECNICA', 'PENDIENTE_ORDEN', 'ORDEN_EMITIDA', 'ORDEN_NOTIFICADA', 'CULMINADO'] else estado | estado_label))),
@@ -921,8 +969,8 @@
   'canSend': puede_enviar_aprobacion, 'canReview': puede_revisar_aprobador,
   'ready': envio_listo | default(true), 'block': bloqueo_config_aprobacion,
   'isAdmin': is_admin | default(false), 'currentLevel': aprobacion.nivel_actual | default(0),
-  'levels': approval_levels.items, 'requirements': approval_requirements.items, 'reviews': approval_reviews.items,
-  'returned': {'by': ultima_devolucion.aprobador.nombre_completo or ultima_devolucion.aprobador.correo, 'level': ultima_devolucion.nivel, 'note': ultima_devolucion.observaciones} if ultima_devolucion else none,
+  'threads': correction_threads, 'levels': approval_levels.items, 'requirements': approval_requirements.items, 'reviews': approval_reviews.items,
+  'returned': {'by': ultima_devolucion.aprobador.nombre_completo or ultima_devolucion.aprobador.correo, 'level': ultima_devolucion.nivel, 'date': ultima_devolucion.fecha_revision | fecha_hora, 'note': ultima_devolucion.observaciones} if ultima_devolucion else none,
   'correction': {'signed': tdr_firmado is not none, 'code': tdr_firmado.codigo if tdr_firmado else '', 'pending': {'status': correccion_tdr_pendiente.estado | estado_label, 'url': '/tdr-eett/' ~ correccion_tdr_pendiente.id} if correccion_tdr_pendiente else none, 'applied': {'version': correccion_tdr_aplicada.version, 'date': correccion_tdr_aplicada.fecha.strftime('%d/%m/%Y %H:%M'), 'test': correccion_tdr_aplicada.sin_firma} if correccion_tdr_aplicada else none},
   'urls': {'correct': '/expedientes/' ~ e.id ~ '/corregir-tdr', 'send': '/expedientes/' ~ e.id ~ '/enviar-aprobacion', 'review': '/expedientes/' ~ e.id ~ '/revision'}
 } %}
@@ -931,7 +979,7 @@
 
 <div class="tab-panel" id="tab-proveedores" role="tabpanel" aria-labelledby="tabbtn-proveedores" data-tab="proveedores">
 <header class="exp-providers-intro">
-    <div><span class="eyebrow">Contratación · proveedores</span><h2>Proveedores y cotizaciones</h2><p>Revise quiénes participan, sus documentos y el estado de cada cotización.</p></div>
+    <div><h2>Proveedores y cotizaciones</h2><p>Revise quiénes participan, sus documentos y el estado de cada cotización.</p></div>
     {% if candidates %}<span class="exp-providers-intro__count"><strong>{{ candidates | length }}</strong> {{ 'participante' if candidates | length == 1 else 'participantes' }}</span>{% endif %}
 </header>
 {% if doc_proveedores or (datos_tecnicos | default({}) and datos_tecnicos.get('referidos')) %}
@@ -940,7 +988,7 @@
 <summary><span>Propuesta del área usuaria <small>{{ datos_tecnicos.get('referidos', []) | length }} {{ 'proveedor' if datos_tecnicos.get('referidos', []) | length == 1 else 'proveedores' }}</small></span><span>Ver propuesta</span></summary>
 <section class="card card-detail exp-referidos-vigentes" aria-labelledby="titulo-referidos-vigentes">
     <div class="exp-referidos-cab">
-        <div><span class="eyebrow">01 · Propuesta del área usuaria</span><h3 id="titulo-referidos-vigentes">Proveedores propuestos{% if datos_tecnicos.get('referidos') %} ({{ datos_tecnicos.get('referidos', []) | length }}){% endif %}</h3><p class="exp-proveedores-subtitulo">El área usuaria los propone; el analista decide cuáles registrar e invitar a cotizar.</p>{% if tdr_firmado and tdr_firmado.denominacion %}<p class="exp-proveedores-origen"><strong>TDR/EETT vinculado:</strong> {{ tdr_firmado.denominacion }}</p>{% endif %}</div>
+        <div><h3 id="titulo-referidos-vigentes">Proveedores propuestos{% if datos_tecnicos.get('referidos') %} ({{ datos_tecnicos.get('referidos', []) | length }}){% endif %}</h3><p class="exp-proveedores-subtitulo">El área usuaria los propone; el analista decide cuáles registrar e invitar a cotizar.</p>{% if tdr_firmado and tdr_firmado.denominacion %}<p class="exp-proveedores-origen"><strong>TDR/EETT vinculado:</strong> {{ tdr_firmado.denominacion }}</p>{% endif %}</div>
         {% if doc_proveedores %}<a class="btn ghost sm" href="/expedientes/{{ e.id }}/documentos/{{ doc_proveedores.id }}/archivo" target="_blank" rel="noopener">Ver documento de proveedores propuestos</a>{% endif %}
     </div>
     {% if referidos_sin_cambio %}<p class="exp-referidos-nota"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-info"></use></svg>La nueva versión conservó la misma lista de proveedores propuestos.</p>{% endif %}
@@ -971,7 +1019,7 @@
 {% if proveedores_visibles %}
 <!-- Proveedores (ancho completo) -->
 <section class="card card-detail exp-proveedores-registro" id="seccion-proveedores" data-tour="exp-proveedores">
-            <div class="exp-proveedores-encabezado"><span class="eyebrow">Participantes del expediente</span>
+            <div class="exp-proveedores-encabezado">
             <h3>{{ 'Proveedores registrados' if candidates else 'Registre a los proveedores' }}</h3>
             <p class="hint-text">{{ 'Consulte las ofertas y los documentos de cada participante.' if candidates else 'Agregue proveedores para invitarlos a cotizar.' }}</p></div>
 
@@ -1379,7 +1427,6 @@
 {% elif muestra_seleccion %}
 <!-- Selección del proveedor (ancho completo) -->
 <section class="card card-detail{{ ' selection-done' if seleccion and not puede_seleccionar_proveedor else '' }}" id="seccion-seleccion" data-tour="exp-seleccion">
-    <span class="eyebrow">Selección</span>
     <h3 class="u-mb-16">{{ "Comparar y seleccionar al proveedor" if puede_seleccionar_proveedor else "Proveedor seleccionado" }}</h3>
     {% set decision_candidates_v = namespace(items=[]) %}
     {% set decision_recommended_v = ((evaluation.datos.proveedor_recomendado or '') | lower | trim) if evaluation and evaluation.datos else '' %}
@@ -1543,7 +1590,6 @@
 {# Explica por qué todavía no se puede registrar la selección. Antes de la
    aprobación no se muestra: esa etapa aún no empieza (lo indica el stepper). #}
 <section class="card card-detail" id="seccion-seleccion" data-tour="exp-seleccion">
-    <span class="eyebrow">Selección</span>
     <h3 class="u-mb-8">Selección del proveedor</h3>
     <p class="hint-text">
         {% if estado in ["PENDIENTE_ENVIO_APROBACION", "PENDIENTE_APROBACION"] %}
@@ -1561,7 +1607,6 @@
 </section>
 {% else %}
 <section class="card card-detail" id="seccion-seleccion" data-tour="exp-seleccion">
-    <span class="eyebrow">Selección</span>
     <h3 class="u-mb-8">Selección del proveedor</h3>
     <p class="hint-text">{{ "El expediente se cerró sin registrar la selección de un proveedor." if estado in estados_cerrados else "Aún no se registra la selección del proveedor." }}</p>
 </section>
@@ -1665,37 +1710,6 @@
 } %}
 <div id="expediente-orden-vue" data-state="{{ orden_state_v | tojson | forceescape }}"></div>
 </div>{# fin pestaña orden #}
-
-<div class="tab-panel" id="tab-historial" role="tabpanel" aria-labelledby="tabbtn-historial" data-tab="historial">
-{% set historial_vue_etapas = [] %}
-{% if tiempos is defined and tiempos and tiempos.etapas %}
-{% for et in tiempos.etapas %}
-{% set _ = historial_vue_etapas.append({"name": et.nombre, "start": et.inicio | fecha_hora, "from": et.desde, "end": et.fin | fecha_hora if not et.en_curso else none, "milestone": et.hito, "duration": et.duracion, "businessDays": et.habiles, "actor": et.actor or ("Pendiente" if et.en_curso else "—"), "active": et.en_curso, "slowest": et.mas_lenta}) %}
-{% endfor %}{% endif %}
-{% set historial_vue_eventos = [] %}
-{% for h in historial %}
-{% set com = (h.comentario or "") | trim %}
-{% set es_ajuste = com.startswith("Corrección de datos:") or com.startswith("Corrección:") or com.startswith("Cambio de flujo:") %}
-{% if com.startswith("Aprobador: DEVUELTO_CON_OBSERVACIONES") %}
-{% set com = "El aprobador devolvió la recomendación con observaciones" ~ ((": " ~ (com.split("Observación:", 1)[1] | trim)) if "Observación:" in com else ".") %}
-{% elif com.startswith("Aprobador: RECHAZADO") %}
-{% set com = "El aprobador rechazó la recomendación" ~ ((": " ~ (com.split("Observación:", 1)[1] | trim)) if "Observación:" in com else ".") %}
-{% elif com.startswith("Aprobador: APROBADO") %}
-{% set com = "El aprobador aprobó la recomendación." %}
-{% else %}
-{% set com = (com | estados_legibles) | replace("verificado CONFORME", "verificado conforme") | replace("Expediente creado desde", "Expediente generado desde") %}
-{% endif %}
-{% set titulo = "Ajuste del sistema" if es_ajuste else (("De " ~ (h.estado_anterior | estado_label) ~ " a " ~ (h.estado_nuevo | estado_label)) if h.estado_anterior and h.estado_anterior != h.estado_nuevo else (h.estado_nuevo | estado_label)) %}
-{% set descripcion = ("El sistema actualizó el estado del expediente para adecuarlo al flujo actual" ~ ((" (de " ~ (h.estado_anterior | estado_label) ~ " a " ~ (h.estado_nuevo | estado_label) ~ ").") if h.estado_anterior and h.estado_anterior != h.estado_nuevo else ".")) if es_ajuste else com %}
-{% set _ = historial_vue_eventos.append({"title": titulo, "date": h.fecha_cambio | fecha_hora, "description": descripcion, "note": com if es_ajuste else none, "actor": ((h.usuario.nombre_completo or h.usuario.correo) if h.usuario else "Sistema") if not es_ajuste else "Sistema", "adjustment": es_ajuste}) %}
-{% endfor %}
-{% set historial_vue_anterior = [] %}
-{% for revision in revisiones_recomendacion | default([]) %}
-{% set _ = historial_vue_anterior.append({"decision": revision.decision | estado_label, "approver": (revision.aprobador.nombre_completo or revision.aprobador.correo) if revision.aprobador else "—", "date": revision.fecha_revision | fecha_hora, "notes": revision.observaciones}) %}
-{% endfor %}
-{% set historial_vue_state = {"timing": {"active": tiempos.en_curso, "total": tiempos.total, "businessDays": tiempos.total_habiles, "stages": historial_vue_etapas} if tiempos is defined and tiempos and tiempos.etapas else none, "events": historial_vue_eventos, "legacy": historial_vue_anterior} %}
-<div id="expediente-historial-vue" data-state="{{ historial_vue_state | tojson | forceescape }}"></div>
-</div>{# fin pestaña historial #}
 
 {# Fuera de las pestañas: si estuviera dentro de una oculta no se vería al
    evaluar desde otra. #}
@@ -1873,6 +1887,7 @@ document.querySelectorAll("[data-visor-docs]").forEach(function (cont) {
         if (id.indexOf("tab-") === 0 && activar(id.slice(4))) return true;
         var destino = id && document.getElementById(id);
         if (destino) { irAElemento(destino); return true; }
+        if (id === "observaciones-aprobacion") return activar("aprobacion");
         return false;
     }
 

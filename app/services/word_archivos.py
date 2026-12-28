@@ -96,6 +96,7 @@ def preservar(antes: dict, datos: dict, *, descartar: bool = False) -> None:
     if not antes.get("_word_manual"):
         return
     if descartar:
+        datos.pop("_word_manual", None)
         datos.pop("_docx_url", None)
         datos.pop("_docx_sha256", None)
         return

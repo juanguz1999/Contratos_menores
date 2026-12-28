@@ -217,6 +217,7 @@ def ctx(request: Request, section: str, **kwargs: Any) -> dict[str, Any]:
         "nav_expedientes": bool(set(user_roles) & permissions.EXPEDIENTE_VIEW_ROLES),
         "nav_requerimientos": bool(set(user_roles) & (permissions.EXPEDIENTE_VIEW_ROLES | {permissions.GERENTE_GENERAL})),
         "nav_mis_expedientes": permissions.ANALISTA in user_roles,
+        "nav_dashboard_institucional": is_admin or permissions.DASHBOARD in user_roles,
         "nav_aprobaciones": participa_aprobacion,
         "nav_presupuesto": rol_revision_ficha in user_roles,
         "fichas_pendientes": fichas_pendientes,

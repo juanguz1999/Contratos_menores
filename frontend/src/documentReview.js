@@ -1,4 +1,4 @@
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { pdfError, uploadJson } from './documentUpload.js';
 
 export const findingPriority = item => {
@@ -57,16 +57,7 @@ export function usePdfReview(file, type, maxMb) {
     if (typeof data.token !== 'string' || !data.token) throw new Error('No se recibió el identificador de la revisión.');
     await poll(data.token, current);
   }
-  async function restore() {
-    const current = version; controller = new AbortController();
-    try {
-      const data = await uploadJson('/tdr-eett/revision-ia-previa/ultima', { signal: controller.signal });
-      if (current !== version || data.estado === 'SIN_REVISION') return;
-      restored.value = true; accept(data, data.token, current);
-    } catch { /* La última revisión es opcional; no interrumpe un formulario nuevo. */ }
-  }
   watch([file, type], reset, { flush: 'sync' });
-  onMounted(restore);
   onBeforeUnmount(reset);
   return { result, error, modal, restored, busy, progress, start };
 }

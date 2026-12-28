@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block heading %}Calendario laboral{% endblock %}
+{% block subheading %}Feriados de Perú y días no laborables aplicables a AMSAC.{% endblock %}
+{% block page_styles %}<link rel="stylesheet" href="/static/calendario_laboral.css?v={{ static_version('calendario_laboral.css') }}">{% endblock %}
+{% block content %}
+<div class="cl-calendar">
+  <div class="cl-toolbar"><a class="btn secondary" href="/admin/flujos">← Flujos de aprobación</a><a class="cl-source" href="https://www.gob.pe/feriados" target="_blank" rel="noopener">Consultar Gob.pe ↗</a></div>
+  <section class="cl-hero" aria-labelledby="cl-year-title">
+    <div class="cl-hero__title"><span class="cl-hero__icon" aria-hidden="true">▦</span><div><span class="cl-eyebrow">PLANIFICACIÓN DE PLAZOS</span><h2 id="cl-year-title">Calendario {{ calendario.anio }}</h2><p>Consulte las fechas que se excluyen del cómputo de días hábiles.</p></div></div>
+    <form method="get" class="cl-year"><label for="cl-year">Cambiar año</label><div><input id="cl-year" name="anio" type="number" min="2024" max="2100" required value="{{ calendario.anio }}"><button class="btn" type="submit">Consultar</button></div></form>
+  </section>
+  <div class="cl-summary" aria-label="Resumen del calendario">
+    <div class="cl-stat cl-stat--blue"><span>Feriados nacionales</span><strong>{{ calendario.nacionales|length }}</strong><small>Incluidos en el calendario</small></div>
+    <div class="cl-stat cl-stat--teal"><span>Registros de AMSAC</span><strong>{{ calendario.excepciones|length }}</strong><small>Días adicionales registrados</small></div>
+    <div class="cl-stat cl-stat--neutral"><span>Semana laboral</span><strong>Lun – Vie</strong><small>Se excluyen sábados y domingos</small></div>
+  </div>
+  <div class="cl-notice" role="note"><span class="cl-notice__icon" aria-hidden="true">i</span><p><strong>Los días no laborables especiales requieren registro.</strong> Este calendario incluye feriados nacionales; no se sincroniza automáticamente con Gob.pe.</p></div>
+  <div class="cl-layout">
+    <section class="cl-panel" aria-labelledby="cl-holidays-title">
+      <header class="cl-panel__head"><div><span class="cl-eyebrow">FECHAS DEL AÑO</span><h2 id="cl-holidays-title">Feriados nacionales</h2></div><span class="cl-count">{{ calendario.anio }}</span></header>
+      <div class="cl-holidays">{% for dia in calendario.nacionales %}<article class="cl-holiday"><div class="cl-date" aria-hidden="true"><strong>{{ dia.fecha.strftime('%d') }}</strong><span>{{ ['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'][dia.fecha.month - 1] }}</span></div><div><h3>{{ dia.nombre }}</h3><time datetime="{{ dia.fecha.isoformat() }}">{{ ['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo'][dia.fecha.weekday()] }} · {{ dia.fecha.strftime('%d/%m/%Y') }}</time></div></article>{% endfor %}</div>
+      <footer class="cl-panel__foot">Fuente de referencia: Gob.pe · Reglas {{ calendario.reglas }}</footer>
+    </section>
+    <div class="cl-management">
+      <section class="cl-panel cl-register" aria-labelledby="cl-register-title">
+        <header class="cl-panel__head"><div><span class="cl-eyebrow">ADMINISTRACIÓN</span><h2 id="cl-register-title">Añadir día no laborable</h2></div><span class="cl-add-icon" aria-hidden="true">+</span></header>
+        <p class="cl-description">Registre una fecha adicional aplicable a AMSAC y el enlace a la disposición que la sustenta.</p>
+        <form method="post" class="cl-form">
+          <label for="cl-date">Fecha<input id="cl-date" type="date" name="fecha" required min="2024-01-01" max="2100-12-31"></label>
+          <label for="cl-reason">Motivo<input id="cl-reason" name="motivo" required maxlength="200" placeholder="Ej. Día no laborable compensable"></label>
+          <label for="cl-url">Enlace de la norma o disposición<input id="cl-url" name="fuente" type="url" pattern="https://.*" required maxlength="500" placeholder="https://www.gob.pe/…"><small>Ingrese el enlace completo, empezando por https://</small></label>
+          <input type="hidden" name="version" value="0"><button class="btn" type="submit">+ Registrar día no laborable</button>
+        </form>
+        <p class="cl-form-note">Los feriados nacionales y fines de semana ya están contemplados.</p>
+      </section>
+      <section class="cl-panel" aria-labelledby="cl-records-title">
+        <header class="cl-panel__head"><div><span class="cl-eyebrow">EXCEPCIONES INSTITUCIONALES</span><h2 id="cl-records-title">Registros de AMSAC</h2></div><span class="cl-count">{{ calendario.excepciones|length }}</span></header>
+        {% for dia in calendario.excepciones %}
+        <form method="post" class="cl-record"><div class="cl-record__top"><time datetime="{{ dia.fecha.isoformat() }}">{{ dia.fecha.strftime('%d/%m/%Y') }}</time><span class="cl-status {{ 'cl-status--active' if dia.activo else '' }}">{{ 'Activo' if dia.activo else 'Inactivo' }}</span></div><strong>{{ dia.motivo }}</strong><div class="cl-record__actions"><a href="{{ dia.fuente }}" target="_blank" rel="noopener">Ver disposición ↗</a><button class="btn secondary" type="submit">{{ 'Desactivar' if dia.activo else 'Reactivar' }}</button></div>
+          <input type="hidden" name="fecha" value="{{ dia.fecha.isoformat() }}"><input type="hidden" name="motivo" value="{{ dia.motivo }}"><input type="hidden" name="fuente" value="{{ dia.fuente }}"><input type="hidden" name="version" value="{{ dia.version }}"><input type="hidden" name="activo" value="{{ 'false' if dia.activo else 'true' }}">
+        </form>
+        {% else %}<div class="cl-empty"><span aria-hidden="true">▦</span><strong>Sin días adicionales en {{ calendario.anio }}</strong><p>Las fechas que registre para este año aparecerán aquí.</p></div>{% endfor %}
+      </section>
+    </div>
+  </div>
+  <section class="cl-rules" aria-labelledby="cl-rules-title"><h2 id="cl-rules-title">Cómo se cuentan los plazos</h2><div><p><strong>Desde el siguiente día hábil</strong>Se conserva la hora de inicio de Lima en la fecha límite.</p><p><strong>Para nuevos cálculos</strong>Las fechas ya notificadas se conservan. Las ampliaciones añaden días hábiles.</p></div></section>
+</div>
+{% endblock %}

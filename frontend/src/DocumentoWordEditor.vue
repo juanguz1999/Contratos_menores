@@ -108,12 +108,12 @@ function close() {
   }
   emit('closed');
 }
-onMounted(() => { window.addEventListener('beforeunload', warnUnload); open(); });
+onMounted(() => { window.addEventListener('beforeunload', warnUnload); });
 onBeforeUnmount(() => { alive = false; lifetime.abort(); clearTimeout(readyTimeout); editor?.destroyEditor(); window.removeEventListener('beforeunload', warnUnload); });
 </script>
 
 <template>
-  <Dialog :visible="true" modal :closable="false" :close-on-escape="false" class="dw-dialog" :draggable="false" aria-label="Editar documento Word">
+  <Dialog :visible="true" modal :closable="false" :close-on-escape="false" class="dw-dialog" :draggable="false" aria-label="Editar documento Word" @show="open">
     <template #header>
       <DocumentoWordToolbar :title="documentTitle" :ready="ready" :busy="busy" :pending="pending" :error="!!error"
         @save="saveAndClose" @close="close" />

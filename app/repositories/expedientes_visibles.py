@@ -34,6 +34,14 @@ class VinculoExpediente:
     accesible: bool
 
 
+def conteos_por_estado(db: Session, alcance: AlcanceLectura) -> dict[str, int]:
+    consulta = select(Expediente.estado, func.count()).group_by(Expediente.estado)
+    filtro = condicion(alcance)
+    if filtro is not None:
+        consulta = consulta.where(filtro)
+    return {estado: cantidad for estado, cantidad in db.execute(consulta)}
+
+
 def vinculos(db: Session, alcance: AlcanceLectura) -> dict[tuple[str, str], VinculoExpediente]:
     filtro = condicion(alcance)
     acceso = (literal(alcance.todos) if filtro is None or not alcance.permitido

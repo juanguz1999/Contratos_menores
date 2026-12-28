@@ -331,7 +331,7 @@ def _tdr_opcion(tdr: TdrFirmado, sugerido: int | None, otra_area: bool) -> dict[
     }
 
 
-def _item_vista_requerimiento(item: dict[str, Any]) -> dict[str, Any]:
+def _item_vista_requerimiento(item: dict[str, Any], manual_allowed: bool = False) -> dict[str, Any]:
     monto = item.get("monto") if item.get("monto") is not None else item.get("precio_total")
     return {
         "numero": item.get("numero") or item.get("number") or "Sin número",
@@ -346,6 +346,7 @@ def _item_vista_requerimiento(item: dict[str, Any]) -> dict[str, Any]:
         "expedienteAccesible": item.get("expediente_accesible", True),
         "tdrsArea": [_tdr_opcion(t, item.get("tdr_sugerido_id"), False) for t in item.get("tdrs_area", [])],
         "tdrsOtras": [_tdr_opcion(t, item.get("tdr_sugerido_id"), True) for t in item.get("tdrs_otras", [])],
+        "manualAllowed": manual_allowed,
     }
 
 
@@ -425,8 +426,7 @@ def requirements(
             tdrs_disponibles = [tdr for tdr in tdrs_disponibles if expedientes_area.mismo_centro_spring(
                 area_usuario, tdr.area_usuaria
             )]
-        # En el selector de cada requerimiento van primero los TDR/EETT de
-        # su misma área usuaria ("De esta área") y luego los demás.
+        manual_allowed = permissions.ANALISTA in permissions.get_role_codes(current_user)
         for item in paginated_items:
             area_item = item.get("area") or item.get("departamento") or item.get("area_usuaria")
             item["tdrs_area"], item["tdrs_otras"] = _agrupar_tdrs_por_area(
@@ -434,11 +434,18 @@ def requirements(
             )
             if es_area:
                 item["tdrs_otras"] = []
-            # Si un documento encaja claramente, queda preseleccionado como
-            # "Sugerido"; el analista solo confirma con Generar.
+            # Solo analistas pueden escoger manualmente. Los demás perfiles
+            # reciben únicamente la coincidencia automática clara.
             if not item.get("expediente_id"):
                 elegido = emparejar_tdr.sugerido(item, tdrs_disponibles)
                 item["tdr_sugerido_id"] = elegido.id if elegido else None
+            else:
+                elegido = None
+            if not manual_allowed:
+                sugeridos = [tdr for tdr in item["tdrs_area"] + item["tdrs_otras"]
+                             if elegido and tdr.id == elegido.id]
+                item["tdrs_area"] = sugeridos
+                item["tdrs_otras"] = []
 
         pagination = {
             "page": page,
@@ -469,7 +476,7 @@ def requirements(
                 url_exportar=("/exportar/requerimientos.xlsx?" + urlencode(
                     _params_requerimientos(filters)
                 )) if not es_area else None,
-                vista_requerimientos=[_item_vista_requerimiento(item) for item in paginated_items],
+                vista_requerimientos=[_item_vista_requerimiento(item, manual_allowed) for item in paginated_items],
             ),
         )
     except Exception as error:
@@ -565,6 +572,20 @@ def create_expediente(
             status_code=404,
             detail="Requerimiento no encontrado en el ERP.",
         )
+    disponibles = _tdr_conformes_disponibles(db)
+    if expedientes_area.es_usuario_area(current_user):
+        area_usuario = expedientes_area.area_activa(current_user)
+        disponibles = [candidato for candidato in disponibles
+                       if expedientes_area.mismo_centro_spring(area_usuario, candidato.area_usuaria)]
+    decision_vinculo = expedientes_area.evaluar_vinculacion(
+        current_user, requirement, tdr, disponibles
+    )
+    if not decision_vinculo.permitida:
+        raise HTTPException(
+            403,
+            "Solo un analista puede vincular manualmente un TDR/EETT. "
+            "El área usuaria debe usar la coincidencia sugerida automáticamente.",
+        )
     if expedientes_area.es_usuario_area(current_user):
         area_requerimiento = requirement.get("area") or requirement.get("departamento") or requirement.get("area_usuaria")
         if requirement.get("estado") != "AP" or not expedientes_area.puede_crear(
@@ -582,12 +603,12 @@ def create_expediente(
         if datos.get("req_numero") and (datos["req_numero"].strip() != numero or datos.get("req_compania", "").strip() != compania):
             flash(request, "El documento aprobado identifica otro requerimiento. Seleccione el documento correspondiente.", "warning")
             return RedirectResponse(destino_error, status_code=303)
-        motivo_vinculacion = motivo_vinculacion.strip()
-        if len(motivo_vinculacion) > 2000:
-            raise HTTPException(422, "El motivo de vinculación admite hasta 2000 caracteres.")
-        if emparejar_tdr.puntaje(tdr, requirement) < emparejar_tdr.UMBRAL_SUGERIDO and not motivo_vinculacion:
-            flash(request, "No hay una coincidencia clara entre el requerimiento y el documento. Revise los datos e indique el motivo de la vinculación manual.", "warning")
-            return RedirectResponse(destino_error, status_code=303)
+    motivo_vinculacion = motivo_vinculacion.strip()
+    if len(motivo_vinculacion) > 2000:
+        raise HTTPException(422, "El motivo de vinculación admite hasta 2000 caracteres.")
+    if not decision_vinculo.automatica and not motivo_vinculacion:
+        flash(request, "La vinculación manual requiere un motivo. Explique por qué este TDR/EETT respalda el requerimiento.", "warning")
+        return RedirectResponse(destino_error, status_code=303)
 
     existing = db.scalar(
         select(Expediente).where(

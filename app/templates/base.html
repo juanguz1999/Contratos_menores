@@ -130,7 +130,6 @@
        y se muestra con su botón o con Ctrl+B. En pantallas angostas (≤860px)
        es el panel que abre el botón ☰ de la franja superior, con el diseño
        expandido. #}
-    {% set rol_principal = (roles_visibles[0] | rol_label) if roles_visibles else '' %}
     <div class="riel" id="riel">
         {# Sombra como capa propia: al contraer/expandir se funde con la del
            ancho contraído mientras se recorta la tarjeta con clip-path (ver
@@ -168,7 +167,11 @@
                     </span>
                     <span class="riel-perfil-txt" aria-hidden="true">
                         <b>{{ nombre_perfil }}</b>
-                        {% if rol_principal %}<small>{{ rol_principal }}</small>{% endif %}
+                        {% if roles_visibles %}
+                        <span class="riel-perfil-roles">
+                            {% for rol in roles_visibles %}<small>{{ rol | rol_label }}</small>{% endfor %}
+                        </span>
+                        {% endif %}
                     </span>
                     <svg class="riel-perfil-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-chevron-right"></use></svg>
                 </button>
@@ -188,6 +191,15 @@
                                 <span class="riel-txt-largo">Mi trabajo</span>
                             </a>
                         </li>
+                        {% if nav_dashboard_institucional | default(false) %}
+                        <li>
+                            <a class="riel-link" href="/dashboard" {% if section == 'dashboard_expedientes' %}aria-current="page"{% endif %}>
+                                <span class="riel-pastilla" aria-hidden="true"></span>
+                                <span class="riel-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><use href="/static/vendor/lucide/icons.svg#lucide-layout-dashboard"></use></svg></span>
+                                <span class="riel-txt">Dashboard</span><span class="riel-txt-largo">Dashboard</span>
+                            </a>
+                        </li>
+                        {% endif %}
                     </ul>
 
                     {# Planificación va antes que Contratación: es el orden del
@@ -441,7 +453,12 @@
             <small title="{{ correo_usuario }}">{{ correo_usuario }}</small>
             {% endif %}
             {% if roles_visibles %}
-            <span class="tb-usuario-roles"><span class="sr-only">Roles: </span>{% for r in roles_visibles %}<span class="tb-rol">{{ r | rol_label }}</span>{% if not loop.last %}<span class="sr-only">, </span>{% endif %}{% endfor %}</span>
+            <div class="tb-usuario-roles-grupo" role="group" aria-labelledby="cuenta-roles-titulo">
+                <span id="cuenta-roles-titulo">Mis roles</span>
+                <div class="tb-usuario-roles">
+                    {% for r in roles_visibles %}<span class="tb-rol">{{ r | rol_label }}</span>{% endfor %}
+                </div>
+            </div>
             {% endif %}
         </div>
         <fieldset class="tema-selector" id="tema-selector">

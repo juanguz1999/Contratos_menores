@@ -6,13 +6,13 @@ defineProps({ attention: { type: Object, required: true }, pending: Boolean });
 
 <template>
   <details class="dv-correction-thread" :open="pending">
-    <summary><span class="dv-chat-heading-icon" aria-hidden="true"><MessageSquare :size="17" /></span><span class="dv-chat-heading-copy"><strong>Observación y respuesta</strong><small>Seguimiento de la corrección</small></span><span class="dv-chat-version">v{{ attention.version }}<span aria-hidden="true">→</span>v{{ attention.version + 1 }}</span><ChevronDown :size="15" class="dv-chat-heading-chevron" aria-hidden="true" /></summary>
+    <summary><span class="dv-chat-heading-icon" aria-hidden="true"><MessageSquare :size="17" /></span><span class="dv-chat-heading-copy"><strong>Observación y respuesta</strong><small>Seguimiento de la corrección</small></span><span v-if="attention.version != null" class="dv-chat-version">v{{ attention.version }}<span aria-hidden="true">→</span>v{{ attention.version + 1 }}</span><ChevronDown :size="15" class="dv-chat-heading-chevron" aria-hidden="true" /></summary>
     <div class="dv-correction-thread__body">
-      <div class="dv-chat-divider">Revisión de la versión {{ attention.version }}</div>
+      <div v-if="attention.version != null" class="dv-chat-divider">Revisión de la versión {{ attention.version }}</div>
       <div class="dv-chat-message dv-chat-message--reviewer">
         <span class="dv-chat-avatar" aria-hidden="true">{{ attention.reviewer.trim().charAt(0).toUpperCase() }}</span>
         <div class="dv-chat-message__content">
-          <header><strong>{{ attention.reviewer }}</strong><small>Revisor</small></header>
+          <header><strong>{{ attention.reviewer }}</strong><small>{{ attention.reviewerRole || 'Revisor' }}</small></header>
           <article class="dv-correction-thread__observation">
             <span class="dv-chat-subject">{{ attention.fieldLabel }}</span>
             <p>{{ attention.observation }}</p>
@@ -22,12 +22,12 @@ defineProps({ attention: { type: Object, required: true }, pending: Boolean });
       <div class="dv-chat-message dv-chat-message--author">
         <span class="dv-chat-avatar" aria-hidden="true">{{ attention.author.trim().charAt(0).toUpperCase() }}</span>
         <div class="dv-chat-message__content">
-          <header><strong>{{ attention.author }}</strong><small>Elaborador</small></header>
+          <header><strong>{{ attention.author }}</strong><small>{{ attention.authorRole || 'Elaborador' }}</small></header>
           <article class="dv-correction-thread__response">
             <span v-if="attention.general" class="dv-chat-general">Respuesta a todas las observaciones</span>
             <p>{{ attention.response || 'No indicó una respuesta. Revisa los cambios en el documento.' }}</p>
           </article>
-          <footer><span>Versión {{ attention.version + 1 }} enviada</span><time v-if="attention.submitted">{{ attention.submitted }}</time></footer>
+          <footer><span v-if="attention.version != null">Versión {{ attention.version + 1 }} enviada</span><time v-if="attention.submitted">{{ attention.submitted }}</time></footer>
         </div>
       </div>
     </div>

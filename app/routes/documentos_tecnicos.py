@@ -6,7 +6,6 @@ import json
 import logging
 import secrets
 from dataclasses import asdict
-from datetime import timedelta
 from pathlib import Path
 
 from app.services import jefes_departamento, jefe_manual
@@ -27,6 +26,7 @@ from app.services import documentos_tecnicos as dt, expedientes_area, firma_orde
 from app.services.pdf import save_pdf_bytes
 from app.services import plantillas_tecnicas as pt
 from app.services import completado_ia_config
+from app.services import calendario_laboral
 from app.services import organizacion_creadores
 from app.services import editor_word, word_archivos, revision_tdr, avisos_ssoma, secciones_revision
 from fastapi.responses import FileResponse
@@ -512,7 +512,11 @@ def _guardar(request, background_tasks, db, usuario, form):
 @router.get("/documentos-tecnicos/{tid}", response_class=HTMLResponse)
 def detalle(tid: int, request: Request, db: Session = Depends(get_db)):
     usuario = permissions.require_login(request, db)
-    tdr = documento(db, tid, usuario)
+    tdr = _cargar_tdr(db, tid, usuario)
+    if not tdr.datos_json or dt.cargar(tdr.datos_json).get("_solo_anexos"):
+        # Los avisos antiguos pueden conservar el enlace del formulario
+        # estructurado. Un PDF tiene su detalle y controles en /tdr-eett/{id}.
+        return RedirectResponse(f"/tdr-eett/{tid}", status_code=303)
     from app.services import correccion_tdr_expediente
     codigo_visible = correccion_tdr_expediente.codigo_visible(db, tdr)
     version_visible = correccion_tdr_expediente.version_visible(db, tdr)
@@ -557,6 +561,7 @@ def detalle(tid: int, request: Request, db: Session = Depends(get_db)):
         codigo_visible=codigo_visible,
         version_visible=version_visible,
         secciones_lectura=secciones_lectura, campos_cortos=pt.CORTOS,
+        plazos_vista=calendario_laboral.etiquetas(pasos),
         campos=dt.campos_para(datos), etiquetas=secciones_revision.etiquetas(tdr.tipo_documento), tablas=pt.TABLAS, columnas_tablas={k:pt.columnas(k,tdr.tipo_documento) for k in pt.TABLAS}, tablas_fijas_lectura=pt.tablas_fijas_por_seccion(tdr.tipo_documento), pasos=pasos, turno=dt.paso_para_usuario(tdr, usuario), responsables_turno=responsables_turno, responsables_pasos=responsables_pasos, historial=historial,
         puede_editar=puede_editar(tdr, usuario), puede_revisar=dt.puede_revisar(tdr, usuario),
         puede_revisar_ia=(tdr.cargado_por_id == usuario.id or permissions.ADMIN in permissions.get_role_codes(usuario)
@@ -846,15 +851,8 @@ def ampliar(tid: int, request: Request, edicion: int = Form(...), dias: int = Fo
     if not 1 <= dias <= 365 or not motivo or len(motivo) > 2000:
         raise HTTPException(422, "Indique entre 1 y 365 días adicionales y el motivo (máximo 2000 caracteres).")
     try:
-        dt.reservar(db, tdr, edicion, ("PENDIENTE_VERIFICACION",))
-        paso = next((p for p in dt.pasos_vigentes(tdr) if p.estado == "PENDIENTE" and p.rol == rol), None)
-        if paso is None or paso.vence is None or paso.dias + dias > 365:
-            raise dt.ErrorDocumento("No hay un plazo activo ampliable o el total superaría 365 días.")
-        anterior = paso.vence
-        paso.vence += timedelta(days=dias)
-        paso.dias += dias
-        _auditar(request, db, usuario, tdr, "DOCUMENTO_PLAZO_AMPLIADO", f"{paso.rol}: {anterior.isoformat()} -> {paso.vence.isoformat()}. +{dias} días calendario. Motivo: {motivo}")
-        db.add(TdrFirmadoRevision(tdr_id=tid, version=tdr.version, accion="ANEXOS_ACTUALIZADOS", comentario=f"Ampliación de plazo {paso.rol}: +{dias} días calendario. {motivo}", usuario_id=usuario.id))
+        from app.services.calendario_laboral import ampliar as ampliar_plazo
+        ampliar_plazo(db, tdr, usuario, edicion, dias, motivo, rol)
         db.commit()
     except dt.ErrorDocumento as error:
         db.rollback()

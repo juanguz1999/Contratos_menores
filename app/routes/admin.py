@@ -26,12 +26,15 @@ from app.routes.web import _correo_aviso_html, ctx
 from app.services import firma_orden, flujos, sincronizacion_entra, avisos_ssoma, secciones_revision
 
 router = APIRouter(prefix="/admin", tags=["Administración"])
+from app.routes.calendario_laboral import router as calendario_laboral_router
+router.include_router(calendario_laboral_router)
 templates = Jinja2Templates(directory=str(Path(__file__).parents[1] / "templates"))
 settings = cfg()
 logger = logging.getLogger(__name__)
 
 ALLOWED_ROLES = {
     "USUARIO",
+    permissions.DASHBOARD,
     "ANALISTA_COMPRAS",
     "GERENTE_GENERAL",
     "ADMINISTRADOR",
@@ -643,11 +646,7 @@ def users(request: Request, db: Session = Depends(get_db)):
     ).all()
     priority = {code: index for index, code in enumerate(permissions.ROLE_PRIORITY)}
     role_catalog.sort(key=lambda role: (priority.get(role.codigo, len(priority)), role.nombre))
-    items = db.scalars(
-        select(Usuario)
-        .where(Usuario.roles.any(UsuarioRol.rol != permissions.USUARIO))
-        .order_by(Usuario.nombre_completo, Usuario.correo)
-    ).all()
+    items = db.scalars(select(Usuario).order_by(Usuario.nombre_completo, Usuario.correo)).all()
     return templates.TemplateResponse(
         "admin/usuarios.html",
         _context(
@@ -1198,7 +1197,7 @@ def configurar_rutas_revision(
             flash(request, f"{tipo}: agregue al menos una especialidad y no la repita.", "warning")
             return RedirectResponse("/admin/flujos#reglas-documentos", status_code=303)
         if any(not 1 <= dias <= 365 for _, dias in pasos):
-            flash(request, f"{tipo}: cada paso debe tener entre 1 y 365 días calendario.", "warning")
+            flash(request, f"{tipo}: cada paso debe tener entre 1 y 365 días hábiles.", "warning")
             return RedirectResponse("/admin/flujos#reglas-documentos", status_code=303)
     filas_anteriores = list(db.scalars(
         select(ConfiguracionRevisionPaso).where(ConfiguracionRevisionPaso.tipo.in_(("TDR", "EETT"))).order_by(

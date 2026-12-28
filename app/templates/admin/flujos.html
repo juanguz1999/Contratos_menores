@@ -5,6 +5,7 @@
 {% block content %}
 
 <div id="flujos-heading-vue"></div>
+<p><a class="btn secondary" href="/admin/calendario-laboral">Calendario laboral de Perú</a> · Los nuevos plazos de revisión se cuentan en días hábiles.</p>
 
 <section class="card fl-config-card" id="reglas-documentos" aria-labelledby="fl-revision-titulo">
     <div class="fl-config-head"><div><span class="ux-kicker">Documentos técnicos</span><h2 id="fl-revision-titulo">Especialidades que revisan en paralelo</h2><p>Se aplica por igual a TDR/EETT elaborados en la aplicación y subidos como PDF. Todas reciben el documento al mismo tiempo, cada una con su propio plazo. El documento pasa a firma cuando todas dan conformidad.</p></div></div>
@@ -18,7 +19,7 @@
             {% for paso in revision_documentos[tipo].pasos or [{'rol':'','dias':2}] %}
                 <div class="fl-ruta-fila">
                     <label>Especialidad<select name="rol_{{ tipo | lower }}" required><option value="">Seleccione una especialidad</option>{% for especialidad in especialidades_revision %}<option value="{{ especialidad.rol }}" {% if paso.rol == especialidad.rol %}selected{% endif %}>{{ especialidad.nombre }}</option>{% endfor %}</select></label>
-                    <label>Plazo propio (días calendario)<input type="number" name="dias_{{ tipo | lower }}_paso" min="1" max="365" value="{{ paso.dias }}" required></label>
+                    <label>Plazo propio (días hábiles)<input type="number" name="dias_{{ tipo | lower }}_paso" min="1" max="365" value="{{ paso.dias }}" required></label>
                     <button type="button" class="fl-btn quitar" data-fl-quitar aria-label="Quitar especialidad">Quitar</button>
                 </div>
             {% endfor %}

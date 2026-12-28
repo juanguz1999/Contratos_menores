@@ -56,3 +56,24 @@ class AprobacionesVue(BaseQA):
         location = urlsplit(response.headers['location'])
         self.assertEqual(location.path, '/login')
         self.assertEqual(parse_qs(location.query).get('next'), ['/aprobaciones'])
+
+
+def test_conversacion_vincula_cada_respuesta_con_su_devolucion():
+    from datetime import datetime
+
+    from app.models import HistorialEstado, RevisionAprobador
+    from app.services.conversaciones_aprobacion import conversaciones_aprobacion
+
+    devoluciones = [
+        RevisionAprobador(id=i, decision="DEVUELTO_CON_OBSERVACIONES",
+                          fecha_revision=datetime(2026, 12, i))
+        for i in (1, 3, 5)
+    ]
+    envios = [
+        HistorialEstado(id=i, estado_nuevo="PENDIENTE_APROBACION",
+                        fecha_cambio=datetime(2026, 12, i),
+                        comentario=f"Respuesta del analista: Cambio {i}")
+        for i in (2, 4)
+    ]
+    hilos = conversaciones_aprobacion(devoluciones[::-1], envios[::-1])
+    assert [(h.devolucion.id, h.respuesta) for h in hilos] == [(1, "Cambio 2"), (3, "Cambio 4")]

@@ -162,6 +162,10 @@ class EditorWordReal(BaseQA):
         changed = dict(self.datos, objetivo="Otro objetivo")
         with self.assertRaises(ValueError):
             word_archivos.preservar(data, changed)
+        restored_form = dict(data, objetivo="Objetivo restaurado desde formulario")
+        word_archivos.preservar(data, restored_form, descartar=True)
+        self.assertNotIn("_word_manual", restored_form)
+        self.assertIsNone(word_archivos.manual(restored_form))
         word_archivos.preservar(data, changed, descartar=True)
         self.assertNotIn("_word_manual", changed)
         self.assertEqual(word_archivos.manual(data), raw)

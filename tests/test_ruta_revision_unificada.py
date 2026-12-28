@@ -1,8 +1,10 @@
 """La misma ruta por especialidades rige los PDF subidos y los documentos elaborados."""
 
+import json
+
 from _qa_datos import BaseQA, firma_falsa
 
-from app.models import ConfiguracionRevisionPaso
+from app.models import ConfiguracionRevisionPaso, Notificacion, TdrAviso, TdrFirmado, UsuarioRol
 from app.services import documentos_tecnicos as dt, firma_digital
 
 
@@ -59,6 +61,47 @@ class RutaRevisionUnificada(BaseQA):
         self.assertEqual(presupuesto_primero.status_code, 303)
         self.assertEqual(self.leer_tdr(tid)["Estado"], "PENDIENTE_VERIFICACION")
 
+        self.compras_cl.post(f"/tdr-eett/{tid}/verificar", data={"decision": "CONFORME"})
+        self.assertEqual(self.leer_tdr(tid)["Estado"], "PENDIENTE_FIRMA")
+
+    def test_avisa_a_ssoma_y_compras_y_pdf_abre_desde_enlace_estructurado_antiguo(self):
+        self.autor.roles.append(UsuarioRol(rol="SSOMA"))
+        self.db.commit()
+        self.autor_cl = self.cliente(self.autor.correo)
+        self.db.query(ConfiguracionRevisionPaso).filter(
+            ConfiguracionRevisionPaso.tipo == "TDR"
+        ).delete(synchronize_session=False)
+        self.db.add_all([
+            ConfiguracionRevisionPaso(tipo="TDR", orden=1, rol="SSOMA", dias=2),
+            ConfiguracionRevisionPaso(tipo="TDR", orden=2, rol="ANALISTA_COMPRAS", dias=2),
+        ])
+        self.db.commit()
+
+        tid = self._subir()
+        self.db.expire_all()
+        avisos = self.db.query(Notificacion).filter(
+            Notificacion.usuario_id.in_((self.autor.id, self.compras.id)),
+            Notificacion.url == f"/tdr-eett/{tid}",
+        ).all()
+        self.assertEqual({aviso.usuario_id for aviso in avisos}, {self.autor.id, self.compras.id})
+        aviso_correo = self.db.query(TdrAviso).filter(
+            TdrAviso.tdr_id == tid, TdrAviso.clave.like("%revision-SSOMA")
+        ).one()
+        self.assertIn(self.autor.id, json.loads(aviso_correo.destinatarios)["usuario_ids"])
+
+        enlace_antiguo = self.compras_cl.get(f"/documentos-tecnicos/{tid}", follow_redirects=False)
+        self.assertEqual(enlace_antiguo.status_code, 303)
+        self.assertEqual(enlace_antiguo.headers["location"], f"/tdr-eett/{tid}")
+        detalle = self.compras_cl.get(enlace_antiguo.headers["location"])
+        self.assertEqual(detalle.status_code, 200)
+
+        respuesta = self.autor_cl.post(
+            f"/tdr-eett/{tid}/verificar", data={"decision": "CONFORME"}
+        )
+        self.assertEqual(respuesta.status_code, 303)
+        self.db.expire_all()
+        tdr = self.db.get(TdrFirmado, tid)
+        self.assertEqual([paso.estado for paso in dt.pasos_vigentes(tdr)], ["CONFORME", "PENDIENTE"])
         self.compras_cl.post(f"/tdr-eett/{tid}/verificar", data={"decision": "CONFORME"})
         self.assertEqual(self.leer_tdr(tid)["Estado"], "PENDIENTE_FIRMA")
 

@@ -14,7 +14,8 @@ const { result, error, modal, restored, busy, progress, start } = usePdfReview(t
 <template>
   <section class="tu-review" aria-labelledby="tdrf-ai-titulo">
     <div class="tu-review__heading"><Sparkles :size="21" aria-hidden="true" /><div><h4 id="tdrf-ai-titulo">Revisión previa del documento con IA</h4><p>Busca posibles contradicciones en el PDF. Es opcional: revise los hallazgos antes de corregir.</p></div></div>
-    <Button type="button" id="tdrf-ai-iniciar" :disabled="blocked || busy" severity="secondary" outlined @click="start"><Sparkles :size="16" aria-hidden="true" />{{ busy ? 'Revisando documento…' : 'Evaluar documento con IA' }}</Button>
+    <Button type="button" id="tdrf-ai-iniciar" class="tu-review__action" :class="{ 'is-busy': busy }" :disabled="!file || blocked || busy" @click="start"><Sparkles :size="18" aria-hidden="true" />{{ busy ? 'Revisando documento…' : 'Evaluar documento con IA' }}</Button>
+    <small v-if="!file" class="tu-review__hint">Seleccione primero el PDF para habilitar la revisión.</small>
     <div v-if="busy" class="tu-review__progress" role="status">
       <strong>Analizando el documento</strong><span>{{ result.total_bloques ? `Revisando ${result.bloques_revisados || 0} de ${result.total_bloques} partes del PDF…` : 'Preparando el PDF para analizarlo…' }}</span>
       <ProgressBar :value="progress" :showValue="false" aria-label="Avance de la revisión con IA" /><small>{{ progress }} % · Puede continuar en esta página mientras termina el análisis.</small>

@@ -78,6 +78,33 @@ class ExpedientesArea(BaseQA):
                                 data={"compania": "QA", "tdr_firmado_id": str(nuevo_tdr.id)})
         self.assertEqual(denegado.status_code, 403)
 
+    def test_area_no_puede_vincular_manualmente_pero_analista_si(self):
+        sufijo = secrets.token_hex(3).upper()
+        tdr = self.tdr(self.area, estado="CONFORME")
+        tdr.anexos_confirmados = True
+        self.db.commit()
+        requerimiento = {
+            "numero": f"QA{sufijo}", "compania": "QA", "estado": "AP",
+            "area": "Gerencia General", "tipo_documento_tecnico": "TDR",
+            "observacion": "Compra de equipos geológicos para exploración minera",
+        }
+        self.parchar(requerimientos, "_find_erp_requirement", lambda *a: requerimiento)
+        datos = {"compania": "QA", "tdr_firmado_id": str(tdr.id),
+                 "motivo_vinculacion": "El objeto se detalla en los anexos técnicos."}
+
+        respuesta_area = self.cliente(self.area.correo).post(
+            f"/requerimientos/{requerimiento['numero']}/crear-expediente", data=datos
+        )
+        self.assertEqual(respuesta_area.status_code, 403)
+
+        respuesta_analista = self.cliente(self.analista.correo).post(
+            f"/requerimientos/{requerimiento['numero']}/crear-expediente", data=datos
+        )
+        self.assertEqual(respuesta_analista.status_code, 303)
+        self.assertIsNotNone(self.sql(
+            "SELECT ExpedienteId FROM cm.Expediente WHERE RequisicionNumero=:numero",
+            numero=requerimiento["numero"],
+        ).first())
     def test_sin_area_spring_no_hay_acceso(self):
         self.parchar(expedientes_area, "area_activa", lambda _u: None)
         cliente = self.cliente(self.area.correo)
@@ -98,13 +125,24 @@ class ExpedientesArea(BaseQA):
         base = {"compania": "QA", "estado": "AP", "tipo_documento_tecnico": "TDR",
                 "observacion": tdr.denominacion, "fecha_aprobacion": "2026-12-01"}
         propio = {**base, "numero": f"QA{sufijo}1", "area": "Gerencia General"}
+        propio_sin_coincidencia = {
+            **base, "numero": f"QA{sufijo}3", "area": "Gerencia General",
+            "observacion": "Compra de equipos geológicos para exploración minera",
+        }
         ajeno = {**base, "numero": f"QA{sufijo}2", "area": "Gerencia Legal"}
-        self.parchar(requerimientos, "_requerimientos_filtrados", lambda _f: ([propio, ajeno], False))
+        self.parchar(requerimientos, "_requerimientos_filtrados",
+                     lambda _f: ([propio, ajeno, propio_sin_coincidencia], False))
         self.parchar(requerimientos.settings, "erp_enabled", True)
         pagina = self.cliente(self.area.correo).get("/requerimientos?year=todos")
         self.assertEqual(pagina.status_code, 200)
         self.assertIn(propio["numero"], pagina.text)
         self.assertNotIn(ajeno["numero"], pagina.text)
         estado = json.loads(pagina.text.split("data-state='", 1)[1].split("'", 1)[0])
-        self.assertEqual(len(estado["items"]), 1)
-        self.assertIn(tdr.id, [opcion["id"] for opcion in estado["items"][0]["tdrsArea"]])
+        self.assertEqual(len(estado["items"]), 2)
+        sin_coincidencia = next(item for item in estado["items"]
+                                if item["numero"] == propio_sin_coincidencia["numero"])
+        self.assertEqual(sin_coincidencia["tdrsArea"], [])
+        self.assertFalse(sin_coincidencia["manualAllowed"])
+        sugerido = next(item for item in estado["items"] if item["numero"] == propio["numero"])
+        self.assertIn(tdr.id, [opcion["id"] for opcion in sugerido["tdrsArea"]])
+        self.assertTrue(sugerido["tdrsArea"][0]["sugerido"])

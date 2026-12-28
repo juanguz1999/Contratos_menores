@@ -9,9 +9,18 @@
         <p>Busque una persona para revisar sus roles o agregue a alguien del directorio de Microsoft 365.</p>
     </div>
     <nav class="usuarios-atajos" aria-label="Secciones de usuarios y roles">
+        <a href="#acceso-dashboard">Acceso al dashboard</a>
         <a href="#personas-con-roles">Buscar usuario</a>
         <a href="#asignar-roles" onclick="document.getElementById('asignar-roles').open=true">Agregar persona</a>
     </nav>
+</section>
+<section class="card usuarios-dashboard-acceso" id="acceso-dashboard" aria-labelledby="acceso-dashboard-titulo">
+    <div>
+        <span class="usuarios-kicker">Permiso individual</span>
+        <h2 id="acceso-dashboard-titulo">Acceso al dashboard institucional</h2>
+        <p>El administrador tiene acceso. Para concederlo a otra persona, busque su cuenta y marque <strong>Dashboard institucional</strong> en Editar roles. Para retirarlo, desmarque el permiso y guarde.</p>
+    </div>
+    <a class="btn secondary sm" href="#personas-con-roles">Elegir personas</a>
 </section>
 <div class="usuarios-contexto">
     <p><b>Roles</b> define qué puede hacer cada persona. <b>Flujos</b> define en qué orden revisa, aprueba o firma.</p>
@@ -26,6 +35,7 @@
     <summary>¿Qué hace cada rol?</summary>
     <ul class="roles-ayuda-lista">
         <li><b>{{ 'ADMINISTRADOR' | rol_label }}</b>: configura usuarios, flujos y asignaciones. Se concede desde el App Role <code>admin.cm</code> en Microsoft Entra ID.</li>
+        <li><b>{{ 'DASHBOARD_INSTITUCIONAL' | rol_label }}</b>: permite consultar el dashboard institucional y sus indicadores de expedientes y requerimientos.</li>
         <li><b>{{ 'ANALISTA_COMPRAS' | rol_label }}</b>: verifica los TDR/EETT, genera expedientes, invita a cotizar a los proveedores y registra la selección y la orden.</li>
         <li><b>{{ 'GERENTE_GENERAL' | rol_label }}</b>: consulta expedientes y documentos institucionales. Su participación en una aprobación se define por separado en Flujos de aprobación.</li>
         <li><b>{{ 'JEFE_LOGISTICA' | rol_label }}</b>: firma digitalmente la orden de servicio después del analista, desde Órdenes por firmar.</li>
@@ -165,6 +175,11 @@
 #guardar-roles:disabled { opacity: .5; cursor: not-allowed; }
 @media (max-width: 1050px) { .usuarios-hero { grid-template-columns: 1fr; align-items: start; } .usuarios-atajos { flex-wrap: wrap; } }
 @media (max-width: 680px) { .usuarios-hero { padding: 20px; } .usuarios-atajos { display: grid; } .usuarios-contexto { align-items: flex-start; flex-direction: column; } .usuarios-contexto div { flex-wrap: wrap; white-space: normal; } .usuarios-form-grid { grid-template-columns: 1fr; } .usuarios-role-grid { grid-template-columns: 1fr; } .usuarios-form-footer { align-items: stretch; flex-direction: column; } }
+.usuarios-dashboard-acceso { display:flex; align-items:center; justify-content:space-between; gap:20px; padding:20px 24px; margin:18px 0; scroll-margin-top:24px; border:1px solid var(--c-border); }
+.usuarios-dashboard-acceso h2 { margin:4px 0 5px; font-size:19px; }
+.usuarios-dashboard-acceso p { margin:0; max-width:760px; color:var(--c-muted); font-size:13px; line-height:1.5; }
+.usuarios-dashboard-acceso .btn { flex:none; }
+@media (max-width:680px) { .usuarios-dashboard-acceso { align-items:flex-start; flex-direction:column; } }
 #usuarios-tabla .role-checkbox { white-space: normal; }
 .usuarios-entra-admin { display: inline-flex; align-items: center; gap: 6px; width: max-content; margin: 0 0 8px; padding: 6px 9px; border: 1px solid color-mix(in srgb, var(--c-brand-text) 45%, var(--c-border)); border-radius: 999px; color: var(--c-brand-text); background: color-mix(in srgb, var(--c-brand-text) 9%, var(--c-surface)); font-size: 11px; font-weight: 800; }
 .usuarios-entra-admin > span { font-size: 8px; }

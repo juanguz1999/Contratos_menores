@@ -28,7 +28,7 @@ onMounted(async () => {
   <section class="card card-detail exp-docs-vista exp-docs-vue" :id="state.sectionId" data-tour="exp-documentos">
     <span v-if="state.annexAnchor" id="anexos-aprobacion" />
     <div class="cardhead">
-      <div><span class="eyebrow">DOCUMENTOS DEL EXPEDIENTE</span><h3>Documentos del requerimiento</h3><p>Seleccione un archivo para revisarlo sin salir del expediente.</p></div>
+      <div><h3>Documentos del requerimiento</h3><p>Seleccione un archivo para revisarlo sin salir del expediente.</p></div>
       <span class="doc-badge" :class="state.type.toLowerCase()">{{ state.type === 'DOCUMENTO_TECNICO' ? 'DOC. TÉCNICO' : state.type }}</span>
     </div>
     <div class="exp-docs-vue__list" role="group" aria-label="Documentos disponibles">

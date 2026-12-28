@@ -1,5 +1,6 @@
 """Lectura por área del creador y permisos previos; creación vinculada a Spring."""
 
+from dataclasses import dataclass
 from sqlalchemy.orm import Session
 
 from app import areas, permissions
@@ -7,6 +8,30 @@ from app.domain.acceso_expedientes import AlcanceLectura, clave_departamento, mi
 from app.models import Expediente, TdrFirmado, Usuario
 from app.repositories import expedientes_visibles
 from app.services import organizacion_creadores
+from app.services import emparejar_tdr
+
+
+@dataclass(frozen=True)
+class DecisionVinculacion:
+    """Resultado de autorizar un TDR automático o una vinculación manual."""
+
+    permitida: bool
+    automatica: bool
+
+
+def evaluar_vinculacion(usuario: Usuario, requerimiento: dict, tdr: TdrFirmado,
+                        disponibles: list[TdrFirmado]) -> DecisionVinculacion:
+    sugerencia = emparejar_tdr.sugerido(requerimiento, disponibles)
+    automatica = sugerencia is not None and sugerencia.id == tdr.id
+    roles = permissions.get_role_codes(usuario)
+    area_valida = not es_usuario_area(usuario) or puede_crear(
+        usuario, emparejar_tdr.area_req(requerimiento), tdr
+    )
+    puede_vincular_manual = permissions.ANALISTA in roles
+    return DecisionVinculacion(
+        permitida=area_valida and (automatica or puede_vincular_manual),
+        automatica=automatica,
+    )
 
 
 def es_usuario_area(usuario: Usuario) -> bool:

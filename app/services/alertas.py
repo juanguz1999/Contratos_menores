@@ -49,6 +49,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app import permissions
 from app.config import cfg
+from app.domain.calendario_laboral import CalendarioLaboral
 from app.models import (
     Auditoria,
     CriterioEvaluacion,
@@ -68,6 +69,10 @@ _ORDEN_GRAVEDAD = {"danger": 0, "warning": 1}
 
 def _dias(n: int) -> str:
     return f"{n} día" if n == 1 else f"{n} días"
+
+
+def _dias_revision(n: int, habiles: bool) -> str:
+    return _dias(n) + ((" hábil" if n == 1 else " hábiles") if habiles else "")
 
 
 def _gravedad(dias: int, umbral: int) -> str:
@@ -90,6 +95,7 @@ class DatosAlertas:
     subsanaciones: list[dict[str, Any]] = field(default_factory=list)
     tdrs: list[dict[str, Any]] = field(default_factory=list)
     secuencia_tdr: list[Usuario] = field(default_factory=list)
+    calendario: CalendarioLaboral = field(default_factory=CalendarioLaboral)
 
 
 def _max_por_expediente(db: Session, columna_id, columna_fecha, ids: list[int], *condiciones) -> dict[int, datetime]:
@@ -118,7 +124,8 @@ def cargar_datos(db: Session, ahora: Optional[datetime] = None) -> DatosAlertas:
     settings = cfg()
     ahora = ahora or datetime.now()
     hoy = ahora.date()
-    datos = DatosAlertas(hoy=hoy)
+    from app.services.calendario_laboral import calendario
+    datos = DatosAlertas(hoy=hoy, calendario=calendario(db, datetime(2024, 1, 1)))
     n_detenido = settings.alerta_dias_detenido
     n_aprobacion = settings.alerta_dias_aprobacion
     n_subsanacion = settings.alerta_dias_subsanacion
@@ -256,6 +263,10 @@ def cargar_datos(db: Session, ahora: Optional[datetime] = None) -> DatosAlertas:
         if not fechas:
             continue
         dias = (hoy - min(fechas).date()).days if pendientes else (hoy - max(fechas).date()).days
+        habiles = bool(pendientes) and all(p.tipo_plazo == "HABILES_PE" for p in pendientes)
+        if habiles:
+            dias = datos.calendario.transcurridos(min(fechas).date(), hoy)
+        dias_texto = _dias_revision(dias, habiles)
         if dias < n_aprobacion:
             continue
         datos.tdrs.append({
@@ -269,9 +280,9 @@ def cargar_datos(db: Session, ahora: Optional[datetime] = None) -> DatosAlertas:
             "umbral": n_aprobacion,
             "hoy": hoy,
             "titulo": f"{tdr.codigo} por verificar",
-            "detalle": f"{tdr.tipo_documento} pendiente de verificación hace {_dias(dias)}.",
-            "marca": f"Por verificar hace {_dias(dias)}",
-            "dias_texto": _dias(dias),
+            "detalle": f"{tdr.tipo_documento} pendiente de verificación hace {dias_texto}.",
+            "marca": f"Por verificar hace {dias_texto}",
+            "dias_texto": dias_texto,
             "url": f"/tdr-eett/{tdr.id}",
         })
     return datos
@@ -317,12 +328,16 @@ def alertas_de_usuario(datos: DatosAlertas, usuario: Usuario) -> list[dict[str, 
         paso = dt.paso_para_usuario(alerta["tdr"], usuario) if revisor else None
         if paso and paso.inicio:
             dias = (alerta["hoy"] - paso.inicio.date()).days
+            habiles = paso.tipo_plazo == "HABILES_PE"
+            if habiles:
+                dias = datos.calendario.transcurridos(paso.inicio.date(), alerta["hoy"])
+            dias_texto = _dias_revision(dias, habiles)
             if dias < alerta["umbral"]:
                 continue
             elegidas.append({**alerta, "dias": dias,
                 "gravedad": _gravedad(dias, alerta["umbral"]),
-                "detalle": f"{alerta['tdr'].tipo_documento} pendiente de su especialidad hace {_dias(dias)}.",
-                "marca": f"Por verificar hace {_dias(dias)}"})
+                "detalle": f"{alerta['tdr'].tipo_documento} pendiente de su especialidad hace {dias_texto}.",
+                "marca": f"Por verificar hace {dias_texto}", "dias_texto": dias_texto})
         else:
             elegidas.append(alerta)
 

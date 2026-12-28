@@ -18,7 +18,7 @@ from typing import Any
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.enum.text import WD_ALIGN_PARAGRAPH
-from docx.shared import Pt
+from docx.shared import Pt, RGBColor
 from docxtpl import DocxTemplate, RichText
 from app.services.tdr.word_lists import WordLists, linea_lista
 from docx.text.paragraph import Paragraph
@@ -75,6 +75,7 @@ MARKER_BIENES = "___BIENES___"
 FONT_NAME = "Arial"
 FONT_SIZE = 19  # 9.5pt en half-points
 FONT_SIZE_STR = "19"
+TEXT_COLOR = "000000"
 
 
 def limpiar_nombre_archivo(texto: str, max_len: int = 30) -> str:
@@ -98,10 +99,10 @@ def _agregar_linea_richtext(rt: RichText, linea: str, es_primera: bool) -> None:
     linea = prefijo + contenido
     formato = re.match(r"^\[\[p:([a-z0-9;,=.]+)\]\]", linea)
     if formato:
-        rt.add(formato.group(0), font=FONT_NAME, size=FONT_SIZE)
+        rt.add(formato.group(0), font=FONT_NAME, size=FONT_SIZE, color=TEXT_COLOR)
         linea = linea[formato.end():]
     if linea.startswith("\t"):
-        rt.add("\t", font=FONT_NAME, size=FONT_SIZE)
+        rt.add("\t", font=FONT_NAME, size=FONT_SIZE, color=TEXT_COLOR)
         linea = linea.lstrip("\t")
     if linea.startswith("## "):
         _agregar_fragmentos(rt, linea[3:], bold=True)
@@ -115,13 +116,13 @@ def _agregar_linea_richtext(rt: RichText, linea: str, es_primera: bool) -> None:
     if is_bullet:
         simbolo = "- " if linea.startswith("- ") else "•  "
         linea = re.sub(r"^[-•]\s*", "", linea)
-        rt.add(simbolo, font=FONT_NAME, size=FONT_SIZE)
+        rt.add(simbolo, font=FONT_NAME, size=FONT_SIZE, color=TEXT_COLOR)
 
     # El marcador numerado también va en negrita si todo el elemento lo está.
     numero_negrita = re.match(r"^(\d+\.\s+)\*\*(.+)\*\*$", linea)
     if numero_negrita:
-        rt.add(numero_negrita.group(1), bold=True, font=FONT_NAME, size=FONT_SIZE)
-        rt.add(numero_negrita.group(2), bold=True, font=FONT_NAME, size=FONT_SIZE)
+        rt.add(numero_negrita.group(1), bold=True, font=FONT_NAME, size=FONT_SIZE, color=TEXT_COLOR)
+        rt.add(numero_negrita.group(2), bold=True, font=FONT_NAME, size=FONT_SIZE, color=TEXT_COLOR)
         return
 
     # Formato limitado del editor: negritas **texto** y listas numeradas.
@@ -130,12 +131,12 @@ def _agregar_linea_richtext(rt: RichText, linea: str, es_primera: bool) -> None:
         return
 
     if re.match(r"^\d+\.\d+(\.\d+)?\s+", linea):
-        rt.add(linea, bold=True, font=FONT_NAME, size=FONT_SIZE)
+        rt.add(linea, bold=True, font=FONT_NAME, size=FONT_SIZE, color=TEXT_COLOR)
         return
 
     m_inciso_solo = re.match(r"^([a-z]\)\s*)(\w+)$", linea)
     if m_inciso_solo:
-        rt.add(linea, bold=True, font=FONT_NAME, size=FONT_SIZE)
+        rt.add(linea, bold=True, font=FONT_NAME, size=FONT_SIZE, color=TEXT_COLOR)
         return
 
     patrones = [r"^(\d+\.\s*)(.+?:\s)(.*)", r"^([a-z]\)\s*)(.+?:\s)(.*)", r"^(.+?:\s)(.*)"]
@@ -144,15 +145,15 @@ def _agregar_linea_richtext(rt: RichText, linea: str, es_primera: bool) -> None:
         if m:
             g = m.groups()
             if len(g) == 3:
-                rt.add(g[0], font=FONT_NAME, size=FONT_SIZE)
-                rt.add(g[1], bold=True, font=FONT_NAME, size=FONT_SIZE)
-                rt.add(g[2], font=FONT_NAME, size=FONT_SIZE)
+                rt.add(g[0], font=FONT_NAME, size=FONT_SIZE, color=TEXT_COLOR)
+                rt.add(g[1], bold=True, font=FONT_NAME, size=FONT_SIZE, color=TEXT_COLOR)
+                rt.add(g[2], font=FONT_NAME, size=FONT_SIZE, color=TEXT_COLOR)
             else:
-                rt.add(g[0], bold=True, font=FONT_NAME, size=FONT_SIZE)
-                rt.add(g[1], font=FONT_NAME, size=FONT_SIZE)
+                rt.add(g[0], bold=True, font=FONT_NAME, size=FONT_SIZE, color=TEXT_COLOR)
+                rt.add(g[1], font=FONT_NAME, size=FONT_SIZE, color=TEXT_COLOR)
             return
 
-    rt.add(linea, font=FONT_NAME, size=FONT_SIZE)
+    rt.add(linea, font=FONT_NAME, size=FONT_SIZE, color=TEXT_COLOR)
 
 
 def _agregar_fragmentos(rt: RichText, linea: str, bold: bool = False) -> None:
@@ -161,7 +162,7 @@ def _agregar_fragmentos(rt: RichText, linea: str, bold: bool = False) -> None:
             continue
         marcado = fragmento.startswith("**") and fragmento.endswith("**")
         rt.add(fragmento[2:-2] if marcado else fragmento,
-               bold=bold or marcado, font=FONT_NAME, size=FONT_SIZE)
+               bold=bold or marcado, font=FONT_NAME, size=FONT_SIZE, color=TEXT_COLOR)
 
 
 def _texto_a_richtext(texto: Any) -> RichText:
@@ -171,7 +172,7 @@ def _texto_a_richtext(texto: Any) -> RichText:
         return rt
     lineas = texto.split("\n")
     if not lineas:
-        rt.add(texto, font=FONT_NAME, size=FONT_SIZE)
+        rt.add(texto, font=FONT_NAME, size=FONT_SIZE, color=TEXT_COLOR)
         return rt
     for idx, linea in enumerate(lineas):
         _agregar_linea_richtext(rt, linea.rstrip(), es_primera=(idx == 0))
@@ -186,6 +187,8 @@ def _aplicar_formatos_parrafo(doc) -> None:
 
     def visitar(paragraph):
         runs = paragraph.runs
+        for run in runs:
+            run.font.color.rgb = RGBColor.from_string(TEXT_COLOR)
         completo = "".join(run.text for run in runs)
         marcadores = list(patron.finditer(completo))
         if not marcadores:
@@ -247,6 +250,9 @@ def _crear_run_arial(valor: Any):
     rfont.set(qn("w:hAnsi"), FONT_NAME)
     rfont.set(qn("w:cs"), FONT_NAME)
     rpr.append(rfont)
+    rcolor = OxmlElement("w:color")
+    rcolor.set(qn("w:val"), TEXT_COLOR)
+    rpr.append(rcolor)
     rsz = OxmlElement("w:sz")
     rsz.set(qn("w:val"), FONT_SIZE_STR)
     rpr.append(rsz)

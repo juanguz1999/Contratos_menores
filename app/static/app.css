@@ -1774,13 +1774,13 @@ a.lt-bloqueo-link:hover { text-decoration: underline; }
 /* Próximo paso: el color del borde dice a quién le toca */
 .exp-header .next-step {
     display: flex; align-items: center; gap: 12px 20px; flex-wrap: wrap; padding: 14px 16px;
-    border-radius: var(--r-md, 10px); border: 1px solid var(--c-border); border-left: 4px solid var(--info-fg);
+    border-radius: var(--r-md, 10px); border: 1px solid var(--c-border);
     background: var(--c-surface-2);
 }
-.exp-header .next-step.warning { border-color: var(--warning-bd); border-left-color: var(--warning-fg); background: var(--warning-bg); }
-.exp-header .next-step.danger { border-color: var(--danger-bd); border-left-color: var(--danger-fg); background: var(--danger-bg); }
-.exp-header .next-step.success { border-color: var(--success-bd); border-left-color: var(--success-fg); background: var(--success-bg); }
-.exp-header .next-step.mine { border-color: var(--success-bd); border-left-color: var(--brand-600); background: var(--brand-50); }
+.exp-header .next-step.warning { border-color: var(--warning-bd); background: var(--warning-bg); }
+.exp-header .next-step.danger { border-color: var(--danger-bd); background: var(--danger-bg); }
+.exp-header .next-step.success { border-color: var(--success-bd); background: var(--success-bg); }
+.exp-header .next-step.mine { border-color: var(--success-bd); background: var(--brand-50); }
 .next-step-body { flex: 1 1 320px; min-width: 0; }
 .next-step-label { display: block; margin-bottom: 2px; font-size: 12.5px; font-weight: 600; color: var(--c-muted); }
 .next-step.mine .next-step-label { color: var(--c-brand-text); }
@@ -3611,6 +3611,16 @@ main > header { padding: 24px 0 20px; }
 .tb-usuario-cab b { overflow: hidden; color: var(--c-text); font-size: var(--fs-base); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .tb-usuario-cab small { overflow: hidden; color: var(--c-muted); font-size: var(--fs-xs); text-overflow: ellipsis; white-space: nowrap; }
 .tb-usuario-roles { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.tb-usuario-roles-grupo { margin-top: 10px; }
+.tb-usuario-roles-grupo > span { font-size: var(--fs-xs); font-weight: 650; color: var(--c-muted); }
+.riel-perfil-roles { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; margin-top: 3px; }
+.riel-perfil-txt .riel-perfil-roles small {
+    padding: 2px 5px;
+    border: 1px solid currentColor;
+    border-radius: 5px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
 .tb-rol { display: inline-flex; padding: 2px 8px; border-radius: var(--r-pill); background: var(--neutral-bg); color: var(--neutral-fg); font-size: var(--fs-xs); font-weight: 600; }
 .riel-flyout a.tb-salir, .riel-flyout a.tb-salir svg { color: var(--danger-fg); }
 .riel-flyout a.tb-salir:hover { background: var(--danger-bg); }

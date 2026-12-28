@@ -30,10 +30,10 @@ async function expandPdf(viewer, url) {
 </script>
 
 <template>
-  <section v-if="s.waitingSpring" id="seccion-ficha" class="card card-detail exp-budget"><header class="exp-budget__head"><div class="exp-budget__icon"><CalendarDays :size="23" aria-hidden="true" /></div><div><span class="eyebrow">FICHA PRESUPUESTAL</span><h2>Ficha aún no disponible</h2><p>Esperando la cotización aprobada y el cronograma de SPRING. La ficha aparecerá aquí cuando estén listos.</p></div></header></section>
+  <section v-if="s.waitingSpring" id="seccion-ficha" class="card card-detail exp-budget"><header class="exp-budget__head"><div class="exp-budget__icon"><CalendarDays :size="23" aria-hidden="true" /></div><div><h2>Ficha aún no disponible</h2><p>Esperando la cotización aprobada y el cronograma de SPRING. La ficha aparecerá aquí cuando estén listos.</p></div></header></section>
   <section v-else-if="!s.visible" id="seccion-ficha" class="card card-detail exp-budget"><div class="exp-budget__empty"><CalendarDays :size="25" aria-hidden="true" /><div><h2>Ficha presupuestal</h2><p>Esta etapa estará disponible después de seleccionar al proveedor.</p></div></div></section>
   <section v-else id="seccion-ficha" class="card card-detail exp-budget">
-    <header class="exp-budget__head"><div class="exp-budget__icon"><FileText :size="23" aria-hidden="true" /></div><div><span class="eyebrow">FICHA PRESUPUESTAL</span><h2>Autorización de la contratación</h2><p>Consulte los datos de SPRING y el estado de aprobación de la ficha.</p></div></header>
+    <header class="exp-budget__head"><div class="exp-budget__icon"><FileText :size="23" aria-hidden="true" /></div><div><h2>Autorización de la contratación</h2><p>Consulte los datos de SPRING y el estado de aprobación de la ficha.</p></div></header>
     <template v-if="s.sheet">
       <div class="exp-budget__status" :class="{ 'exp-budget__status--observed': s.sheet.state === 'OBSERVADA' }">
         <div v-if="s.sheet.state === 'OBSERVADA'" class="exp-budget__status-icon"><CircleAlert :size="21" aria-hidden="true" /></div>
@@ -51,7 +51,7 @@ async function expandPdf(viewer, url) {
       </div>
       <div class="exp-budget__workspace exp-budget__workspace--review exp-budget__workspace--sign-only">
         <aside v-if="s.signatures.length" id="seccion-firma-ficha" class="exp-budget__signatures">
-          <div class="exp-budget__section-head"><div><span class="eyebrow">RUTA DE FIRMA</span><h3>Quién firma la ficha</h3></div><span class="exp-budget__progress">{{ s.signatures.filter(step => step.signed).length }} de {{ s.signatures.length }} firmas</span></div>
+          <div class="exp-budget__section-head"><div><h3>Quién firma la ficha</h3></div><span class="exp-budget__progress">{{ s.signatures.filter(step => step.signed).length }} de {{ s.signatures.length }} firmas</span></div>
           <p v-if="s.springBlock" class="alert-box warning">{{ s.springBlock }}</p>
           <p v-else-if="s.signatures.every(step => step.signed)">La revisión y las firmas terminaron. La ficha está lista para continuar con la orden.</p>
           <p v-else>El revisor ya dio su conformidad. Las firmas se realizan en el orden indicado.</p>

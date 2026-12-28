@@ -10,7 +10,7 @@ import pytest
 
 from app.integrations.docx_serialization import guardar_documento, clonar_plantilla_publica
 from app.services import plantillas_tecnicas as pt
-from app.services.tdr import word_layout_checks
+from app.services.tdr import docx_builder, word_layout_checks
 
 
 @pytest.mark.parametrize('tipo', ['TDR', 'EETT'])
@@ -42,6 +42,21 @@ def test_plantilla_preparada_devuelve_buffers_independientes():
     expected = first.getvalue()
     first.write(b'cambio local sintetico')
     assert pt._plantilla_para_render('TDR').getvalue() == expected
+
+
+def test_textos_dinamicos_de_plantilla_se_generan_en_negro():
+    contexto = docx_builder._preparar_contexto({
+        'denominacion': 'Texto sintético',
+        'objetivo': 'Objetivo sintético',
+    })
+    assert contexto['denominacion'] == 'Texto sintético'
+    assert 'w:color w:val="000000"' in contexto['objetivo'].xml
+    doc = Document()
+    run = doc.add_paragraph(contexto['denominacion']).runs[0]
+    from docx.shared import RGBColor
+    run.font.color.rgb = RGBColor(0, 0, 255)
+    docx_builder._aplicar_formatos_parrafo(doc)
+    assert str(run.font.color.rgb) == '000000'
 
 
 def test_clones_no_comparten_documento_ni_relaciones():

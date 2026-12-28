@@ -268,13 +268,7 @@
             estado.textContent = error.message;
         }
     });
-    if (!archivo.files.length) {
-        fetch('/tdr-eett/revision-ia-previa/ultima', {credentials: 'same-origin', cache: 'no-store'})
-            .then(respuestaJson)
-            .then(data => {
-                if (archivo.files.length || data.estado === 'SIN_REVISION' || !data.token) return;
-                consultar(data.token, revision, true);
-            })
-            .catch(() => {});
-    }
+    // Una revisión previa solo corresponde al PDF que la originó. El formulario
+    // no conserva ese archivo al recargar, por lo que restaurarla puede mostrar
+    // hallazgos ajenos al documento que el usuario acaba de seleccionar.
 })();

@@ -47,7 +47,7 @@ CAMPOS_ANTERIORES = (
 CAMPOS = pt.CAMPOS
 ETIQUETAS = {k: etiqueta for k, etiqueta, _, _ in CAMPOS_ANTERIORES}
 ETIQUETAS.update(pt.ETIQUETAS)
-ETIQUETAS.update(tipo="Tipo de documento", referidos="Proveedores referidos", dias="Días calendario por revisión", revisar_ssoma="Revisión SSOMA", copia_ssoma="Copia de OS a SSOMA")
+ETIQUETAS.update(tipo="Tipo de documento", referidos="Proveedores referidos", dias="Días hábiles por revisión", revisar_ssoma="Revisión SSOMA", copia_ssoma="Copia de OS a SSOMA")
 
 
 class ErrorDocumento(ValueError):
@@ -122,7 +122,7 @@ def recoger(form, *, completo=False):
         if not 1 <= dias <= 365:
             raise ValueError()
     except ValueError:
-        raise ErrorDocumento("Seleccione entre 1 y 365 días calendario.", "dias") from None
+        raise ErrorDocumento("Seleccione entre 1 y 365 días hábiles.", "dias") from None
     datos["dias"] = dias
     datos["revisar_ssoma"] = tipo == "TDR" or str(form.get("revisar_ssoma") or "") == "1"
     datos["copia_ssoma"] = str(form.get("copia_ssoma") or "") == "1"
@@ -220,9 +220,7 @@ def actual(tdr):
 def paso_para_usuario(tdr, usuario):
     """Paso pendiente que el usuario puede resolver en la ronda vigente."""
     aprobadores = {p.usuario_id for p in pasos_vigentes(tdr) if p.estado in ("CONFORME", "OBSERVADO")}
-    if tdr.estado != "PENDIENTE_VERIFICACION" or not usuario.activo or (
-        usuario.id == tdr.cargado_por_id or usuario.id in aprobadores
-    ):
+    if tdr.estado != "PENDIENTE_VERIFICACION" or not usuario.activo or usuario.id in aprobadores:
         return None
     roles = permissions.get_role_codes(usuario)
     return next((p for p in pasos_vigentes(tdr) if p.estado == "PENDIENTE" and p.rol in roles
@@ -268,6 +266,7 @@ def progreso(tdr):
 
 def preparar_pasos(db, tdr, datos):
     from app.services import flujos
+    from app.services.calendario_laboral import vencimiento
     # Una correccion adopta la configuracion vigente. Los pasos de versiones
     # anteriores permanecen asociados al documento como evidencia historica.
     ruta = flujos.ruta_revision(db, tdr.tipo_documento)
@@ -279,12 +278,14 @@ def preparar_pasos(db, tdr, datos):
         rol, dias = configurado["rol"], configurado["dias"]
         inicio = ahora()
         tdr.revision_pasos.append(TdrRevisionPaso(version=tdr.version, orden=numero, rol=rol, dias=dias,
-            estado="PENDIENTE", inicio=inicio, vence=inicio + timedelta(days=dias) if inicio else None))
+            tipo_plazo="HABILES_PE", estado="PENDIENTE", inicio=inicio,
+            vence=vencimiento(db, inicio, dias) if inicio else None))
 
 
 def actualizar_ruta_en_revision(db, tipo, ruta, actor_id):
     """Conserva decisiones e historial; los roles nuevos quedan pendientes en otra RutaVersion."""
     from app.services import avisos_ssoma
+    from app.services.calendario_laboral import vencimiento
 
     documentos = list(db.scalars(
         select(TdrFirmado)
@@ -309,6 +310,8 @@ def actualizar_ruta_en_revision(db, tipo, ruta, actor_id):
                 orden=orden,
                 rol=configurado["rol"],
                 dias=configurado["dias"],
+                tipo_plazo=anterior.tipo_plazo if anterior else "HABILES_PE",
+                dias_habiles_extra=anterior.dias_habiles_extra if anterior else 0,
                 estado=anterior.estado if anterior else "PENDIENTE",
                 usuario_id=anterior.usuario_id if anterior else None,
                 fecha=anterior.fecha if anterior else None,
@@ -318,13 +321,10 @@ def actualizar_ruta_en_revision(db, tipo, ruta, actor_id):
         pendientes = [p for p in nuevos if p.estado == "PENDIENTE"]
         for pendiente in pendientes:
             pendiente.inicio = momento
-            pendiente.vence = momento + timedelta(days=pendiente.dias)
+            pendiente.vence = vencimiento(db, momento, pendiente.dias)
         tdr.revision_pasos.extend(nuevos)
         avisos_ssoma.conservar_ruta(db, tdr, max((p.ruta_version or 1 for p in anteriores), default=0), nueva_version)
-        db.add(TdrFirmadoRevision(
-            tdr_id=tdr.id,
-            version=tdr.version,
-            accion="RUTA_ACTUALIZADA",
+        db.add(TdrFirmadoRevision(tdr_id=tdr.id, version=tdr.version, accion="RUTA_ACTUALIZADA",
             comentario=(
                 f"Ruta de revision actualizada a la version {nueva_version}: "
                 + " -> ".join(p.rol for p in nuevos)
@@ -389,11 +389,10 @@ def encolar_aviso(db, tdr, evento, mensaje, *, rol=None, usuario_id=None, cuerpo
     clave = f"tdr:{tdr.id}:v{tdr.version}:e{tdr.edicion}:{evento}"
     if db.scalar(select(TdrAviso.id).where(TdrAviso.clave == clave)):
         return
-    excluir = tdr.cargado_por_id if rol and not evento.startswith("os:") else None
     usuarios = _usuarios_para_aviso(db, rol, usuario_id)
     es_turno_revision = bool(rol and tdr.estado == "PENDIENTE_VERIFICACION" and
         (evento.startswith("revision") or evento.startswith("ruta-")))
-    destinatarios_ids = sorted({u.id for u in usuarios if u.id != excluir and
+    destinatarios_ids = sorted({u.id for u in usuarios if
         ((rol and rol in permissions.get_role_codes(u)) or u.id == usuario_id) and
         (not es_turno_revision or (paso_para_usuario(tdr, u) is not None
                                   and paso_para_usuario(tdr, u).rol == rol))})
@@ -404,7 +403,7 @@ def encolar_aviso(db, tdr, evento, mensaje, *, rol=None, usuario_id=None, cuerpo
             mensaje=(tdr.denominacion or "")[:1000], url=url_documento,
             tipo="warning" if evento == "observado" else "success" if evento == "firma" else "info", leida=False))
     db.add(TdrAviso(clave=clave, tdr_id=tdr.id, destinatarios=serializar({"rol": rol, "usuario_id": usuario_id,
-        "excluir": excluir, "usuario_ids": destinatarios_ids, "url": url_documento,
+        "usuario_ids": destinatarios_ids, "url": url_documento,
         "notificacion_creada": True, **asdict(correo_cola.metadatos(cuerpo_html, evento))}), asunto=f"{tdr.codigo}: {mensaje}"[:300],
         cuerpo=str(cuerpo_html) if cuerpo_html else f"<p>{html.escape(mensaje)}</p><p>{html.escape(tdr.denominacion)}</p>", estado="PENDIENTE", intentos=0, proximo=ahora()))
 

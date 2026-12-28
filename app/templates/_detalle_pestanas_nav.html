@@ -10,9 +10,8 @@
     ("seleccion", "Selección", not (proveedores_visibles and seleccion_habilitada), none),
     ("ficha", "Ficha presupuestal", not muestra_ficha, none),
     ("orden", "Orden", not muestra_orden, none),
-    ("historial", "Historial", false, (historial | default([]) | length) or none),
 ] %}
-{% set iconos_pestana = {"resumen": "files", "aprobacion": "clipboard-check", "proveedores": "users-round", "seleccion": "circle-check", "ficha": "wallet", "orden": "package-check", "historial": "clock-3"} %}
+{% set iconos_pestana = {"resumen": "files", "aprobacion": "clipboard-check", "proveedores": "users-round", "seleccion": "circle-check", "ficha": "wallet", "orden": "package-check"} %}
 {% set exp_tabs_vue_items = [] %}
 {% for clave, texto, bloqueada, contador in pestanas %}
 {% set _ = exp_tabs_vue_items.append({"key": clave, "label": texto, "locked": bloqueada, "count": contador}) %}

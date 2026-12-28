@@ -39,6 +39,7 @@ const confirmation = computed(() => chosen.value
         <p v-else-if="item.expedienteId" class="rq-item__note"><Info :size="16" aria-hidden="true" /><span>Expediente {{ item.expedienteCodigo }} a cargo de otro analista.</span></p>
         <p v-else-if="item.estado === 'CO'" class="rq-item__note"><Check :size="16" aria-hidden="true" /><span>Ya tiene una orden registrada en el ERP.</span></p>
         <button v-else-if="canCreate && options.length" type="button" class="rq-item__link rq-item__link--primary" :aria-expanded="expanded" :aria-controls="`req-link-${item.numero}`" @click="expanded = !expanded"><FilePlus2 :size="17" aria-hidden="true" /> {{ expanded ? 'Cerrar selección' : 'Crear expediente' }} <ChevronDown :size="15" :class="{ 'is-open': expanded }" aria-hidden="true" /></button>
+        <p v-else-if="canCreate && !item.manualAllowed" class="rq-item__note"><Info :size="16" aria-hidden="true" /><span>No hay un TDR/EETT que coincida automáticamente. Solicite apoyo a un analista.</span></p>
         <p v-else-if="canCreate" class="rq-item__note"><Info :size="16" aria-hidden="true" /><span>Pendiente de un TDR/EETT conforme.</span></p>
         <p v-else class="rq-item__note">Sin expediente generado.</p>
       </div>
@@ -47,6 +48,7 @@ const confirmation = computed(() => chosen.value
       <input type="hidden" name="compania" :value="item.compania" />
       <input type="hidden" name="volver" :value="returnUrl" />
       <div class="rq-item__form-intro"><strong>Seleccione el documento que respalda este pedido</strong><p>Compruebe el tipo, el área y el contenido antes de vincularlo.</p></div>
+      <template v-if="item.manualAllowed">
       <label :for="`tdr-${item.numero}`">TDR/EETT conforme</label>
       <select :id="`tdr-${item.numero}`" v-model="selected" name="tdr_firmado_id" required>
         <option value="">Seleccione un documento</option>
@@ -57,11 +59,19 @@ const confirmation = computed(() => chosen.value
           <option v-for="tdr in item.tdrsOtras" :key="tdr.id" :value="tdr.id">{{ tdr.codigo }} · {{ tdr.area }} · {{ tdr.nombre }}</option>
         </optgroup>
       </select>
+      </template>
+      <template v-else-if="chosen">
+        <span class="rq-item__form-label">Documento sugerido automáticamente</span>
+        <div class="rq-item__suggestion"><FileText :size="18" aria-hidden="true" /><span><strong>{{ chosen.codigo }}</strong><small>{{ chosen.nombre }} · {{ chosen.fecha }}</small></span></div>
+        <input type="hidden" name="tdr_firmado_id" :value="selected" />
+      </template>
       <p v-if="chosen?.sugerido" class="rq-item__help">Sugerido por coincidencia de nombre. Revise el documento antes de continuar.</p>
       <p v-if="mismatch" class="rq-item__warning">Este pedido corresponde a {{ expected }}, pero eligió {{ chosen.tipo }}.</p>
       <p v-if="chosen?.otraArea" class="rq-item__warning">El documento seleccionado pertenece a otra área: {{ chosen.area }}.</p>
-      <label :for="`motivo-${item.numero}`">Motivo de vinculación manual <small>Si no hay coincidencia clara</small></label>
-      <input :id="`motivo-${item.numero}`" name="motivo_vinculacion" maxlength="2000" placeholder="Explique por qué corresponde este documento" />
+      <template v-if="item.manualAllowed">
+        <label :for="`motivo-${item.numero}`">Motivo de vinculación manual <small>Obligatorio si elige un documento distinto al sugerido</small></label>
+        <input :id="`motivo-${item.numero}`" name="motivo_vinculacion" maxlength="2000" placeholder="Explique por qué corresponde este documento" />
+      </template>
       <button class="rq-item__submit" type="submit" :disabled="!selected">Generar expediente</button>
     </form>
   </article>
@@ -107,6 +117,11 @@ const confirmation = computed(() => chosen.value
 .rq-item__form-intro strong { color:var(--c-text); font-size:13px; }
 .rq-item__form-intro p { margin:4px 0 6px; color:var(--c-muted); font-size:12px; line-height:1.5; }
 .rq-item__form label { color:var(--c-text); font-size:12px; font-weight:650; }
+.rq-item__form-label { color:var(--c-text); font-size:12px; font-weight:650; }
+.rq-item__suggestion { display:flex; align-items:flex-start; gap:10px; padding:12px; border:1px solid var(--c-border); border-radius:8px; background:var(--c-surface); color:var(--c-link); }
+.rq-item__suggestion>span { display:grid; gap:3px; min-width:0; }
+.rq-item__suggestion strong { font-size:13px; }
+.rq-item__suggestion small { color:var(--c-muted); font-size:12px; line-height:1.45; overflow-wrap:anywhere; }
 .rq-item__form label small { margin-left:5px; color:var(--c-muted); font-weight:400; }
 .rq-item__form select,.rq-item__form input { width:100%; min-width:0; min-height:42px; padding:9px 11px; border:1px solid var(--c-border); border-radius:8px; background:var(--c-surface); color:var(--c-text); font:inherit; font-size:12px; }
 .rq-item__help,.rq-item__warning { margin:0; font-size:12px; line-height:1.5; }

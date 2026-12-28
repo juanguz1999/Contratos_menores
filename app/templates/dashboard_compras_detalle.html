@@ -1,0 +1,76 @@
+<section id="compras-detalle" class="cartera-detalle compras-panel">
+  <header class="compras-panel__head">
+    <div><h2>Requerimientos de compra</h2>
+    <p>Compras registradas en SPRING y pasos cerrados en SAFNET.</p></div>
+    {% if filtro %}<div class="compras-periodo"><span>Periodo consultado</span><strong>{{ filtro.desde.strftime('%d/%m/%Y') }} – {{ filtro.hasta.strftime('%d/%m/%Y') }}</strong></div>{% endif %}
+  </header>
+  {% set q = request.query_params if request is defined else {} %}
+  {% set tipos = {'SER':'Servicios','BIE':'Bienes','ACT':'Activos','SUM':'Suministros'} %}
+  {% set estados = {'AP':'Aprobados','CO':'Completados'} %}
+  {% if (panel is defined and panel.resumen_spring) or compras %}
+  <div class="compras-resumen">
+    {% if panel is defined and panel.resumen_spring %}
+    {% for estado, cantidad in panel.resumen_spring %}<div><span>{{ estado }} · histórico</span><strong>{{ '{:,}'.format(cantidad) }}</strong></div>{% endfor %}
+    {% endif %}
+    {% if compras %}<div><span>Resultados del filtro</span><strong>{{ '{:,}'.format(compras[0].coincidencias) }}</strong></div>{% endif %}
+  </div>
+  {% endif %}
+  <details class="consulta-controles" {% if mensaje or (compras is defined and compras is not none and not compras) %}open{% endif %}>
+    <summary>Filtrar requerimientos</summary>
+    <form action="/dashboard#compras-detalle" method="get" class="compras-filtros">
+      <fieldset><legend>Fecha de aprobación</legend>
+        {% for campo, titulo in [('desde','Desde'),('hasta','Hasta')] %}<label>{{ titulo }}<input type="date" name="{{ campo }}" value="{{ q.get(campo) or (filtro|attr(campo) if filtro else '') }}"></label>{% endfor %}
+      </fieldset>
+      <fieldset><legend>Estado y tipo de compra</legend>
+        {% for campo, titulo, opciones in [('estado','Estado',estados),('clase','Tipo',tipos)] %}
+        <label>{{ titulo }}<select name="{{ campo }}"><option value="">Todos</option>{% for codigo,nombre in opciones.items() %}<option value="{{ codigo }}" {% if q.get(campo)==codigo %}selected{% endif %}>{{ nombre }}</option>{% endfor %}</select></label>{% endfor %}
+      </fieldset>
+      <fieldset class="compras-importes"><legend>Importe</legend>
+        <label>Moneda<select name="moneda"><option value="">Todas</option>{% for codigo,nombre in [('PEN','Soles'),('USD','Dólares')] %}<option value="{{ codigo }}" {% if q.get('moneda')==codigo %}selected{% endif %}>{{ nombre }}</option>{% endfor %}</select></label>
+        {% for campo,titulo in [('minimo','Mínimo'),('maximo','Máximo')] %}<label>{{ titulo }}<input type="number" name="{{ campo }}" min="0" step="0.01" value="{{ q.get(campo,'') }}"></label>{% endfor %}
+      </fieldset>
+      <div class="compras-acciones"><button class="spring-action" type="submit">Aplicar filtros</button><a href="/dashboard#compras-detalle">Restablecer</a></div>
+    </form>
+  </details>
+  {% if mensaje %}<p role="alert">{{ mensaje }}</p>
+  {% elif compras is undefined or compras is none %}<p class="compras-vacio">El detalle de SPRING no está disponible en esta consulta.</p>
+  {% elif compras %}
+    {% if filtro.moneda and compras[0].importe_filtrado is not none %}<p class="consulta-importe">Importe de todos los resultados <strong>{{ filtro.moneda }} {{ '{:,.2f}'.format(compras[0].importe_filtrado) }}</strong></p>{% endif %}
+    <div class="compras-tabla" tabindex="0" aria-label="Resultados de requerimientos">
+      <table><thead><tr><th>Requerimiento</th><th>Objeto de compra</th><th>Fecha de aprobación</th><th>Tipo</th><th>Estado SPRING</th><th>Pasos cerrados en SAFNET</th><th>Importe</th></tr></thead>
+      <tbody>{% for r in compras[:25] %}<tr><th scope="row">{{ r.numero }}</th><td>{{ r.objeto or 'Sin descripción' }}</td><td>{{ r.fecha.strftime('%d/%m/%Y') }}</td><td>{{ tipos.get(r.clase,r.clase) }}</td><td><span class="compra-estado compra-estado--{{ r.estado|lower }}">{{ 'Aprobado' if r.estado=='AP' else 'Completado' }}</span></td><td class="compra-pasos">{{ r.pasos_cerrados if r.pasos_cerrados is not none else 'Sin datos' }}</td><td class="compra-importe">{{ r.moneda }} {{ '{:,.2f}'.format(r.monto) if r.monto is not none else '—' }}</td></tr>{% endfor %}</tbody></table>
+    </div>
+  {% else %}<p class="compras-vacio">Ningún requerimiento coincide. Cambie los filtros o restablézcalos.</p>{% endif %}
+  {% if filtro and compras is not none and (filtro.pagina>1 or compras|length>25) %}<nav aria-label="Páginas de requerimientos">{% if filtro.pagina>1 %}<a href="?{{ request.url.include_query_params(pagina=filtro.pagina-1).query }}#compras-detalle">Anterior</a>{% endif %}<span>Página {{ filtro.pagina }}</span>{% if compras|length>25 %}<a href="?{{ request.url.include_query_params(pagina=filtro.pagina+1).query }}#compras-detalle">Siguiente</a>{% endif %}</nav>{% endif %}
+  {% if panel is defined and (panel.areas_spring or panel.periodo_spring) %}
+  <div class="compras-analisis">
+    {% if panel.periodo_spring %}
+    <div class="spring-periodo">
+      <section>
+        <h3>Aprobaciones mensuales</h3>
+        <p>Últimos seis meses · Mes actual en curso</p>
+        {{ grafico("Requerimientos", ["Aprobaciones"], panel.periodo_spring.actividad) }}
+      </section>
+      <section class="spring-finanzas">
+        <h3>Importes por moneda</h3>
+        <p>Últimos seis meses</p>
+        <dl>{% for moneda, monto in panel.periodo_spring.montos %}<div><dt>{{ moneda }}</dt><dd>{{ '{:,.2f}'.format(monto) }}</dd></div>{% else %}<div>Sin importes registrados.</div>{% endfor %}</dl>
+        {% if panel.periodo_spring.clases %}<h4>Tipos de compra</h4><ul>{% for clase, cantidad in panel.periodo_spring.clases %}<li><span>{{ clase }}</span><strong>{{ cantidad }}</strong></li>{% endfor %}</ul>{% endif %}
+      </section>
+    </div>
+    {% endif %}
+    {% if panel.areas_spring %}
+    <h3>Requerimientos por área</h3>
+    <figure class="cartera-chart" data-cartera-chart="Requerimientos" data-layout="ranking" data-limit="5">
+      <div><canvas aria-hidden="true"></canvas></div>
+      <details open><summary>Consultar las {{ panel.areas_spring|length }} áreas</summary>
+        <table>
+          <thead><tr><th>Área solicitante</th><th>Aprobados</th><th>Completados</th><th data-extra>Total</th></tr></thead>
+          <tbody>{% for area in panel.areas_spring %}<tr><th scope="row">{{ area.nombre }}</th><td>{{ area.aprobados }}</td><td>{{ area.completados }}</td><td>{{ area.total }}</td></tr>{% endfor %}</tbody>
+        </table>
+      </details>
+    </figure>
+    {% endif %}
+  </div>
+  {% endif %}
+</section>

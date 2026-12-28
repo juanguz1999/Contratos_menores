@@ -235,7 +235,6 @@ def le_toca_verificar(tdr: TdrFirmado, usuario: Usuario, personas: list[Usuario]
         return False
     aprobados = set(decisiones_tdr_vigentes(tdr))
     return (usuario.activo and usuario.id in {p.id for p in personas} and usuario.id not in aprobados
-        and usuario.id != tdr.cargado_por_id
         and (tdr.analista_revisor_id is None or permissions.ANALISTA not in permissions.get_role_codes(usuario)
              or tdr.analista_revisor_id == usuario.id))
 

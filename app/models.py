@@ -154,6 +154,18 @@ class ConfiguracionSeccionesRevision(Base):
     modificado_por_id: Mapped[int] = mapped_column("ModificadoPorId", ForeignKey("cm.Usuario.UsuarioId"))
 
 
+class CalendarioExcepcion(Base):
+    """Días no laborables de AMSAC con fuente y control de concurrencia."""
+    __tablename__ = "CalendarioExcepcion"
+    __table_args__ = {"schema": "cm"}
+    fecha: Mapped[date] = mapped_column("Fecha", Date, primary_key=True)
+    motivo: Mapped[str] = mapped_column("Motivo", Unicode(200), nullable=False)
+    fuente: Mapped[str] = mapped_column("Fuente", String(500), nullable=False)
+    activo: Mapped[bool] = mapped_column("Activo", nullable=False)
+    version: Mapped[int] = mapped_column("Version", Integer, nullable=False)
+    modificado_por_id: Mapped[int] = mapped_column("ModificadoPorId", ForeignKey("cm.Usuario.UsuarioId"), nullable=False)
+
+
 class ConfiguracionRevisionPaso(Base):
     """Plantilla administrable de especialidades para los próximos TDR/EETT.
 
@@ -719,6 +731,8 @@ class TdrRevisionPaso(Base):
     orden: Mapped[int] = mapped_column("Orden", Integer, nullable=False)
     rol: Mapped[str] = mapped_column("Rol", ForeignKey("cm.Rol.Codigo"), nullable=False)
     dias: Mapped[int] = mapped_column("Dias", Integer, nullable=False)
+    tipo_plazo: Mapped[str] = mapped_column("TipoPlazo", String(20), nullable=False, default="CALENDARIO", server_default=text("'CALENDARIO'"))
+    dias_habiles_extra: Mapped[int] = mapped_column("DiasHabilesExtra", Integer, nullable=False, default=0, server_default=text("0"))
     inicio: Mapped[Optional[datetime]] = mapped_column("Inicio", DateTime, nullable=True)
     vence: Mapped[Optional[datetime]] = mapped_column("Vence", DateTime, nullable=True)
     estado: Mapped[str] = mapped_column("Estado", String(20), nullable=False, server_default=text("'PENDIENTE'"))

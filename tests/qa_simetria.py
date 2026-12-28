@@ -252,7 +252,8 @@ def main():
                                         page.locator("#tabbtn-resumen").click()
                                         if not page.locator("#tab-resumen").is_visible() or not page.locator("#expediente-resumen-docs-vue .exp-docs-vue").is_visible():
                                             issues.append([route, width, "pestañas", "Resumen no se abrió correctamente"])
-                                        page.locator("#tabbtn-historial").click()
+                                        page.locator("#tabbtn-resumen").click()
+                                        page.locator("#tab-historial > summary").click()
                                         page.locator("#tabbtn-ficha").click()
                                         if not page.locator("#tab-ficha").is_visible() or not page.locator("#expediente-ficha-vue .exp-budget").is_visible():
                                             issues.append([route, width, "tabs", "Budget tab did not open correctly"])
@@ -285,7 +286,8 @@ def main():
                                         page.locator("#tabbtn-aprobacion").click()
                                         if not page.locator("#tab-aprobacion").is_visible() or not page.locator("#expediente-aprobacion-vue .exp-approval").is_visible():
                                             issues.append([route, width, "tabs", "Approval tab did not open correctly"])
-                                        page.locator("#tabbtn-historial").click()
+                                        page.locator("#tabbtn-resumen").click()
+                                        page.locator("#tab-historial > summary").click()
                                         if not page.locator("#tab-historial").is_visible() or not page.locator("#expediente-historial-vue .exp-history-vue").is_visible():
                                             issues.append([route, width, "pestañas", "Historial no se abrió correctamente"])
                                         else:

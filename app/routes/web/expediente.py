@@ -1,3 +1,4 @@
+from app.services.conversaciones_aprobacion import conversaciones_aprobacion
 from app.services.documentos_tecnicos import cargar as cargar_datos_tecnicos
 """Listado y detalle de expedientes, visor de documentos, RUC y sugerencias del SEACE."""
 
@@ -1131,6 +1132,7 @@ def detail(eid: int, request: Request, db: Session = Depends(get_db)):
             revisiones_expediente=revisiones_expediente,
             revisiones_recomendacion=revisiones_recomendacion,
             ultima_devolucion=ultima_devolucion,
+            conversaciones=conversaciones_aprobacion(revisiones_expediente, historial),
             aprobacion=aprobacion,
             bloqueo_config_aprobacion=bloqueo_config_aprobacion,
             seleccion=seleccion,
@@ -1971,10 +1973,8 @@ def _mensaje_nivel_sin_aprobadores(aprobacion: dict[str, Any]) -> Optional[str]:
     if nivel is None:
         return None
     return (
-        f"El nivel {nivel} de aprobación no tiene a nadie habilitado para "
-        "decidir: su único integrante es el analista responsable del "
-        "expediente. Un administrador debe reasignar el expediente a otro "
-        f"analista o sustituir al aprobador del nivel {nivel} en Flujos de aprobación."
+        f"El analista a cargo es el único aprobador del nivel {nivel} y no puede aprobar su propio expediente. "
+        "Administración debe cambiar al analista o designar otro aprobador."
     )
 
 

@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}Expedientes y requerimientos | AMSAC{% endblock %}
+{% block heading %}Expedientes y requerimientos{% endblock %}
+{% block subheading %}{{ "Todos los expedientes" if panel.global_ else "Expedientes asignados a usted" }} · Histórico completo{% endblock %}
+{% block page_styles %}<link rel="stylesheet" href="/static/dashboard_expedientes.css?v={{ static_version('dashboard_expedientes.css') }}">{% endblock %}
+{% macro grafico(unidad, series, filas) %}
+<figure class="cartera-chart" data-cartera-chart="{{ unidad }}">
+  <div><canvas aria-hidden="true"></canvas></div>
+  <details open><summary>Ver cifras por mes</summary>
+    <table><caption>{{ unidad }} por mes</caption><thead><tr><th>Mes</th>{% for serie in series %}<th>{{ serie }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for fila in filas %}<tr><th scope="row">{{ fila[0] }}</th>{% for cantidad in fila[1:] %}<td>{{ cantidad }}</td>{% endfor %}</tr>{% endfor %}</tbody></table>
+  </details>
+</figure>
+{% endmacro %}{% block content %}
+{% set destino = '/expedientes?anio=todos&' if panel.global_ else '/mis-expedientes?' %}
+<div class="cartera">
+  <nav class="cartera-indice" aria-label="Secciones del dashboard">
+    <a href="#cartera-general">Resumen</a>
+    {% if panel.global_ %}<a href="#compras-detalle">Requerimientos</a>{% endif %}
+    <a href="#actividad-expedientes">Actividad de expedientes</a>
+  </nav>
+  <section id="cartera-general" class="cartera-resumen" aria-label="Resumen histórico">
+    <div class="cartera-total"><span>Total de expedientes</span><strong>{{ panel.total }}</strong></div>
+    <div class="cartera-composicion">
+      <div class="cartera-banda" aria-hidden="true">
+        {% for etapa in panel.etapas if etapa.cantidad %}
+        <i data-etapa="{{ etapa.clave }}" style="flex:{{ etapa.cantidad }}"></i>
+        {% endfor %}
+      </div>
+      <dl>
+        <div><dt>En trámite</dt><dd>{{ panel.en_tramite }}</dd></div>
+        {% for etapa in panel.etapas if etapa.clave in ['culminado','cancelados',''] %}
+        <div data-etapa="{{ etapa.clave }}"><dt>{% if etapa.cantidad and etapa.clave %}<a href="{{ destino }}etapa={{ etapa.clave }}">{{ etapa.nombre }}</a>{% else %}{{ etapa.nombre }}{% endif %}</dt><dd>{{ etapa.cantidad }}</dd></div>
+        {% endfor %}
+      </dl>
+    </div>
+  </section>
+  {% if panel.global_ %}
+  {% include "dashboard_compras_detalle.html" %}
+  {% endif %}
+  <div id="actividad-expedientes" class="ejecutivo-grid">
+    <section class="cartera-detalle ejecutivo-actividad">
+      <h2>Ingresos y cierres</h2><p>Últimos seis meses · Mes actual en curso</p>
+      {% if panel.meses_con_movimiento > 1 %}
+      {{ grafico("Expedientes", ["Ingresados", "Cerrados"], panel.actividad) }}
+      {% elif panel.meses_con_movimiento %}
+      {% for mes, altas, cierres in panel.actividad if altas or cierres %}
+      <h3>{{ mes }}</h3><dl class="spring-cifras"><div><dt>Ingresados</dt><dd>{{ altas }}</dd></div><div><dt>Cerrados</dt><dd>{{ cierres }}</dd></div></dl>
+      {% endfor %}<small>Único mes con movimiento en el periodo.</small>
+      {% else %}<p>Sin ingresos ni cierres durante este periodo.</p>{% endif %}
+    </section>
+    <section class="cartera-detalle ejecutivo-montos">
+      <h2>Monto seleccionado</h2><p>Valor histórico de las selecciones de proveedor, por moneda.</p>
+      {% for fila in panel.montos %}
+      <div><span>{{ fila.moneda }}</span> <strong>{{ '{:,.2f}'.format(fila.monto) }}</strong><small>{{ fila.expedientes }} expediente{% if fila.expedientes != 1 %}s{% endif %}</small></div>
+      {% else %}<p>Aún no se registran selecciones de proveedor.</p>{% endfor %}
+    </section>
+  </div>
+  <section class="cartera-detalle">
+    <h2>Carga por etapa</h2>
+    <p>{{ panel.concentracion }}</p>
+    {% if panel.en_tramite %}
+    <figure class="cartera-chart" data-cartera-chart="Expedientes abiertos" data-layout="ranking">
+      <div><canvas aria-hidden="true"></canvas></div>
+      <details open><summary>Consultar expedientes por etapa</summary>
+        <table><thead><tr><th>Etapa</th><th>Abiertos</th><th data-extra>Participación</th></tr></thead><tbody>
+        {% for etapa in panel.etapas_abiertas %}
+        <tr><th scope="row">{% if etapa.cantidad %}<a href="{{ destino }}etapa={{ etapa.clave }}">{{ etapa.nombre }}</a>{% else %}{{ etapa.nombre }}{% endif %}</th>
+          <td>{{ etapa.cantidad }}</td><td>{{ ('%.1f'|format(100 * etapa.cantidad / panel.en_tramite))|replace('.', ',') }} %</td></tr>
+        {% endfor %}
+        </tbody></table>
+      </details>
+    </figure>
+    {% endif %}
+  </section>
+  <section class="cartera-detalle">
+    <h2>Requerimientos vinculados</h2>
+    <p><strong>{{ panel.requerimientos }}</strong> requerimientos distintos en los expedientes de esta cartera.</p>
+    <h3>Primera vinculación por mes</h3>
+    <p>Últimos seis meses. Cada requerimiento se cuenta al abrir su primer expediente visible.</p>
+    {{ grafico("Requerimientos", ["Vinculados"], panel.serie_requerimientos) }}
+  </section>
+  <section class="cartera-detalle"><h2>Áreas con más expedientes</h2>
+    <p>Hasta cinco áreas de origen por volumen histórico.</p>
+    {% if panel.areas %}<ol class="ranking-areas">{% for nombre, cantidad in panel.areas %}<li><span>{{ nombre }}</span><strong>{{ cantidad }}</strong></li>{% endfor %}</ol>
+    {% else %}<p>Sin expedientes registrados en este alcance.</p>{% endif %}
+  </section></div>
+<script type="module" src="/static/vue/cartera.js?v={{ static_version('vue/cartera.js') }}"></script>
+{% endblock %}

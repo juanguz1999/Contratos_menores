@@ -260,8 +260,8 @@ def _url_tdr(tdr: TdrFirmado) -> str:
 def _avisar_analistas(
     db: Session, tdr: TdrFirmado, nueva_version: bool, anexos: bool = False, respuesta: str = ""
 ) -> bool:
-    """Avisa que hay un TDR/EETT por verificar: con verificación secuencial,
-    solo a quien le toca; si no hay flujo configurado, a todos los analistas.
+    """Avisa a las especialidades con revisión pendiente en la ronda paralela.
+    Si no hay pasos por rol, usa el flujo histórico por personas.
     Con `anexos`, el aviso es porque se reemplazaron los anexos de un
     documento ya verificado y la verificación empieza de nuevo."""
     from app.services import correccion_tdr_expediente

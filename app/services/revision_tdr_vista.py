@@ -64,6 +64,7 @@ class PasoRevisionVista:
     field: str | None
     fieldLabel: str
     attention: AtencionObservacion | None = None
+    dayLabel: str = ""
 
 
 @dataclass(frozen=True)
@@ -76,6 +77,7 @@ class RevisionVista:
 
 
 def para_pdf(db: Session, tdr: TdrFirmado) -> RevisionVista | None:
+    from app.services.calendario_laboral import etiqueta_plazo
     pasos = dt.pasos_vigentes(tdr)
     if not pasos:
         return None
@@ -93,6 +95,7 @@ def para_pdf(db: Session, tdr: TdrFirmado) -> RevisionVista | None:
         persona = (paso.usuario.nombre_completo or paso.usuario.correo) if paso.usuario else responsables.get(paso.id)
         resultado.append(PasoRevisionVista(paso.id, paso.estado, paso.estado, paso.rol,
             permissions.role_label(paso.rol), persona, paso.dias, fecha, vencido, pendiente,
-            paso.observacion, paso.campo, etiquetas.get(paso.campo, "Documento en general"), atenciones.get(paso.rol)))
+            paso.observacion, paso.campo, etiquetas.get(paso.campo, "Documento en general"), atenciones.get(paso.rol),
+            etiqueta_plazo(paso)))
     fase = 4 if tdr.estado == "CONFORME" else 3 if tdr.estado == "PENDIENTE_FIRMA" else 2
     return RevisionVista(tdr.id, fase, tdr.version, False, tuple(resultado))

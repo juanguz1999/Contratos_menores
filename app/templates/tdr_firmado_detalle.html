@@ -152,12 +152,17 @@
         {% if candidatos %}
         <p class="tdrd-generar-descripcion">Seleccione el requerimiento que corresponde a este TDR/EETT.</p>
         {% elif candidatos is not none %}
-        No se encontr&oacute; un requerimiento con afinidad 100/100 en SAFNET. Aseg&uacute;rese de que el requerimiento est&eacute; registrado y aprobado. Si ya lo registr&oacute;, verifique que el nombre y el objeto coincidan con este TDR/EETT.
+        <p class="tdrd-generar-descripcion">No se encontr&oacute; un requerimiento con afinidad 100/100 en SAFNET. Aseg&uacute;rese de que el requerimiento est&eacute; registrado y aprobado. Si ya lo registr&oacute;, verifique que el nombre y el objeto coincidan con este TDR/EETT.</p>
         {% elif candidatos_error %}
-        {{ candidatos_error }} Puede generarlo desde Requerimientos eligiendo este <strong>{{ tdr.codigo }}</strong>.
+        <p class="tdrd-generar-descripcion">{{ candidatos_error }} Puede generarlo desde Requerimientos eligiendo este <strong>{{ tdr.codigo }}</strong>.</p>
         {% else %}
-        Cuando el requerimiento del área aparezca aprobado en Requerimientos, pulse <b>Generar</b> y elija este
-        <strong>{{ tdr.codigo }}</strong> como documento que lo respalda; quedará adjunto automáticamente al expediente.
+        <div class="tdrd-generar-instrucciones" aria-label="Pasos para generar el expediente">
+            <p>Cuando el requerimiento del &aacute;rea est&eacute; aprobado:</p>
+            <ol>
+                <li><span aria-hidden="true">1</span><span>En <strong>Requerimientos</strong>, pulse <strong>Generar</strong>.</span></li>
+                <li><span aria-hidden="true">2</span><span>Seleccione <code>{{ tdr.codigo }}</code> como documento de respaldo. Se adjuntar&aacute; al expediente.</span></li>
+            </ol>
+        </div>
         {% endif %}
         {% if candidatos %}
         <p class="tdrd-cand-verificacion">{% if candidatos[0].puntaje < 100 %}<strong>Coincidencia parcial ({{ candidatos[0].puntaje }}/100).</strong> {% endif %}Antes de vincular, verifique en SAFNET el número, la denominación y el objeto. Si no corresponde, espere al requerimiento correcto aprobado.</p>

@@ -22,7 +22,7 @@
 {% set en_turno = tdr.estado == 'PENDIENTE_VERIFICACION' and p.estado == 'PENDIENTE' %}
 {% set vencido = p.estado == 'PENDIENTE' and p.vence and p.vence < ahora %}
 {% set due_label = ('Venció' if vencido else 'Fecha límite') ~ ' · ' ~ p.vence.strftime('%d/%m/%Y') ~ ' ' ~ p.vence.strftime('%H:%M') if p.vence else 'Revisión finalizada' if p.estado == 'CONFORME' else 'Devuelto con observaciones' if p.estado == 'OBSERVADO' else 'Pendiente de revisión' %}
-{% set _ = revision_steps.append({'id': p.id, 'status': p.estado, 'statusLabel': p.estado|estado_label, 'role': p.rol, 'roleLabel': rol_label(p.rol), 'reviewer': (p.usuario.nombre_completo or p.usuario.correo) if p.usuario else responsables_pasos.get(p.id) if en_turno else none, 'days': p.dias, 'dueLabel': due_label, 'overdue': vencido, 'current': en_turno, 'observation': p.observacion, 'field': p.campo, 'fieldLabel': etiquetas.get(p.campo, p.campo or 'Observación general')}) %}
+{% set _ = revision_steps.append({'id': p.id, 'status': p.estado, 'statusLabel': p.estado|estado_label, 'role': p.rol, 'roleLabel': rol_label(p.rol), 'reviewer': (p.usuario.nombre_completo or p.usuario.correo) if p.usuario else responsables_pasos.get(p.id) if en_turno else none, 'days': p.dias, 'dayLabel': plazos_vista.get(p.id), 'dueLabel': due_label, 'overdue': vencido, 'current': en_turno, 'observation': p.observacion, 'field': p.campo, 'fieldLabel': etiquetas.get(p.campo, p.campo or 'Observación general')}) %}
 {% endfor %}
 <div id="documento-revision-vue" data-state='{{ {"id": tdr.id, "phase": fase, "version": tdr.version, "canEdit": puede_editar, "steps": revision_steps} | tojson }}'></div>
 {% endif %}

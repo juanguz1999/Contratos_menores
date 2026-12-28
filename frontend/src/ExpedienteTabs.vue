@@ -1,15 +1,15 @@
 <script setup>
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
-import { Files, ClipboardCheck, UsersRound, CircleCheck, Wallet, PackageCheck, Clock3, LockKeyhole } from '@lucide/vue';
+import { Files, ClipboardCheck, UsersRound, CircleCheck, Wallet, PackageCheck, LockKeyhole } from '@lucide/vue';
 
 const props = defineProps({ state: { type: Object, required: true } });
 const active = ref(props.state.initial || 'resumen');
-const icons = { resumen: Files, aprobacion: ClipboardCheck, proveedores: UsersRound, seleccion: CircleCheck, ficha: Wallet, orden: PackageCheck, historial: Clock3 };
+const icons = { resumen: Files, aprobacion: ClipboardCheck, proveedores: UsersRound, seleccion: CircleCheck, ficha: Wallet, orden: PackageCheck };
 const list = ref(null);
 
 function activate(key, focus = false) {
   const panel = document.getElementById(`tab-${key}`);
-  if (!panel) return false;
+  if (!panel?.matches('.tab-panel[data-tab]')) return false;
   active.value = key;
   document.querySelectorAll('.tab-panel[data-tab]').forEach(item => item.classList.toggle('activo', item === panel));
   nextTick(() => {
@@ -76,7 +76,7 @@ onBeforeUnmount(() => {
 <template>
   <nav class="exp-tabs exp-tabs-vue" aria-label="Secciones del expediente" :data-tab-inicial="state.initial">
     <div ref="list" class="exp-tabs-lista" role="tablist" @scroll.passive="markOverflow" @keydown="onKeydown">
-      <a v-for="tab in state.tabs" :id="`tabbtn-${tab.key}`" :key="tab.key" class="exp-tab" :class="{ bloqueada: tab.locked }" :href="`#tab-${tab.key}`" role="tab" :aria-controls="`tab-${tab.key}`" :aria-selected="active === tab.key" :tabindex="active === tab.key ? 0 : -1" :title="tab.locked ? 'Etapa aún no disponible' : undefined" :data-tab="tab.key" @click.prevent="choose(tab.key)"><component :is="icons[tab.key]" class="exp-tab-icono" :size="17" aria-hidden="true" /><span>{{ tab.label }}</span><LockKeyhole v-if="tab.locked" class="tab-candado" :size="14" aria-hidden="true" /><span v-if="tab.locked" class="sr-only">(etapa aún no disponible)</span><span v-if="tab.count" class="tab-contador">{{ tab.count }}</span><span v-if="tab.key === state.initial && !tab.locked && tab.key !== 'historial'" class="tab-punto" title="Etapa actual" aria-hidden="true" /></a>
+      <a v-for="tab in state.tabs" :id="`tabbtn-${tab.key}`" :key="tab.key" class="exp-tab" :class="{ bloqueada: tab.locked }" :href="`#tab-${tab.key}`" role="tab" :aria-controls="`tab-${tab.key}`" :aria-selected="active === tab.key" :tabindex="active === tab.key ? 0 : -1" :title="tab.locked ? 'Etapa aún no disponible' : undefined" :data-tab="tab.key" @click.prevent="choose(tab.key)"><component :is="icons[tab.key]" class="exp-tab-icono" :size="17" aria-hidden="true" /><span>{{ tab.label }}</span><LockKeyhole v-if="tab.locked" class="tab-candado" :size="14" aria-hidden="true" /><span v-if="tab.locked" class="sr-only">(etapa aún no disponible)</span><span v-if="tab.count" class="tab-contador">{{ tab.count }}</span><span v-if="tab.key === state.initial && !tab.locked" class="tab-punto" title="Etapa actual" aria-hidden="true" /></a>
     </div>
   </nav>
 </template>
