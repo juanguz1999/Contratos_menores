@@ -63,7 +63,6 @@
     </div>
 </section>
 
-{% set fase_documento = 4 if tdr.expediente_id else 3 if tdr.estado in ['PENDIENTE_FIRMA', 'CONFORME'] else 2 if tdr.estado in ['PENDIENTE_VERIFICACION', 'OBSERVADO'] else 1 %}
 <nav class="ux-flujo" aria-label="Etapas del documento"><ol>
     {% for etapa in ['Carga', 'Revisión', 'Aprobaciones', 'Generar expediente'] %}
     <li class="{{ 'completo' if loop.index < fase_documento else 'actual' if loop.index == fase_documento else '' }}" {% if loop.index == fase_documento %}aria-current="step"{% endif %}><span aria-hidden="true">{{ '✓' if loop.index < fase_documento else loop.index }}</span><div><strong>{{ etapa }}</strong><small>{{ 'Completado' if loop.index < fase_documento else 'En curso' if loop.index == fase_documento else 'Siguiente etapa' }}</small></div></li>

@@ -99,3 +99,12 @@ def para_pdf(db: Session, tdr: TdrFirmado) -> RevisionVista | None:
             etiqueta_plazo(paso)))
     fase = 4 if tdr.estado == "CONFORME" else 3 if tdr.estado == "PENDIENTE_FIRMA" else 2
     return RevisionVista(tdr.id, fase, tdr.version, False, tuple(resultado))
+def fase_documento(estado: str, expediente_id: int | None) -> int:
+    """La conformidad completa las firmas y habilita generar el expediente."""
+    if expediente_id or estado == "CONFORME":
+        return 4
+    if estado == "PENDIENTE_FIRMA":
+        return 3
+    return 2 if estado in {"PENDIENTE_VERIFICACION", "OBSERVADO"} else 1
+
+

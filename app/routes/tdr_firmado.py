@@ -981,6 +981,7 @@ def detalle(tid: int, request: Request, db: Session = Depends(get_db)):
             progreso=progreso,
             aviso_revision=revision_tdr.aviso_pendientes(tdr, secuencia),
             revision_vista=asdict(revision_vista) if revision_vista else None,
+            fase_documento=revision_tdr_vista.fase_documento(tdr.estado, tdr.expediente_id),
             puede_subir_version=puede_subir_version,
             puede_revalidar=puede_revalidar,
             puede_revisar_ia=(tdr.cargado_por_id == usuario.id or permissions.ADMIN in roles
