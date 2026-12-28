@@ -904,7 +904,8 @@ def detail(eid: int, request: Request, db: Session = Depends(get_db)):
             }
 
     puede_enviar_aprobacion = (
-        can_manage and expediente.estado == "PENDIENTE_ENVIO_APROBACION"
+        expedientes_area.puede_enviar_aprobacion(current_user, expediente)
+        and expediente.estado == "PENDIENTE_ENVIO_APROBACION"
     )
     # Lista de verificación para enviar a aprobación: la misma regla con la
     # que el POST de envío rechaza (el botón se deshabilita mientras falte algo).

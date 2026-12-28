@@ -580,12 +580,13 @@ async def send_to_approval(
     respuesta_observacion: Optional[str] = Form(None),
     db: Session = Depends(get_db),
 ):
-    """El analista envía el expediente a la aprobación escalonada (nivel 1)."""
-    current_user = permissions.require_roles(request, db, permissions.ANALISTA)
+    """El analista asignado o el área usuaria inicia la aprobación escalonada."""
+    from app.services import expedientes_area
+    current_user = permissions.require_login(request, db)
     expediente = db.get(Expediente, eid)
     if expediente is None:
         raise HTTPException(status_code=404, detail="Expediente no encontrado.")
-    if expediente.analista_responsable_id != current_user.id:
+    if not expedientes_area.puede_enviar_aprobacion(current_user, expediente):
         raise HTTPException(status_code=403, detail="No tiene acceso a este expediente.")
     if expediente.estado != "PENDIENTE_ENVIO_APROBACION":
         flash(request, "El expediente ya fue enviado a aprobación o no está en un estado válido para hacerlo.", "warning")
@@ -743,9 +744,9 @@ async def send_to_approval(
         estado_anterior=estado_anterior,
         estado_nuevo=expediente.estado,
         comentario=(
-            f"El analista {'volvió a enviar' if devuelto else 'envió'} el expediente "
+            f"{'El analista' if permissions.ANALISTA in permissions.get_role_codes(current_user) else 'El área usuaria'} {'volvió a enviar' if devuelto else 'envió'} el expediente "
             f"a aprobación ({texto_niveles})."
-            + (f" Respuesta del analista: {respuesta}" if devuelto else "")
+            + (f" Respuesta a la observación: {respuesta}" if devuelto else "")
         ),
         usuario_id=current_user.id,
     ))

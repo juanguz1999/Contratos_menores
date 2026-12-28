@@ -53,6 +53,18 @@ def permite_vinculacion_manual(usuario: Usuario) -> bool:
     return permissions.ANALISTA in permissions.get_role_codes(usuario)
 
 
+def puede_enviar_aprobacion(usuario: Usuario, expediente: Expediente) -> bool:
+    """Autoriza al analista asignado o al área usuaria del documento vinculado."""
+    if not usuario.activo:
+        return False
+    roles = permissions.get_role_codes(usuario)
+    if permissions.ANALISTA in roles and expediente.analista_responsable_id == usuario.id:
+        return True
+    tdr = expediente.tdr_firmado
+    roles_area = {permissions.USUARIO, permissions.ADMIN} | permissions.MANAGER_ROLES
+    return bool(roles.intersection(roles_area) and tdr and pertenece_al_area(usuario, tdr.area_usuaria))
+
+
 def area_activa(usuario: Usuario) -> str | None:
     """La identidad se cruza con el correo activo de Spring; no se acepta área del formulario."""
     return areas.area_usuario(usuario.correo)

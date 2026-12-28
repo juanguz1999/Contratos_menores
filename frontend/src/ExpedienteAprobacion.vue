@@ -137,7 +137,7 @@ function confirmSubmit() {
         <p v-else-if="!state.correction?.pending && !state.block" class="exp-approval__hint" role="status">No se puede enviar todavía. {{ pending.map(item => item.missing || item.label).join(' y ') }}. Complete lo pendiente en Resumen y documentos.</p>
       </template>
       <p v-else-if="!state.analyst" class="exp-approval__hint">Falta asignar analista. El administrador debe asignarlo para poder enviar el expediente.</p>
-      <p v-else class="exp-approval__hint">El analista a cargo ({{ state.analyst }}) aún no envía este expediente a aprobación.</p>
+      <p v-else class="exp-approval__hint">El área usuaria o el analista a cargo aún no envía este expediente a aprobación.</p>
     </div>
 
     <div v-if="!isPreparing && !isPending" class="exp-approval__result"><Check v-if="state.status !== 'CANCELADO'" :size="23" aria-hidden="true" /><AlertTriangle v-else :size="23" aria-hidden="true" /><div><strong>{{ state.heading }}</strong><p>{{ state.status === 'CANCELADO' ? 'Consulte el historial para ver las decisiones registradas.' : 'La aprobación terminó. El proceso continúa en las siguientes pestañas.' }}</p></div></div>

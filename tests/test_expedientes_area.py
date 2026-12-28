@@ -43,6 +43,26 @@ class ExpedientesArea(BaseQA):
         self.assertNotIn("Responsable: analista de compras", page.text)
         self.assertIn("el sistema lo vinculará automáticamente", page.text)
 
+    def test_area_puede_enviar_su_expediente_y_otro_departamento_no(self):
+        from unittest.mock import patch
+        from app.routes.web import revision
+        expediente = self._expediente_con_tdr("Gerencia General")
+        expediente.estado = "PENDIENTE_ENVIO_APROBACION"
+        self.db.commit()
+        self.assertTrue(expedientes_area.puede_enviar_aprobacion(self.area, expediente))
+        self.assertFalse(expedientes_area.puede_enviar_aprobacion(self.otra, expediente))
+        self.assertTrue(expedientes_area.puede_enviar_aprobacion(self.analista, expediente))
+        page = self.cliente(self.area.correo).get(f"/expedientes/{expediente.id}")
+        self.assertEqual(page.status_code, 200)
+        self.assertTrue(page.context["puede_enviar_aprobacion"])
+        requisitos = [{"codigo": "formato_requerimiento", "cumple": False,
+                       "aviso": "Formato pendiente de verificación QA"}]
+        with patch.object(revision, "_requisitos_envio_aprobacion_db", return_value=requisitos):
+            response = self.cliente(self.area.correo).post(f"/expedientes/{expediente.id}/enviar-aprobacion")
+        self.assertEqual(response.status_code, 303)
+        self.assertEqual(self.cliente(self.otra.correo).post(
+            f"/expedientes/{expediente.id}/enviar-aprobacion").status_code, 403)
+
     def test_listado_y_detalle_solo_muestran_expedientes_del_area(self):
         propio = self._expediente_con_tdr("Gerencia General")
         ajeno = self._expediente_con_tdr("Gerencia Legal")
