@@ -33,9 +33,9 @@ class AprobacionesVue(BaseQA):
         pagina, state = self.state(self.aprobador)
         ids = {item['id'] for item in state['items']}
         self.assertIn(self.pendiente.id, ids)
-        self.assertNotIn(self.propio.id, ids)
+        self.assertIn(self.propio.id, ids)
         self.assertNotIn(self.cerrado.id, ids)
-        self.assertIn(self.propio.id, {item['id'] for item in state['propios']})
+        self.assertNotIn(self.propio.id, {item['id'] for item in state['propios']})
         item = next(item for item in state['items'] if item['id'] == self.pendiente.id)
         self.assertEqual(item['nivel'], 1)
         self.assertEqual(item['niveles'], 2)
@@ -49,6 +49,15 @@ class AprobacionesVue(BaseQA):
         from app.routes.web.comun import _estados_aprobacion
         estado = _estados_aprobacion(self.db, [self.pendiente.id])[self.pendiente.id]
         self.assertEqual(estado['niveles'][0]['rol_nombre'], 'Gerente General')
+
+    def test_analista_asignado_puede_decidir_cuando_su_rol_esta_en_turno(self):
+        from app.routes.web.comun import _estados_aprobacion, _le_toca_aprobar
+        from app.routes.web.expediente import _bloqueo_autoaprobacion
+        estado = _estados_aprobacion(self.db, [self.propio.id])[self.propio.id]
+        self.assertIsNone(estado['nivel_sin_aprobadores'])
+        self.assertTrue(_le_toca_aprobar(estado, self.aprobador.id))
+        self.assertFalse(_le_toca_aprobar(estado, self.autor.id))
+        self.assertEqual(_bloqueo_autoaprobacion(self.propio, estado, self.aprobador.id), (False, ''))
 
     def test_usuario_sin_turno_no_recibe_expedientes_pendientes_de_otro_aprobador(self):
         _, state = self.state(self.autor)

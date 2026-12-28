@@ -625,7 +625,7 @@
     {% set pendientes_nivel = [] %}
     {# El analista responsable no decide sobre su propio expediente
        (fila.excluido): no se lo nombra como pendiente. #}
-    {% for nivel in (aprobacion.niveles if aprobacion else []) %}{% if nivel.situacion == "en_curso" %}{% for fila in nivel.detalle %}{% if not fila.aprobado and not fila.excluido and not (analista and fila.aprobador.id == analista.id) %}{% set _ = pendientes_nivel.append(fila.aprobador.nombre_completo or fila.aprobador.correo) %}{% endif %}{% endfor %}{% endif %}{% endfor %}
+    {% for nivel in (aprobacion.niveles if aprobacion else []) %}{% if nivel.situacion == "en_curso" %}{% for fila in nivel.detalle %}{% if not fila.aprobado and not fila.excluido %}{% set _ = pendientes_nivel.append(fila.aprobador.nombre_completo or fila.aprobador.correo) %}{% endif %}{% endfor %}{% endif %}{% endfor %}
     {% if puede_revisar_aprobador %}
         {% set ps.quien = "Le corresponde a usted revisar y decidir." %}
         {% set ps.href = "/expedientes/" ~ e.id ~ "/revision" %}{% set ps.boton = "Revisar y decidir" %}

@@ -1954,17 +1954,7 @@ def _cargar_orden(
 
 
 def _estado_aprobacion_expediente(db: Session, eid: int) -> dict[str, Any]:
-    """Progreso de la aprobación escalonada de la ronda vigente.
-
-    Un nivel queda completo cuando aprobaron TODAS las personas de ese
-    nivel que pueden decidir; recién entonces le toca al siguiente.
-    `nivel_actual` es el primer nivel incompleto (None si ya aprobaron
-    todos). El analista responsable del expediente, si además es
-    aprobador, no puede aprobar su propio expediente: su fila queda
-    marcada `excluido` y no se le espera (si era la única persona de su
-    nivel, el nivel queda `sin_aprobadores` y un administrador debe
-    reasignar el expediente o agregar aprobadores).
-    """
+    """Progreso de los roles configurados en la ronda vigente."""
     return _estados_aprobacion(db, [eid])[eid]
 
 
@@ -1974,7 +1964,7 @@ def _mensaje_nivel_sin_aprobadores(aprobacion: dict[str, Any]) -> Optional[str]:
     if nivel is None:
         return None
     return (
-        f"El analista a cargo es el único aprobador del nivel {nivel} y no puede aprobar su propio expediente. "
+        f"El nivel {nivel} no tiene aprobadores activos. "
         "Administración debe cambiar al analista o designar otro aprobador."
     )
 
@@ -1982,26 +1972,8 @@ def _mensaje_nivel_sin_aprobadores(aprobacion: dict[str, Any]) -> Optional[str]:
 def _bloqueo_autoaprobacion(
     expediente: Expediente, aprobacion: dict[str, Any], usuario_id: int
 ) -> tuple[bool, str]:
-    """(bloqueado, motivo) cuando el usuario es aprobador del expediente y a
-    la vez su analista responsable. Para la vista de revisión y el detalle."""
-    if expediente.analista_responsable_id != usuario_id:
-        return False, ""
-    es_aprobador = any(
-        fila["aprobador"].id == usuario_id
-        for nivel in aprobacion["niveles"]
-        for fila in nivel["detalle"]
-    )
-    if not es_aprobador:
-        return False, ""
-    motivo = (
-        "Usted es el analista responsable de este expediente, por lo que no "
-        "puede aprobarlo, devolverlo ni rechazarlo. Lo deciden los demás "
-        "aprobadores de su nivel."
-    )
-    extra = _mensaje_nivel_sin_aprobadores(aprobacion)
-    if extra:
-        motivo = f"{motivo} {extra}"
-    return True, motivo
+    """La identidad del analista no limita los roles aprobadores configurados."""
+    return False, ""
 
 
 def _resultado_general_desde(resultados: list[str]) -> Optional[str]:

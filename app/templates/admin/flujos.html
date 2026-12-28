@@ -79,7 +79,7 @@
 
 {% set descripcion_aprobacion = 'Cada rol es un nivel. Cualquiera de sus integrantes activos puede aprobar cuando llegue su turno.' %}
 <div class="fl-expediente-contenido">
-    <p class="fl-expediente-descripcion">{{ descripcion_aprobacion }} El analista responsable no puede aprobar su propio expediente.</p>
+    <p class="fl-expediente-descripcion">{{ descripcion_aprobacion }} El analista responsable puede aprobar si su rol forma parte de la ruta y es su turno.</p>
     {% if not ruta_aprobacion and aprobadores_legacy %}<p class="fl-encurso">La ruta anterior usa personas concretas. Guarde esta ruta por roles para reemplazarla; hasta entonces se mantiene la configuración actual.</p>{% endif %}
     <form action="/admin/flujos/aprobacion-roles" method="post" class="fl-config-form" data-fl-rutas>
         <fieldset class="fl-ruta fl-ruta-aprobacion" data-fl-ruta="EXPEDIENTE"><legend><strong>Roles aprobadores, en orden</strong></legend>

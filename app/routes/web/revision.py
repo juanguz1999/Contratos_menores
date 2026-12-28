@@ -657,9 +657,7 @@ async def send_to_approval(
         )
         return RedirectResponse(f"/expedientes/{eid}", status_code=303)
 
-    # Si el analista también es aprobador y es el único de algún nivel, ese
-    # nivel nunca podría completarse (no puede aprobar su propio
-    # expediente): se detiene aquí, antes de dejarlo atascado.
+    # La ruta debe contar con integrantes activos en todos sus niveles.
     aprobacion_previa = _estados_aprobacion(db, [eid], niveles)[eid]
     aviso_bloqueo = _mensaje_nivel_sin_aprobadores(aprobacion_previa)
     if aviso_bloqueo:
@@ -765,10 +763,7 @@ async def send_to_approval(
     db.commit()
 
     nivel_1 = aprobacion_previa["nivel_actual"] or niveles[0][0]
-    personas = [
-        persona for persona in _personas_del_nivel(aprobacion_previa, nivel_1)
-        if persona.id != current_user.id
-    ]
+    personas = _personas_del_nivel(aprobacion_previa, nivel_1)
     aviso = await _avisar_nivel(db, request, expediente, nivel_1, personas, current_user, respuesta if devuelto else "")
 
     flash(request, "Expediente enviado a aprobación.")
@@ -966,10 +961,7 @@ async def registrar_decision_aprobacion(
             # Este nivel quedó completo: le toca al siguiente.
             siguiente_nivel = (
                 nueva["nivel_actual"],
-                [
-                    persona for persona in _personas_del_nivel(nueva, nueva["nivel_actual"])
-                    if persona.id != expediente.analista_responsable_id
-                ],
+                _personas_del_nivel(nueva, nueva["nivel_actual"]),
             )
             db.add(HistorialEstado(
                 expediente_id=expediente.id,

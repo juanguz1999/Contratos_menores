@@ -1000,8 +1000,7 @@ def _estados_aprobacion(
                     "aprobador": persona,
                     "aprobado": (nivel, persona.id) in aprobaciones,
                     "revision": aprobaciones.get((nivel, persona.id)),
-                    # No puede aprobar su propio expediente.
-                    "excluido": analista_id is not None and persona.id == analista_id,
+                    "excluido": False,
                 }
                 for persona in personas
             ]
@@ -1046,12 +1045,7 @@ def _estados_aprobacion(
 
 
 def _le_toca_aprobar(aprobacion: dict[str, Any], usuario_id: int) -> bool:
-    """True si el usuario está en el nivel en curso y aún no aprobó.
-
-    Nunca es True para el analista responsable del expediente (no puede
-    aprobar lo que él mismo gestiona)."""
-    if usuario_id == aprobacion.get("analista_responsable_id"):
-        return False
+    """Autoriza al integrante del nivel en curso que todavía no decidió."""
     for item in aprobacion["niveles"]:
         if item["nivel"] == aprobacion["nivel_actual"]:
             return any(
