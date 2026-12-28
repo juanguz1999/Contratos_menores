@@ -16,6 +16,7 @@ Ver app/services/firma_orden.py.
 from __future__ import annotations
 
 import logging
+from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
@@ -38,6 +39,7 @@ from app.models import (
 from app.routes.web import _correo_aviso_html, _enviar_aviso_registrado, ctx, templates
 from app.routes.web.comun import _cabeceras_erp
 from app.services import firma_orden as fo
+from app.services import bandeja_firmas_tdr
 from app.services.cierre_ficha import marcar_lista_para_orden
 from app.services.ficha_presupuestal import ficha_desde_spring, motivo_ficha_no_respaldada
 from app.services.formato_requerimiento import LOGO
@@ -116,7 +118,10 @@ def _pdf_inline(ruta: str, nombre: str) -> FileResponse:
 def bandeja(request: Request, db: Session = Depends(get_db)):
     if not isinstance(request.session.get("user"), dict):
         return RedirectResponse(url="/login", status_code=303)
-    usuario = permissions.require_roles(request, db, *ROLES_FIRMA)
+    usuario = permissions.require_login(request, db)
+    pendientes_tdr = bandeja_firmas_tdr.pendientes(db, usuario)
+    if not pendientes_tdr and not permissions.get_role_codes(usuario).intersection(ROLES_FIRMA):
+        raise HTTPException(403, "No tiene documentos pendientes de firma en esta bandeja.")
     filas = db.scalars(
         select(FirmaOrden)
         .options(selectinload(FirmaOrden.orden).selectinload(OrdenExpediente.expediente),
@@ -177,6 +182,7 @@ def bandeja(request: Request, db: Session = Depends(get_db)):
                 "signUrl": f"/firmas/fichas/{ficha.id}/iniciar" if tipo == "ficha" else f"/firmas/ordenes/{orden.id}/iniciar",
                 "document": {"label": titulo, "url": principal}, "steps": pasos}
     vue_state = {"pending": [vista_item(item) for item in por_firmar],
+                 "pendingTdr": [asdict(item) for item in pendientes_tdr],
                  "signed": [vista_item(item) for item in firmadas],
                  "methods": fo.metodos_disponibles()}
     return templates.TemplateResponse(

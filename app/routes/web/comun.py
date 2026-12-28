@@ -128,6 +128,7 @@ def ctx(request: Request, section: str, **kwargs: Any) -> dict[str, Any]:
     fichas_pendientes = 0
     rol_revision_ficha = permissions.PRESUPUESTO
     ordenes_por_firmar = 0
+    tdr_por_firmar = 0
 
     if isinstance(session_user, dict):
         # Reutiliza la sesión de la solicitud (get_db la deja en
@@ -178,7 +179,7 @@ def ctx(request: Request, section: str, **kwargs: Any) -> dict[str, Any]:
                         ) or 0
                     except ProgrammingError:  # tabla aún sin migrar
                         role_session.rollback()
-                if set(user_roles) & {permissions.ANALISTA, permissions.JEFE_LOGISTICA, permissions.GERENTE}:
+                if set(user_roles) & {permissions.ANALISTA, permissions.JEFE_LOGISTICA, permissions.GERENTE, permissions.PRESUPUESTO}:
                     try:
                         ordenes_por_firmar = _contar_ordenes_por_firmar(role_session, database_user, set(user_roles))
                     except ProgrammingError:  # tabla aún sin migrar
@@ -188,7 +189,8 @@ def ctx(request: Request, section: str, **kwargs: Any) -> dict[str, Any]:
                         # TDR/EETT validados que le toca firmar (área usuaria o jefe).
                         from app.services import firma_orden as _fo
 
-                        tdr_por_verificar += len(_fo.tdr_por_firmar(role_session, database_user))
+                        tdr_por_firmar = len(_fo.tdr_por_firmar(role_session, database_user))
+                        tdr_por_verificar += tdr_por_firmar
                     except ProgrammingError:  # tabla aún sin migrar
                         role_session.rollback()
                 if set(user_roles) & set(flujos.FLUJOS["TDR"]["roles"]):
@@ -221,9 +223,9 @@ def ctx(request: Request, section: str, **kwargs: Any) -> dict[str, Any]:
         "nav_aprobaciones": participa_aprobacion,
         "nav_presupuesto": rol_revision_ficha in user_roles,
         "fichas_pendientes": fichas_pendientes,
-        "nav_firmas": bool(set(user_roles) & {permissions.JEFE_LOGISTICA, permissions.GERENTE})
-        or (permissions.ANALISTA in user_roles and ordenes_por_firmar > 0),
-        "ordenes_por_firmar": ordenes_por_firmar,
+        "nav_firmas": bool(set(user_roles) & {permissions.JEFE_LOGISTICA, permissions.GERENTE, permissions.PRESUPUESTO})
+        or (permissions.ANALISTA in user_roles and ordenes_por_firmar > 0) or tdr_por_firmar > 0,
+        "ordenes_por_firmar": ordenes_por_firmar + tdr_por_firmar,
         "nav_tdr": bool(database_user and database_user.activo),
         "nav_cmn": bool(database_user and database_user.activo),
         "aprobaciones_pendientes": aprobaciones_pendientes,
