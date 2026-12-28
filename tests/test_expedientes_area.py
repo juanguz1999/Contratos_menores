@@ -92,6 +92,30 @@ class ExpedientesArea(BaseQA):
                                 data={"compania": "QA", "tdr_firmado_id": str(nuevo_tdr.id)})
         self.assertEqual(denegado.status_code, 403)
 
+    def test_area_genera_desde_tdr_exacto_aunque_otro_tenga_el_mismo_nombre(self):
+        nombre = "Servicio sintético de conectividad para sedes remotas QA"
+        tdrs = [self.tdr(self.area, estado="CONFORME") for _ in range(2)]
+        for tdr in tdrs:
+            tdr.denominacion = nombre
+            tdr.area_usuaria = "Gerencia General"
+            tdr.anexos_confirmados = True
+        self.db.commit()
+        req = {"numero": "QA" + secrets.token_hex(4).upper(), "compania": "QA", "estado": "AP",
+               "area": "Gerencia General", "tipo_documento_tecnico": "TDR", "observacion": nombre}
+        self.parchar(requerimientos, "_find_erp_requirement", lambda *a: req)
+        seleccionado = tdrs[1]
+        self.assertTrue(expedientes_area.evaluar_vinculacion(self.area, req, seleccionado, tdrs).permitida)
+        self.assertFalse(expedientes_area.evaluar_vinculacion(self.area, req, seleccionado, []).permitida)
+        respuesta = self.cliente(self.area.correo).post(
+            f"/requerimientos/{req['numero']}/crear-expediente",
+            data={"compania": "QA", "tdr_firmado_id": str(seleccionado.id)},
+        )
+        self.assertEqual(respuesta.status_code, 303)
+        self.db.refresh(seleccionado)
+        self.db.refresh(tdrs[0])
+        self.assertIsNotNone(seleccionado.expediente_id)
+        self.assertIsNone(tdrs[0].expediente_id)
+
     def test_area_no_puede_vincular_manualmente_pero_analista_si(self):
         sufijo = secrets.token_hex(3).upper()
         tdr = self.tdr(self.area, estado="CONFORME")

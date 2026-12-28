@@ -22,7 +22,10 @@ class DecisionVinculacion:
 def evaluar_vinculacion(usuario: Usuario, requerimiento: dict, tdr: TdrFirmado,
                         disponibles: list[TdrFirmado]) -> DecisionVinculacion:
     sugerencia = emparejar_tdr.sugerido(requerimiento, disponibles)
-    automatica = sugerencia is not None and sugerencia.id == tdr.id
+    exacta_disponible = any(candidato.id == tdr.id for candidato in disponibles) and (
+        emparejar_tdr.puntaje(tdr, requerimiento) == emparejar_tdr.UMBRAL_CANDIDATO
+    )
+    automatica = exacta_disponible or (sugerencia is not None and sugerencia.id == tdr.id)
     area_valida = not es_usuario_area(usuario) or puede_crear(
         usuario, emparejar_tdr.area_req(requerimiento), tdr
     )
