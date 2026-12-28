@@ -10,7 +10,6 @@ def resolver(db: Session, elaborador: Usuario) -> tuple[Usuario | None, str]:
     rol = permissions.GERENTE
     gerentes = db.scalars(select(Usuario).where(
         Usuario.activo == True,  # noqa: E712
-        Usuario.id != elaborador.id,
         Usuario.roles.any(UsuarioRol.rol == rol),
     )).all()
     if len(gerentes) != 1:

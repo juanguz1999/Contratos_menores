@@ -78,6 +78,18 @@ class DepartamentoFirmante(BaseQA):
         self.assertEqual(tdr.elaborador_id, self.autor.id)
         self.assertEqual(tdr.jefe_area_id, self.autor.id)
 
+    def test_gerente_puede_firmar_aunque_sea_el_elaborador(self):
+        from app.services import gerente_tdr
+        from app import permissions
+        from app.models import Usuario, UsuarioRol
+        for otro in self.db.query(Usuario).filter(Usuario.roles.any(UsuarioRol.rol == permissions.GERENTE)):
+            otro.activo = False
+        gerente = self.usuario(permissions.GERENTE)
+        elegido, aviso = gerente_tdr.resolver(self.db, gerente)
+        self.assertIsNotNone(elegido)
+        self.assertEqual(elegido.id, gerente.id)
+        self.assertEqual(aviso, "")
+
     def test_carga_rechaza_identificador_de_otro_departamento(self):
         self.parchar(firma_digital, "validar_pdf", firma_falsa("SIN_FIRMA"))
         client = self.cliente(self.autor.correo)
