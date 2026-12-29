@@ -54,7 +54,7 @@ function plural(n) { return n === 1 ? 'proveedor' : 'proveedores'; }
 .exp-reception__head .status{flex:none}
 .exp-reception__metrics{gap:10px;margin:16px 0}
 .exp-reception__metrics>div{position:relative;min-height:76px;padding:13px 15px;border:1px solid var(--c-border);border-radius:11px;background:var(--c-surface);box-shadow:0 2px 7px rgba(20,44,66,.035)}
-.exp-reception__metrics>div:before{position:absolute;inset:12px auto 12px 0;width:4px;border-radius:0 4px 4px 0;background:#087f72;content:""}
+.exp-reception__metrics>div:before{display:none}
 .exp-reception__metrics>div:nth-child(1){background:linear-gradient(135deg,var(--c-surface),color-mix(in srgb,#087f72 7%,var(--c-surface)))}
 .exp-reception__metrics>div:nth-child(2):before{background:#3979b8}
 .exp-reception__metrics>div:nth-child(2){background:linear-gradient(135deg,var(--c-surface),color-mix(in srgb,#3979b8 8%,var(--c-surface)))}
