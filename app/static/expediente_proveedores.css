@@ -45,6 +45,12 @@ html[data-effective-theme="dark"] #tab-proveedores {
 #tab-proveedores .exp-referido-identidad small {display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:8px}
 #tab-proveedores .exp-referido-documento {display:inline-block;padding:4px 8px;border-radius:6px;background:var(--pv-soft);font-size:12px;font-variant-numeric:tabular-nums;color:var(--pv-muted)}
 #tab-proveedores .exp-referido-usar {flex:none;display:inline-flex;align-items:center;justify-content:center;gap:12px;min-height:40px;padding:9px 14px}
+#tab-proveedores .exp-referidos-lista {display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+#tab-proveedores .exp-referido-item {min-width:0;margin:0}
+#tab-proveedores .exp-referido-item:not(:only-child) {display:grid;grid-template-columns:42px minmax(0,1fr);grid-template-rows:1fr auto;align-items:start;align-content:stretch}
+#tab-proveedores .exp-referido-item:not(:only-child)>.btn,
+#tab-proveedores .exp-referido-item:not(:only-child)>.provider-status-badge {grid-column:2;justify-self:start;align-self:end;margin-top:4px}
+#tab-proveedores .exp-referido-item:only-child {grid-column:1/-1}
 #tab-proveedores .exp-referido-item strong {color:var(--pv-text);font-size:14px;overflow-wrap:anywhere}
 #tab-proveedores .exp-referido-item small,#tab-proveedores .hint-text {color:var(--pv-muted)}
 #tab-proveedores .exp-referidos-nota {border-top:0;padding-top:8px}
@@ -100,6 +106,7 @@ html[data-effective-theme="dark"] #tab-proveedores {
 #tab-proveedores [hidden] {display:none!important}
 #tab-proveedores summary:focus-visible {outline:2px solid var(--pv-accent);outline-offset:-4px}
 @media(min-width:1200px) {
+  #tab-proveedores .exp-referidos-lista {grid-template-columns:repeat(2,minmax(0,1fr))}
   #tab-proveedores #seccion-proveedores {
     display:grid;grid-template-columns:minmax(0,1.25fr) minmax(340px,.9fr);
     gap:0 24px;align-items:start;
@@ -114,11 +121,15 @@ html[data-effective-theme="dark"] #tab-proveedores {
   #tab-proveedores .seace-sug-item {padding:16px}
   #tab-proveedores .provider-form-grid {padding:22px;gap:20px 18px}
 }
+@media(min-width:1800px) {
+  #tab-proveedores .exp-referidos-lista {grid-template-columns:repeat(3,minmax(0,1fr))}
+}
 @media(max-width:760px) {
   #tab-proveedores .exp-referidos-cab {align-items:flex-start;flex-direction:column}
   #tab-proveedores .exp-referido-item {flex-wrap:wrap;padding:16px;gap:12px}
   #tab-proveedores .exp-referido-identidad {flex-basis:calc(100% - 60px)}
   #tab-proveedores .exp-referido-item>.btn {width:100%;margin-top:2px}
+  #tab-proveedores .exp-referido-item:not(:only-child)>.btn {grid-column:1/-1;justify-self:stretch}
   #tab-proveedores .seace-sug-lista {grid-template-columns:minmax(0,1fr)}
   #tab-proveedores .provider-form-grid {padding:18px;gap:18px;grid-template-columns:minmax(0,1fr)}
   #tab-proveedores .provider-form-grid .col-span-2 {grid-column:1}

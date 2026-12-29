@@ -18,24 +18,28 @@ def suppliers():
             for i in range(5)]}}
 
 
-def proposal(page, width, theme):
+def proposal(page, width, theme, count=1):
     detalle = page.locator('.exp-proposed-disclosure')
     detalle.locator('summary').first.click()
-    expect(detalle.locator('.exp-referido-item')).to_have_count(1)
-    expect(detalle.locator('.exp-referido-documento')).to_have_text('RUC 20987654321')
+    expect(detalle.locator('.exp-referido-item')).to_have_count(count)
+    documento = '20987654321' if count == 1 else f'2087654{count:02d}{count - 1:02d}'
+    expect(detalle.locator('.exp-referido-documento').last).to_have_text(f'RUC {documento}')
     expect(detalle.get_by_role('link', name='Ver documento', exact=True)).to_be_visible()
-    readable(detalle.locator('.exp-referido-identidad strong'), detalle.locator('.exp-referido-item'))
-    detalle.screenshot(path=str(OUTPUT / f'propuesta-{width}-{theme}.png'))
-    detalle.get_by_role('button', name='Usar proveedor').click()
-    expect(page.locator('#provider-ruc')).to_have_value('20987654321')
+    readable(detalle.locator('.exp-referido-identidad strong').first, detalle.locator('.exp-referido-item').first)
+    assert detalle.locator('.exp-referidos-lista').evaluate('node => node.scrollWidth <= node.clientWidth')
+    for item in detalle.locator('.exp-referido-item').all():
+        assert item.evaluate('node => node.scrollHeight <= node.clientHeight + 1 && node.scrollWidth <= node.clientWidth')
+    detalle.screenshot(path=str(OUTPUT / f'propuesta-{count}-{width}-{theme}.png'))
+    detalle.get_by_role('button', name='Usar proveedor').last.click()
+    expect(page.locator('#provider-ruc')).to_have_value(documento)
     expect(page.locator('#provider-nombre')).to_have_value('Empresa seleccionada QA')
 
 
-def exercise(browser, width, theme):
+def exercise(browser, width, theme, count=1):
     page = browser.new_page(viewport={'width': width, 'height': 1050})
     errors, requests = [], []
     page.on('pageerror', lambda error: errors.append(str(error)))
-    markup = (OUTPUT / 'fixture.html').read_text(encoding='utf-8')
+    markup = (OUTPUT / ('fixture.html' if count == 1 else f'fixture-{count}.html')).read_text(encoding='utf-8')
 
     def route_request(route):
         path = unquote(urlsplit(route.request.url).path)
@@ -78,7 +82,7 @@ def exercise(browser, width, theme):
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), (width, theme)
     readable(page.locator('label[for="provider-ruc"]'), page.locator('.agregar-proveedor'))
     readable(page.locator('.seace-sug-nombre').first, page.locator('.seace-sug-item').first)
-    proposal(page, width, theme)
+    proposal(page, width, theme, count)
     expect(page.locator('.seace-sug-ant').first).not_to_be_visible()
     page.locator('.seace-sug-contract>summary').first.click()
     expect(page.locator('.seace-sug-ant').first).to_be_visible()
@@ -100,6 +104,11 @@ def main():
             for theme in ('light', 'dark'):
                 exercise(browser, width, theme)
                 print(f'{width}px {theme}: orden, contraste, consulta y selección correctos', flush=True)
+        for count in (3, 6, 10):
+            for width in (1440, 1920, 390):
+                for theme in ('light', 'dark'):
+                    exercise(browser, width, theme, count)
+            print(f'{count} propuestos: nombres largos, acciones y distribución correctos en ambos temas', flush=True)
         browser.close()
 
 

@@ -89,3 +89,31 @@ class AccesoProveedores(BaseQA):
         destino = Path("tmp/proveedores-workspace")
         destino.mkdir(parents=True, exist_ok=True)
         (destino / "fixture.html").write_text(respuesta.text, encoding="utf-8")
+
+    def test_varios_propuestos_conservan_identidad_y_acciones(self):
+        from pathlib import Path
+        from app.models import Documento
+        from app.domain.proveedores_propuestos import ProveedorPropuesto
+        from app.services import proveedores_propuestos
+        destino = Path("tmp/proveedores-workspace")
+        destino.mkdir(parents=True, exist_ok=True)
+        for cantidad in (3, 6, 10):
+            with self.subTest(cantidad=cantidad):
+                expediente = self.expediente(self.area, analista=self.analista)
+                tdr = self.tdr(self.area, estado="CONFORME")
+                tdr.expediente_id = expediente.id
+                propuestos = tuple(ProveedorPropuesto(
+                    (f"Proveedor QA {indice}: " + ("Servicios especializados " * 9 if indice % 2 else "Servicios generales"))[:240],
+                    f"2087654{cantidad:02d}{indice:02d}", "RUC", sustento="Experiencia pertinente")
+                    for indice in range(cantidad))
+                proveedores_propuestos.guardar(self.db, tdr, self.area, "generar", propuestos)
+                self.db.add(Documento(expediente_id=expediente.id, tipo_documento="PROVEEDORES_PROPUESTOS",
+                    nombre_archivo="propuesta-qa.pdf", url_archivo="propuesta-qa.pdf", cargado_por_id=self.area.id))
+                self.db.commit()
+                respuesta = self.cliente(self.analista.correo).get(f"/expedientes/{expediente.id}")
+                self.assertEqual(respuesta.status_code, 200)
+                self.assertEqual(respuesta.text.count('class="exp-referido-item"'), cantidad)
+                for propuesto in propuestos:
+                    self.assertIn(f'data-referido-documento="{propuesto.documento}"', respuesta.text)
+                    self.assertIn(propuesto.razon_social, respuesta.text)
+                (destino / f"fixture-{cantidad}.html").write_text(respuesta.text, encoding="utf-8")
