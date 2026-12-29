@@ -58,7 +58,7 @@ function confirmSubmit() {
     </header>
 
     <div v-if="state.returned && isPreparing" id="observaciones-aprobacion" ref="observationThread" class="exp-approval__returned">
-      <div class="exp-approval__returned-grid" :class="{ 'has-correction': state.canManage && state.correction?.signed }">
+      <div class="exp-approval__returned-grid" :class="{ 'has-correction': (state.canManage || state.canCorrect) && state.correction?.signed }">
         <div class="exp-approval__returned-main">
           <header class="exp-observation__header">
             <span class="exp-observation__icon"><AlertTriangle :size="18" aria-hidden="true" /></span>
@@ -73,7 +73,7 @@ function confirmSubmit() {
           </div>
           <a v-if="state.canManage" class="exp-approval__returned-link" href="#tab-resumen" data-ir-tab="resumen">Revisar documentos <ArrowRight :size="16" aria-hidden="true" /></a>
         </div>
-        <div v-if="state.canManage && state.correction?.signed" class="exp-approval__returned-side">
+        <div v-if="(state.canManage || state.canCorrect) && state.correction?.signed" class="exp-approval__returned-side">
           <template v-if="state.correction.pending"><span class="exp-approval__returned-kicker">CORRECCIÓN EN CURSO</span><h4>Esperando al área usuaria</h4><p>{{ state.correction.code }} · {{ state.correction.pending.status }}. La nueva versión debe terminar su revisión y firma.</p><a :href="state.correction.pending.url">Ver nueva versión <ArrowRight :size="15" aria-hidden="true" /></a></template>
           <template v-else-if="state.correction.applied"><span class="exp-approval__returned-kicker">NUEVA VERSIÓN RECIBIDA</span><h4>Revise los cambios</h4><p>{{ state.correction.code }} · versión {{ state.correction.applied.version }} · {{ state.correction.applied.date }}</p><p v-if="state.correction.applied.test">Versión de prueba sin firmas digitales reales.</p><a href="#seccion-documentos">Ver documentos <ArrowRight :size="15" aria-hidden="true" /></a></template>
           <form v-else :action="state.urls.correct" method="post" @submit="confirmAction($event, 'correct')"><span class="exp-approval__returned-kicker">SI DEBE CAMBIAR EL TDR/EETT</span><h4>Solicite una nueva versión</h4><p>El área usuaria corregirá el documento firmado y sus anexos. Si basta una aclaración, responda sin solicitarla.</p><Button type="submit" label="Solicitar al área usuaria" severity="secondary" outlined /></form>
@@ -90,11 +90,11 @@ function confirmSubmit() {
           <div class="exp-approval__returned-form-foot"><small>Indique solo cambios realizados. La aprobación comenzará de nuevo en el nivel 1.</small><Button type="submit" label="Volver a enviar a aprobación" data-busy-text="Enviando…" /></div>
         </form>
         <p v-else-if="state.canSend" class="exp-approval__returned-wait">Complete los documentos pendientes para poder reenviar.</p>
-        <p v-else class="exp-approval__returned-wait">El analista responsable atenderá esta observación y reenviará el expediente.</p>
+        <p v-else class="exp-approval__returned-wait">La persona que envió el expediente atenderá la observación y lo volverá a enviar.</p>
       </div>
       <div v-else class="exp-observation__owner">
         <Clock3 :size="16" aria-hidden="true" />
-        <span>Pendiente de respuesta<span v-if="state.analyst"> · {{ state.analyst }}</span></span>
+        <span>Pendiente de respuesta<span v-if="state.returnRecipient"> · {{ state.returnRecipient }}</span></span>
       </div>
     </div>
 

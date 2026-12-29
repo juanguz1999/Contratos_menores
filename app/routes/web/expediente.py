@@ -1,4 +1,4 @@
-from app.services.conversaciones_aprobacion import conversaciones_aprobacion
+from app.services.conversaciones_aprobacion import conversaciones_aprobacion, respuesta_reenvio
 from app.services.documentos_tecnicos import cargar as cargar_datos_tecnicos
 """Listado y detalle de expedientes, visor de documentos, RUC y sugerencias del SEACE."""
 
@@ -914,6 +914,8 @@ def detail(eid: int, request: Request, db: Session = Depends(get_db)):
     )
     from app.services import documentos_envio
     adjuntos_envio = documentos_envio.adicionales(docs, eid)
+    from app.services import devolucion_expediente
+    remitente_envio = devolucion_expediente.destinatario(db, eid)
     envio_listo = all(item["cumple"] for item in requisitos_envio)
 
     # Lo escrito en un formulario que el servidor rechazó: se precarga una
@@ -1147,6 +1149,8 @@ def detail(eid: int, request: Request, db: Session = Depends(get_db)):
             doc_informe=doc_informe,
             puede_enviar_aprobacion=puede_enviar_aprobacion,
             adjuntos_envio=[asdict(adjunto) for adjunto in adjuntos_envio],
+            responsable_devolucion=(remitente_envio.nombre_completo or remitente_envio.correo) if remitente_envio else "Usuario que envió el expediente",
+            puede_corregir_remitente=devolucion_expediente.puede_atender(db, expediente, current_user),
             puede_revisar_aprobador=puede_revisar_aprobador,
             cotizacion_habilitada=cotizacion_habilitada,
             puede_seleccionar_proveedor=puede_seleccionar_proveedor,
@@ -1381,12 +1385,7 @@ def vista_decision_aprobacion(eid: int, request: Request, db: Session = Depends(
         .order_by(HistorialEstado.id.desc())
         .limit(1)
     )
-    respuesta_subsanacion = (
-        ultimo_envio.comentario.split("Respuesta del analista: ", 1)[1]
-        if ultimo_envio and ultimo_envio.comentario
-        and "Respuesta del analista: " in ultimo_envio.comentario
-        else ""
-    )
+    respuesta_subsanacion = respuesta_reenvio(ultimo_envio.comentario if ultimo_envio else None)
     puede_decidir = en_aprobacion and _le_toca_aprobar(aprobacion, current_user.id)
     # Quien es el analista responsable no puede aprobar su propio expediente.
     autoaprobacion_bloqueada, motivo_bloqueo = _bloqueo_autoaprobacion(

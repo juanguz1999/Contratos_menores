@@ -648,6 +648,7 @@
 {% elif estado == "PENDIENTE_ENVIO_APROBACION" %}
     {% if ultima_devolucion %}
         {% set ps.titulo = "Expediente devuelto con observaciones" %}
+        {% set ps.quien = "Responsable: " ~ responsable_devolucion %}
         {% set ps.detalle = "Consulte qué pidió corregir el aprobador." %}
         {% set ps.tono = "warning" %}
         {% set ps.href = "#observaciones-aprobacion" %}{% set ps.boton = "Ver conversación" %}
@@ -968,6 +969,8 @@
   'code': e.codigo, 'analyst': analista_nombre if analista else '', 'canManage': can_manage,
   'canSend': puede_enviar_aprobacion, 'canReview': puede_revisar_aprobador,
   'attachments': adjuntos_envio | default([]),
+  'returnRecipient': responsable_devolucion | default('Usuario que envió el expediente'),
+  'canCorrect': puede_corregir_remitente | default(false),
   'ready': envio_listo | default(true), 'block': bloqueo_config_aprobacion,
   'isAdmin': is_admin | default(false), 'currentLevel': aprobacion.nivel_actual | default(0),
   'threads': correction_threads, 'levels': approval_levels.items, 'requirements': approval_requirements.items, 'reviews': approval_reviews.items,

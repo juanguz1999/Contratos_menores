@@ -529,12 +529,14 @@ def resolve_subsanacion(
 @router.post("/expedientes/{eid}/corregir-tdr")
 def iniciar_correccion_tdr(eid: int, request: Request, db: Session = Depends(get_db)):
     """El analista deriva al área una nueva versión del TDR/EETT observado."""
-    usuario = permissions.require_roles(request, db, permissions.ANALISTA)
+    usuario = permissions.require_login(request, db)
     expediente = db.get(Expediente, eid)
     if expediente is None:
         raise HTTPException(404, "Expediente no encontrado.")
-    if expediente.analista_responsable_id != usuario.id:
-        raise HTTPException(403, "Solo el analista responsable puede solicitar la corrección.")
+    from app.services import devolucion_expediente
+    if not (expediente.analista_responsable_id == usuario.id
+            and permissions.ANALISTA in permissions.get_role_codes(usuario)) and not devolucion_expediente.puede_atender(db, expediente, usuario):
+        raise HTTPException(403, "Solo el remitente del expediente o el analista responsable puede solicitar la corrección.")
     ultima = db.scalar(select(RevisionAprobador).where(
         RevisionAprobador.expediente_id == eid,
         RevisionAprobador.etapa == "EXPEDIENTE",
@@ -998,7 +1000,7 @@ async def registrar_decision_aprobacion(
         ))
 
         if decision_guardada == "DEVUELTO_CON_OBSERVACIONES":
-            mensaje = "Expediente devuelto al analista con observaciones."
+            mensaje = "Expediente devuelto con observaciones al usuario que lo envió a aprobación."
             correo_para_analista = (
                 f"[Contratos Menores] Observaciones en {expediente.codigo}",
                 _correo_aviso_html(
@@ -1057,17 +1059,20 @@ async def registrar_decision_aprobacion(
         _flash_resultado_correo(
             request, aviso, f"los aprobadores del nivel {siguiente_nivel[0]}"
         )
-    analista = expediente.analista_responsable
-    if correo_para_analista and analista:
+    from app.services import devolucion_expediente
+    destinatario = (devolucion_expediente.destinatario(db, eid)
+                    if decision_guardada == "DEVUELTO_CON_OBSERVACIONES"
+                    else expediente.analista_responsable)
+    if correo_para_analista and destinatario:
         asunto, cuerpo = correo_para_analista
         enviado = await _enviar_aviso_registrado(
-            db, request, current_user, expediente.id, [analista.correo],
-            asunto, cuerpo, f"Aviso al analista: {decision_guardada}",
+            db, request, current_user, expediente.id, [destinatario.correo],
+            asunto, cuerpo, f"Aviso de decisión: {decision_guardada}",
         )
         _flash_resultado_correo(
             request,
-            (enviado, analista.nombre_completo or analista.correo),
-            "el analista responsable",
+            (enviado, destinatario.nombre_completo or destinatario.correo),
+            "el usuario que envió el expediente" if decision_guardada == "DEVUELTO_CON_OBSERVACIONES" else "el analista responsable",
         )
 
     # Vuelve a la bandeja: si quedan expedientes por decidir, ahí aparecen.

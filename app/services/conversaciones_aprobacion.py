@@ -10,6 +10,14 @@ class ConversacionAprobacion:
     respuesta: str
 
 
+def respuesta_reenvio(comentario: str | None) -> str:
+    for marcador in ("Respuesta a la observación: ", "Respuesta del analista: "):
+        _, separador, respuesta = (comentario or "").partition(marcador)
+        if separador:
+            return respuesta.strip()
+    return ""
+
+
 def conversaciones_aprobacion(
     revisiones: list[RevisionAprobador], historial: list[HistorialEstado],
 ) -> list[ConversacionAprobacion]:
@@ -26,7 +34,7 @@ def conversaciones_aprobacion(
         while siguiente is not None and siguiente.fecha_revision <= envio.fecha_cambio:
             anterior = siguiente
             siguiente = next(decisiones, None)
-        _, separador, respuesta = (envio.comentario or "").partition("Respuesta del analista: ")
-        if anterior and anterior.decision == "DEVUELTO_CON_OBSERVACIONES" and separador:
+        respuesta = respuesta_reenvio(envio.comentario)
+        if anterior and anterior.decision == "DEVUELTO_CON_OBSERVACIONES" and respuesta:
             resultado.append(ConversacionAprobacion(anterior, envio, respuesta.strip()))
     return resultado
