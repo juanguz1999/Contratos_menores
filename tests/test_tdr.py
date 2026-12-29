@@ -463,7 +463,7 @@ class CargaTdr(BaseQA):
             (self.datos(denominacion="  "), self.archivos(), "denominacion", "denominación"),
             (self.datos(area_usuaria="Inventada"), self.archivos(), "area_usuaria", "área usuaria"),
             (self.datos(jefe_area_id=""), self.archivos(), "jefe_area_id", "jefe del área"),
-            (self.datos(jefe_area_id=str(self.area.id)), self.archivos(), "jefe_area_id", "jefe del área"),
+            (self.datos(jefe_area_id="no-valido"), self.archivos(), "jefe_area_id", "jefe del área"),
             (self.datos(), self.archivos(file=("tdr.pdf", b"nada", "application/pdf")), "file", "no es un PDF"),
         ]
         for datos, archivos, campo, texto in casos:
@@ -475,6 +475,25 @@ class CargaTdr(BaseQA):
                     self.cl.get("/tdr-eett")
                     continue
                 self._rechazo(datos, archivos, campo, texto)
+
+    def test_elaborador_puede_ser_jefe_firmante(self):
+        from app.models import ConfiguracionFirmaPaso
+
+        self.db.query(ConfiguracionFirmaPaso).filter(ConfiguracionFirmaPaso.tipo == "TDR").delete()
+        self.db.add_all([
+            ConfiguracionFirmaPaso(tipo="TDR", orden=1, rol="AREA_USUARIA"),
+            ConfiguracionFirmaPaso(tipo="TDR", orden=2, rol="JEFE_AREA"),
+        ])
+        self.db.flush()
+        antes = self.sql("SELECT COUNT(*) FROM cm.TdrFirmado").scalar()
+        respuesta = self.cl.post("/tdr-eett/subir", data=self.datos(jefe_area_id=str(self.area.id)),
+            files={"file": self.pdf("tdr.pdf")})
+        self.assertEqual(respuesta.status_code, 303)
+        self.assertRegex(respuesta.headers["location"], r"^/tdr-eett/\d+$")
+        tid = int(respuesta.headers["location"].rsplit("/", 1)[1])
+        registro = self.sql("SELECT CargadoPorId, JefeAreaId FROM cm.TdrFirmado WHERE TdrFirmadoId=:i", i=tid).one()
+        self.assertEqual(tuple(registro), (self.area.id, self.area.id))
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM cm.TdrFirmado").scalar(), antes + 1)
 
     def test_firma_invalida_rechaza(self):
         self.parchar(firma_digital, "validar_pdf", firma_falsa("NO_VALIDA"))
