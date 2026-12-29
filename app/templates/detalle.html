@@ -994,8 +994,8 @@
 </header>
 {% if doc_proveedores or (datos_tecnicos | default({}) and datos_tecnicos.get('referidos')) %}
 {% set referidos_pendientes_v = datos_tecnicos.get('referidos', []) | rejectattr('registrado_en_expediente') | list %}
-<details class="exp-proposed-disclosure">
-<summary><span id="titulo-referidos-vigentes">Propuesta del área usuaria <small>{{ datos_tecnicos.get('referidos', []) | length }} {{ 'proveedor' if datos_tecnicos.get('referidos', []) | length == 1 else 'proveedores' }}</small></span><span>Ver propuesta</span></summary>
+<details class="exp-proposed-disclosure" open>
+<summary><span class="exp-section-heading"><span class="exp-section-heading-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24"><use href="/static/vendor/lucide/icons.svg#lucide-users-round"></use></svg></span><span><strong id="titulo-referidos-vigentes">Propuesta del área usuaria</strong><small class="exp-proposed-count">{{ datos_tecnicos.get('referidos', []) | length }} {{ 'proveedor' if datos_tecnicos.get('referidos', []) | length == 1 else 'proveedores' }}</small></span></span><span>Ver propuesta</span></summary>
 <section class="card card-detail exp-referidos-vigentes" aria-labelledby="titulo-referidos-vigentes">
     <div class="exp-referidos-cab">
         {% if datos_tecnicos.get('referidos') %}<p>Use un proveedor para completar sus datos en el formulario.</p>{% endif %}

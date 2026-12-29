@@ -85,7 +85,7 @@ class AccesoProveedores(BaseQA):
         self.assertLess(respuesta.text.index('id="expediente-proveedor-registro-vue"'), respuesta.text.index('id="explorar-oece"'))
         self.assertLess(respuesta.text.index('id="expediente-proveedores-participantes-vue"'), respuesta.text.index('id="explorar-oece"'))
         self.assertIn('<details class="exp-oece-disclosure" id="explorar-oece">', respuesta.text)
-        self.assertIn('<details class="exp-proposed-disclosure">', respuesta.text)
+        self.assertIn('<details class="exp-proposed-disclosure" open>', respuesta.text)
         destino = Path("tmp/proveedores-workspace")
         destino.mkdir(parents=True, exist_ok=True)
         (destino / "fixture.html").write_text(respuesta.text, encoding="utf-8")

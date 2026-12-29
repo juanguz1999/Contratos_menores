@@ -20,7 +20,8 @@ def suppliers():
 
 def proposal(page, width, theme, count=1):
     detalle = page.locator('.exp-proposed-disclosure')
-    detalle.locator('summary').first.click()
+    expect(detalle).to_have_attribute('open', '')
+    expect(detalle.locator('.exp-referido-item').first).to_be_visible()
     expect(detalle.locator('.exp-referido-item')).to_have_count(count)
     documento = '20987654321' if count == 1 else f'2087654{count:02d}{count - 1:02d}'
     expect(detalle.locator('.exp-referido-documento').last).to_have_text(f'RUC {documento}')
@@ -36,6 +37,10 @@ def proposal(page, width, theme, count=1):
 
 
 def save_button(page, width, theme):
+    if width >= 1200:
+        registro = page.locator('.agregar-proveedor>summary').bounding_box()
+        oece = page.locator('#explorar-oece>summary').bounding_box()
+        assert abs(registro['height'] - oece['height']) < 2, (registro, oece)
     button = page.get_by_role('button', name='Guardar proveedor', exact=True)
     expect(button).to_be_enabled()
     expect(button.locator('svg')).to_have_count(1)
