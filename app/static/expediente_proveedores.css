@@ -1,0 +1,119 @@
+/* Superficies locales para el espacio de proveedores, sin alterar otros módulos. */
+#tab-proveedores {
+  --pv-surface:#fff; --pv-soft:#f3f7fb; --pv-field:#fff;
+  --pv-border:#bdcddd; --pv-text:#142b42; --pv-muted:#50657a;
+  --pv-blue:#eaf3fc; --pv-green:#e8f5f0; --pv-accent:#006f63;
+  color:var(--pv-text);
+}
+html[data-effective-theme="dark"] #tab-proveedores {
+  --pv-surface:#1c2935; --pv-soft:#253746; --pv-field:#14212d;
+  --pv-border:#526b80; --pv-text:#f1f6fc; --pv-muted:#bacbdb;
+  --pv-blue:#203c53; --pv-green:#1c443e; --pv-accent:#89e5d4;
+}
+#tab-proveedores .exp-providers-intro {
+  padding:22px 24px; background:var(--pv-surface); border-color:var(--pv-border);
+  box-shadow:0 3px 12px #00000008;
+}
+#tab-proveedores .exp-providers-intro h2 {font-size:21px;color:var(--pv-text)}
+#tab-proveedores .exp-providers-intro p {font-size:14px;color:var(--pv-muted);line-height:1.6}
+#tab-proveedores .exp-providers-intro__count {background:var(--pv-blue);border:1px solid var(--pv-border);color:var(--pv-text)}
+#tab-proveedores .exp-providers-intro__count strong {color:var(--pv-text)}
+#tab-proveedores .exp-proveedores-registro {padding:0;border:0;background:transparent;box-shadow:none}
+#tab-proveedores .exp-proposed-disclosure,
+#tab-proveedores .exp-oece-disclosure {border:1px solid var(--pv-border);border-radius:14px;background:var(--pv-surface);margin:0 0 20px;overflow:clip;box-shadow:none}
+#tab-proveedores .exp-proposed-disclosure>summary,
+#tab-proveedores .exp-oece-disclosure>summary {
+  display:flex;align-items:center;justify-content:space-between;gap:20px;
+  padding:18px 22px;list-style:none;cursor:pointer;color:var(--pv-text);
+}
+#tab-proveedores .exp-proposed-disclosure>summary {background:var(--pv-green)}
+#tab-proveedores .exp-oece-disclosure>summary {background:var(--pv-blue)}
+#tab-proveedores .exp-oece-disclosure>summary::-webkit-details-marker {display:none}
+#tab-proveedores .exp-oece-disclosure>summary small {display:block;margin-top:5px;font-size:13px;color:var(--pv-muted);line-height:1.5;font-weight:400}
+#tab-proveedores .exp-disclosure-action {flex:none;display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:var(--pv-accent)}
+#tab-proveedores .exp-disclosure-action>span {font-size:20px;transition:transform .2s}
+#tab-proveedores .exp-oece-disclosure[open] .exp-disclosure-action>span {transform:rotate(180deg)}
+#tab-proveedores .exp-proposed-disclosure .exp-referidos-vigentes {padding:20px;background:var(--pv-surface);border-color:var(--pv-border)}
+#tab-proveedores .exp-referidos-cab {margin-bottom:14px;justify-content:flex-end}
+#tab-proveedores .exp-referido-item {padding:16px;border-color:var(--pv-border);background:var(--pv-soft);gap:16px}
+#tab-proveedores .exp-referido-item strong {color:var(--pv-text);font-size:14px;overflow-wrap:anywhere}
+#tab-proveedores .exp-referido-item small,#tab-proveedores .hint-text {color:var(--pv-muted)}
+#tab-proveedores .exp-referidos-nota {border-top:0;padding-top:8px}
+#tab-proveedores .exp-provider-register {margin:0 0 22px}
+#tab-proveedores .exp-provider-register .agregar-proveedor {margin:0;padding:0;border:1px solid var(--pv-border);border-radius:14px;background:var(--pv-surface);overflow:clip}
+#tab-proveedores .agregar-proveedor>summary {padding:20px 24px;display:flex;gap:14px;align-items:center;list-style:none;color:var(--pv-text);cursor:pointer;background:var(--pv-green)}
+#tab-proveedores .agregar-proveedor>summary strong {font-size:17px}
+#tab-proveedores .agregar-proveedor>summary small {display:block;margin-top:5px;max-width:65ch;line-height:1.5;color:var(--pv-muted);font-size:13px}
+#tab-proveedores .exp-proveedor-summary-icon {background:var(--pv-surface);color:var(--pv-accent);border:1px solid var(--pv-border);border-radius:12px;padding:11px;display:grid;place-items:center;flex:none}
+#tab-proveedores .provider-form-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 24px;padding:24px;margin:0;border:0}
+#tab-proveedores .provider-form-grid .field-group {margin:0;min-width:0;gap:8px}
+#tab-proveedores .provider-form-grid label {color:var(--pv-text);font-size:14px;font-weight:650}
+#tab-proveedores .provider-form-grid input {min-height:44px;background:var(--pv-field);border:1px solid var(--pv-border);border-radius:9px;color:var(--pv-text);font-size:14px;box-shadow:none}
+#tab-proveedores .provider-form-grid input[readonly] {background:var(--pv-soft)}
+#tab-proveedores .provider-form-grid input::placeholder {color:var(--pv-muted);opacity:1}
+#tab-proveedores .provider-form-grid input:focus-visible {outline:2px solid var(--pv-accent);outline-offset:2px}
+#tab-proveedores .provider-form-grid .hint-text {font-size:12px;line-height:1.5}
+#tab-proveedores .provider-form-grid .btn-save-provider {grid-column:1/-1;justify-self:end;width:auto;min-width:190px;min-height:44px;padding:12px 22px;border-radius:10px}
+#tab-proveedores .exp-reception {background:var(--pv-surface);border-color:var(--pv-border);margin:22px 0}
+#tab-proveedores .exp-providers-list-heading {border:0;padding-top:0;margin:22px 0 14px}
+#tab-proveedores .provider-card {border-color:var(--pv-border);background:var(--pv-surface)}
+#tab-proveedores .exp-proveedores-vacio {padding:28px;background:var(--pv-surface);border:1px solid var(--pv-border);border-radius:14px;color:var(--pv-muted)}
+#tab-proveedores .exp-oece-disclosure {margin-top:22px}
+#tab-proveedores .seace-sug {margin:0;padding:22px;border:0;border-top:1px solid var(--pv-border);border-radius:0;background:var(--pv-surface);box-shadow:none}
+#tab-proveedores .seace-sug-cab {display:flex;align-items:center;justify-content:space-between;gap:16px}
+#tab-proveedores .seace-sug-cab>div:first-child {display:none}
+#tab-proveedores .seace-sug-controles {display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-left:auto}
+#tab-proveedores .seace-sug-controles label {color:var(--pv-muted);font-size:13px}
+#tab-proveedores .seace-sug-controles select {background:var(--pv-field);color:var(--pv-text);border-color:var(--pv-border);min-height:40px;border-radius:8px}
+#tab-proveedores .seace-sug-estado {padding:12px 14px;margin:16px 0;background:var(--pv-soft);border:1px solid var(--pv-border);border-radius:9px;line-height:1.6;color:var(--pv-muted);font-size:12px}
+#tab-proveedores .seace-sug-lista {list-style:none;padding:0;margin:16px 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+#tab-proveedores .seace-sug-item {border:1px solid var(--pv-border);border-radius:12px;padding:18px;background:var(--pv-field);box-shadow:none;min-width:0}
+#tab-proveedores .seace-sug-fila {display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+#tab-proveedores .seace-sug-fila .seace-sug-info {flex:1;min-width:160px}
+#tab-proveedores .seace-sug-nombre {font-size:14px;line-height:1.5;font-weight:700;color:var(--pv-text);overflow-wrap:anywhere}
+#tab-proveedores .seace-sug-nivel {display:inline-block;font-size:11px;padding:3px 8px;margin-top:7px;border-radius:6px;background:var(--pv-blue);color:var(--pv-text)}
+#tab-proveedores .seace-sug-datos {display:flex;flex-wrap:wrap;gap:16px;margin-top:16px}
+#tab-proveedores .seace-sug-dato {flex:1;min-width:95px;border:0;padding:0;background:transparent}
+#tab-proveedores .seace-sug-dato-label {display:block;color:var(--pv-muted);font-size:11px;margin-bottom:4px}
+#tab-proveedores .seace-sug-dato strong {font-size:13px;color:var(--pv-text)}
+#tab-proveedores .seace-sug-ant {padding:14px 0 0;margin:16px 0 0;list-style:none;border-top:1px solid var(--pv-border);font-size:12px;line-height:1.6;color:var(--pv-muted);overflow-wrap:anywhere}
+#tab-proveedores .seace-sug-ant-label {display:block;margin-bottom:6px;font-weight:600;color:var(--pv-text)}
+#tab-proveedores .seace-sug-ant-meta,#tab-proveedores .seace-sug-ant-coincidencias {color:var(--pv-muted);margin-top:5px}
+#tab-proveedores .seace-sug-ant a {color:var(--pv-accent)}
+#tab-proveedores .seace-sug-contract {margin-top:16px;padding-top:12px;border-top:1px solid var(--pv-border)}
+#tab-proveedores .seace-sug-contract>summary {display:flex;justify-content:space-between;gap:12px;cursor:pointer;list-style:none;color:var(--pv-accent);font-weight:600;font-size:12px}
+#tab-proveedores .seace-sug-contract>summary::-webkit-details-marker {display:none}
+#tab-proveedores .seace-sug-contract>summary:after {content:'+';font-size:16px}
+#tab-proveedores .seace-sug-contract[open]>summary:after {content:'−'}
+#tab-proveedores .seace-sug-contract .seace-sug-ant {margin:8px 0 0;padding:0;border:0}
+#tab-proveedores .seace-sug-contract .seace-sug-ant-label {display:none}
+#tab-proveedores .seace-sug-ver-mas {display:block;margin:16px auto 0;width:auto}
+#tab-proveedores [hidden] {display:none!important}
+#tab-proveedores summary:focus-visible {outline:2px solid var(--pv-accent);outline-offset:-4px}
+@media(min-width:1200px) {
+  #tab-proveedores #seccion-proveedores {
+    display:grid;grid-template-columns:minmax(0,1.25fr) minmax(340px,.9fr);
+    gap:0 24px;align-items:start;
+  }
+  #tab-proveedores #seccion-proveedores>div {grid-column:1;min-width:0}
+  #tab-proveedores #seccion-proveedores>.exp-oece-disclosure {grid-column:2;grid-row:1/span 5;margin-top:0;min-width:0}
+  #tab-proveedores .seace-sug-lista {grid-template-columns:minmax(0,1fr)}
+  #tab-proveedores .exp-oece-disclosure>summary {align-items:flex-start;padding:18px}
+  #tab-proveedores .exp-oece-disclosure .exp-disclosure-action {font-size:0}
+  #tab-proveedores .seace-sug {padding:18px}
+  #tab-proveedores .seace-sug-estado {font-size:12px}
+  #tab-proveedores .seace-sug-item {padding:16px}
+  #tab-proveedores .provider-form-grid {padding:22px;gap:20px 18px}
+}
+@media(max-width:760px) {
+  #tab-proveedores .seace-sug-lista {grid-template-columns:minmax(0,1fr)}
+  #tab-proveedores .provider-form-grid {padding:18px;gap:18px;grid-template-columns:minmax(0,1fr)}
+  #tab-proveedores .provider-form-grid .col-span-2 {grid-column:1}
+  #tab-proveedores .provider-form-grid .btn-save-provider {width:100%}
+  #tab-proveedores .agregar-proveedor>summary,#tab-proveedores .exp-providers-intro {padding:18px}
+  #tab-proveedores .exp-proposed-disclosure>summary,#tab-proveedores .exp-oece-disclosure>summary {padding:16px;gap:10px}
+  #tab-proveedores .exp-oece-disclosure>summary>span:first-child {flex:1;min-width:0}
+  #tab-proveedores .exp-oece-disclosure .exp-disclosure-action {font-size:0}
+  #tab-proveedores .exp-proposed-disclosure>summary small {display:block;margin:5px 0 0}
+  #tab-proveedores .seace-sug {padding:16px}
+}

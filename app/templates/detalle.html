@@ -7,7 +7,7 @@
    "Mis expedientes"; el resto, a la lista general. #}
 {% block crumb %}{% set _flecha %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-arrow-left"></use></svg>{% endset %}{% if can_manage | default(false) %}<a class="volver" href="/mis-expedientes" title="Volver a Mis expedientes">{{ _flecha }}Mis expedientes</a>{% elif nav_expedientes | default(false) %}<a class="volver" href="/expedientes" title="Volver a Expedientes">{{ _flecha }}Expedientes</a>{% else %}<a class="volver" href="/" title="Volver al inicio">{{ _flecha }}Inicio</a>{% endif %}{% endblock %}
 
-{% block page_styles %}<link rel="stylesheet" href="/static/documento_detalle.css?v={{ static_version('documento_detalle.css') }}"><link rel="stylesheet" href="/static/expediente_detalle.css?v={{ static_version('expediente_detalle.css') }}"><link rel="stylesheet" href="/static/vue/expediente_resumen.css?v={{ static_version('vue/expediente_resumen.css') }}"><link rel="stylesheet" href="/static/vue/OrganizacionCreador.css?v={{ static_version('vue/OrganizacionCreador.css') }}">{% endblock %}
+{% block page_styles %}<link rel="stylesheet" href="/static/documento_detalle.css?v={{ static_version('documento_detalle.css') }}"><link rel="stylesheet" href="/static/expediente_detalle.css?v={{ static_version('expediente_detalle.css') }}"><link rel="stylesheet" href="/static/vue/expediente_resumen.css?v={{ static_version('vue/expediente_resumen.css') }}"><link rel="stylesheet" href="/static/vue/OrganizacionCreador.css?v={{ static_version('vue/OrganizacionCreador.css') }}"><link rel="stylesheet" href="/static/expediente_proveedores.css?v={{ static_version('expediente_proveedores.css') }}">{% endblock %}
 {% block content %}
 
 {% set req = e.requirement or {} %}
@@ -994,11 +994,10 @@
 </header>
 {% if doc_proveedores or (datos_tecnicos | default({}) and datos_tecnicos.get('referidos')) %}
 {% set referidos_pendientes_v = datos_tecnicos.get('referidos', []) | rejectattr('registrado_en_expediente') | list %}
-<details class="exp-proposed-disclosure"{% if referidos_pendientes_v and puede_gestionar_proveedores and cotizacion_habilitada %} open{% endif %}>
-<summary><span>Propuesta del área usuaria <small>{{ datos_tecnicos.get('referidos', []) | length }} {{ 'proveedor' if datos_tecnicos.get('referidos', []) | length == 1 else 'proveedores' }}</small></span><span>Ver propuesta</span></summary>
+<details class="exp-proposed-disclosure">
+<summary><span id="titulo-referidos-vigentes">Propuesta del área usuaria <small>{{ datos_tecnicos.get('referidos', []) | length }} {{ 'proveedor' if datos_tecnicos.get('referidos', []) | length == 1 else 'proveedores' }}</small></span><span>Ver propuesta</span></summary>
 <section class="card card-detail exp-referidos-vigentes" aria-labelledby="titulo-referidos-vigentes">
     <div class="exp-referidos-cab">
-        <div><h3 id="titulo-referidos-vigentes">Proveedores propuestos{% if datos_tecnicos.get('referidos') %} ({{ datos_tecnicos.get('referidos', []) | length }}){% endif %}</h3><p class="exp-proveedores-subtitulo">El área usuaria los propone; el analista decide cuáles registrar e invitar a cotizar.</p>{% if tdr_firmado and tdr_firmado.denominacion %}<p class="exp-proveedores-origen"><strong>TDR/EETT vinculado:</strong> {{ tdr_firmado.denominacion }}</p>{% endif %}</div>
         {% if doc_proveedores %}<a class="btn ghost sm" href="/expedientes/{{ e.id }}/documentos/{{ doc_proveedores.id }}/archivo" target="_blank" rel="noopener">Ver documento de proveedores propuestos</a>{% endif %}
     </div>
     {% if referidos_sin_cambio %}<p class="exp-referidos-nota"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-info"></use></svg>La nueva versión conservó la misma lista de proveedores propuestos.</p>{% endif %}
@@ -1029,7 +1028,7 @@
 {% if proveedores_visibles %}
 <!-- Proveedores (ancho completo) -->
 <section class="card card-detail exp-proveedores-registro" id="seccion-proveedores" data-tour="exp-proveedores">
-            <div class="exp-proveedores-encabezado">
+            <div class="exp-proveedores-encabezado sr-only">
             <h3>{{ 'Proveedores registrados' if candidates else 'Registre a los proveedores' }}</h3>
             <p class="hint-text">{{ 'Consulte las ofertas y los documentos de cada participante.' if candidates else 'Agregue proveedores para invitarlos a cotizar.' }}</p></div>
 
@@ -1066,218 +1065,7 @@
             {# Sugerencias: proveedores con contratos en procesos similares en el OECE
                (búsqueda en línea en la API OCDS del OECE, en segundo plano).
                Se consultan antes de fijar el plazo o al cerrar la recepción. #}
-            <div class="seace-sug" id="seace-sug" data-eid="{{ e.id }}">
-                <div class="seace-sug-cab">
-                    <div>
-                        <strong>Explorar proveedores en el OECE</strong>
-                        <small class="hint-text">Proveedores con contratos publicados para objetos similares a este requerimiento.</small>
-                    </div>
-                    <div class="seace-sug-controles">
-                        <label for="seace-sug-meses">Periodo</label>
-                        <select id="seace-sug-meses" aria-label="Periodo de contratos del OECE">
-                            <option value="3">Últimos 3 meses</option>
-                            <option value="6" selected>Últimos 6 meses</option>
-                            <option value="12">Últimos 12 meses</option>
-                        </select>
-                        <button type="button" class="btn ghost btn-sm" id="seace-sug-rebuscar" hidden>Buscar proveedores</button>
-                    </div>
-                </div>
-                <p class="seace-sug-estado hint-text" id="seace-sug-estado" aria-live="polite">Consultando…</p>
-                <div class="seace-sug-vacio" id="seace-sug-vacio" hidden>
-                    <span class="seace-sug-vacio-icono" aria-hidden="true">⌕</span>
-                    <div><strong>Sin coincidencias en este periodo</strong><p>Pruebe ampliar el periodo o registre directamente a un proveedor por su RUC.</p></div>
-                </div>
-                <ol class="seace-sug-lista" id="seace-sug-lista" hidden></ol>
-                <button type="button" class="btn ghost btn-sm seace-sug-ver-mas" id="seace-sug-ver-mas" hidden></button>
-            </div>
-            <style>
-                .seace-sug { border: 1px solid var(--info-bd, #c7dcf3); background: var(--info-bg, #ebf3fc); border-radius: 8px; padding: 12px 16px; margin: 4px 0 8px; }
-                .seace-sug-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
-                .seace-sug-cab small { display: block; }
-                .seace-sug-estado { margin: 8px 0 0; }
-                .seace-sug-lista { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
-                .seace-sug-item { background: var(--c-surface, #fff); border: 1px solid var(--c-border, #e2e8f0); border-radius: 8px; padding: 10px 12px; }
-                .seace-sug-fila { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-                .seace-sug-nombre { font-weight: 600; color: var(--c-text, #0f172a); }
-                .seace-sug-meta { color: var(--c-muted, #64748b); font-size: 12.5px; }
-                .seace-sug-ant { margin: 6px 0 0; padding-left: 18px; font-size: 12.5px; color: var(--c-text-2, #334155); }
-                .seace-sug-ant li { margin-top: 3px; overflow-wrap: anywhere; }
-                .seace-sug-nivel { display: inline-block; vertical-align: middle; font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--info-bg, #ebf3fc); color: var(--info-fg, #1a5590); }
-                .seace-sug-nivel.rel { background: var(--neutral-bg, #f1f5f9); color: var(--neutral-fg, #475569); }
-                .seace-sug-tag { display: inline-block; font-size: 11.5px; padding: 1px 8px; border-radius: 999px; background: var(--success-bg, #e7f6f1); color: var(--success-fg, #07705f); }
-            </style>
-            <script>
-            (function () {
-                var caja = document.getElementById("seace-sug");
-                if (!caja) return;
-                var eid = caja.getAttribute("data-eid");
-                var estadoEl = document.getElementById("seace-sug-estado");
-                var listaEl = document.getElementById("seace-sug-lista");
-                var verMasBtn = document.getElementById("seace-sug-ver-mas");
-                var vacioEl = document.getElementById("seace-sug-vacio");
-                var rebuscarBtn = document.getElementById("seace-sug-rebuscar");
-                var mesesEl = document.getElementById("seace-sug-meses");
-                var temporizador = null;
-                var mostrarTodos = false;
 
-                verMasBtn.addEventListener("click", function () {
-                    mostrarTodos = !mostrarTodos;
-                    Array.prototype.forEach.call(listaEl.children, function (item, indice) {
-                        item.hidden = !mostrarTodos && indice >= 5;
-                    });
-                    verMasBtn.textContent = mostrarTodos ? "Mostrar solo los 5 más recientes" : "Ver todos los proveedores";
-                });
-
-                function soles(monto, moneda) {
-                    if (typeof monto !== "number") return "";
-                    var texto = monto.toLocaleString("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-                    return (moneda === "PEN" || !moneda ? "S/ " : moneda + " ") + texto;
-                }
-
-                function el(tag, clase, texto) {
-                    var nodo = document.createElement(tag);
-                    if (clase) nodo.className = clase;
-                    if (texto != null) nodo.textContent = texto;
-                    return nodo;
-                }
-
-                function usarRuc(ruc) {
-                    var detalles = document.querySelector("details.agregar-proveedor");
-                    var rucInput = document.getElementById("provider-ruc");
-                    if (!rucInput) return;
-                    if (detalles) detalles.open = true;
-                    rucInput.value = ruc;
-                    rucInput.dispatchEvent(new Event("input"));
-                    rucInput.dispatchEvent(new Event("blur"));
-                    rucInput.scrollIntoView({ behavior: "smooth", block: "center" });
-                    var correo = document.getElementById("provider-email");
-                    if (correo) correo.focus({ preventScroll: true });
-                }
-
-                function pintar(datos) {
-                    rebuscarBtn.hidden = !datos.puede_buscar || datos.estado === "PROCESANDO";
-                    listaEl.innerHTML = "";
-                    listaEl.hidden = true;
-                    verMasBtn.hidden = true;
-                    mostrarTodos = false;
-                    vacioEl.hidden = true;
-                    if (datos.estado === "PROCESANDO") {
-                        var a = datos.avance || {};
-                        var partes = ["Buscando adjudicaciones en el OECE…"];
-                        if (a.entregas) partes.push((a.entregas || 0).toLocaleString("es-PE") + " publicaciones consultadas");
-                        estadoEl.textContent = partes.join(" · ");
-                        temporizador = setTimeout(consultar, 6000);
-                        return;
-                    }
-                    if (datos.estado === "INTERRUMPIDA") {
-                        estadoEl.textContent = "La búsqueda anterior se interrumpió. " + (datos.puede_buscar ? "Use \"Buscar de nuevo\"." : "");
-                        return;
-                    }
-                    if (datos.estado === "SIN_BUSQUEDA") {
-                        estadoEl.textContent = datos.mensaje || "Aún no se buscaron proveedores con contrato para este expediente.";
-                        return;
-                    }
-                    if (datos.estado === "NO_DISPONIBLE" || datos.estado === "ERROR") {
-                        estadoEl.textContent = datos.mensaje || "No se pudo obtener sugerencias.";
-                        return;
-                    }
-                    var r = datos.resultado || {};
-                    var proveedores = r.proveedores || [];
-                    var resumen = "Muestra de procesos con contrato firmado de los últimos " + (r.meses || 6) + " meses"
-                        + (datos.fecha_fin ? " · Consultado " + datos.fecha_fin : "")
-                        + ". La búsqueda rápida puede omitir algunos procesos.";
-                    if (datos.mensaje) resumen += " " + datos.mensaje;
-                    if (mesesEl && r.meses) mesesEl.value = String(r.meses);
-                    if (!proveedores.length) {
-                        estadoEl.textContent = resumen;
-                        vacioEl.hidden = false;
-                        return;
-                    }
-                    estadoEl.textContent = "Mostrando " + Math.min(5, proveedores.length) + " de " + proveedores.length
-                        + " proveedores, ordenados por su contrato más reciente · " + resumen;
-                    proveedores.forEach(function (p, indice) {
-                        var li = el("li", "seace-sug-item");
-                        li.hidden = indice >= 5;
-                        var fila = el("div", "seace-sug-fila");
-                        var info = el("div", "seace-sug-info");
-                        var nombre = el("div", "seace-sug-nombre", p.nombre || "(sin nombre)");
-                        // nivel 2: ganó procesos del mismo objeto; 1: solo del rubro relacionado.
-                        info.appendChild(nombre);
-                        info.appendChild(el("span", "seace-sug-nivel" + (p.nivel === 1 ? " rel" : ""),
-                            p.nivel === 1 ? "Rubro relacionado" : "Objeto similar"));
-                        fila.appendChild(info);
-                        if (p.registrado) {
-                            fila.appendChild(el("span", "seace-sug-tag", "Ya registrado"));
-                        } else if (p.ruc) {
-                            var btn = el("button", "btn ghost btn-sm", "Usar este RUC");
-                            btn.type = "button";
-                            btn.addEventListener("click", function () { usarRuc(p.ruc); });
-                            fila.appendChild(btn);
-                        }
-                        li.appendChild(fila);
-                        var datosClave = el("div", "seace-sug-datos");
-                        [[p.ruc ? "RUC" : (p.codigo_oece ? "Código OECE (no es RUC)" : "RUC"),
-                          p.ruc || p.codigo_oece || "No publicado"],
-                         ["Contratos similares", String(p.adjudicaciones || 0)],
-                         ["Monto contratado", p.monto_pen ? soles(p.monto_pen, "PEN") : "No disponible"]]
-                            .forEach(function (dato) {
-                                var celda = el("div", "seace-sug-dato");
-                                celda.appendChild(el("span", "seace-sug-dato-label", dato[0]));
-                                celda.appendChild(el("strong", null, dato[1]));
-                                datosClave.appendChild(celda);
-                            });
-                        li.appendChild(datosClave);
-                        var ant = el("ul", "seace-sug-ant");
-                        (p.antecedentes || []).forEach(function (x) {
-                            var item = el("li");
-                            item.appendChild(el("span", "seace-sug-ant-label", "Antecedente en el OECE"));
-                            var titulo = x.descripcion || x.nomenclatura || x.ocid || "Ver adjudicación";
-                            var enlace = el("a", null, titulo);
-                            enlace.href = x.url || "#";
-                            enlace.target = "_blank";
-                            enlace.rel = "noopener";
-                            if (!x.url) { enlace.removeAttribute("href"); enlace.removeAttribute("target"); }
-                            item.appendChild(enlace);
-                            var extra = [x.entidad, x.fecha, soles(x.monto, x.moneda)].filter(Boolean).join(" · ");
-                            if (extra) item.appendChild(el("div", "seace-sug-ant-meta", extra));
-                            if (x.terminos && x.terminos.length) {
-                                item.appendChild(el("div", "seace-sug-ant-coincidencias",
-                                    "Coincide en: " + x.terminos.join(", ")));
-                            }
-                            ant.appendChild(item);
-                        });
-                        li.appendChild(ant);
-                        listaEl.appendChild(li);
-                    });
-                    listaEl.hidden = false;
-                    if (proveedores.length > 5) {
-                        verMasBtn.textContent = "Ver todos los " + proveedores.length + " proveedores";
-                        verMasBtn.hidden = false;
-                    }
-                }
-
-                function consultar(iniciar) {
-                    clearTimeout(temporizador);
-                    fetch("/api/expedientes/" + eid + "/sugerencias-seace" + (iniciar ? "?iniciar=1" : ""))
-                        .then(function (resp) { if (!resp.ok) throw new Error(); return resp.json(); })
-                        .then(pintar)
-                        .catch(function () {
-                            estadoEl.textContent = "No se pudo consultar las sugerencias del OECE.";
-                        });
-                }
-
-                rebuscarBtn.addEventListener("click", function () {
-                    rebuscarBtn.disabled = true;
-                    estadoEl.textContent = "Iniciando búsqueda en el OECE…";
-                    fetch("/api/expedientes/" + eid + "/sugerencias-seace/buscar?meses=" + encodeURIComponent(mesesEl.value), { method: "POST" })
-                        .then(function (resp) { if (!resp.ok) throw new Error(); consultar(false); })
-                        .catch(function () { estadoEl.textContent = "No se pudo iniciar la búsqueda. Intente nuevamente."; })
-                        .finally(function () { rebuscarBtn.disabled = false; });
-                });
-
-                consultar({{ 'true' if not recepcion.fecha_limite or recepcion.cerrada else 'false' }});
-            })();
-            </script>
             {% set fpp = fp if fp.formulario == "proveedor" else {} %}
             {% set fppv = fpp.valores or {} %}
             {% set provider_register_state = {
@@ -1416,6 +1204,9 @@
             {% endif %}
             {% endif %}
 
+{% if not provider_module_pending and cotizacion_habilitada and proveedores_abiertos %}
+{% include "_detalle_proveedores_oece.html" %}
+{% endif %}
         </section>
 {% endif %}
 </div>{# fin pestaña proveedores #}

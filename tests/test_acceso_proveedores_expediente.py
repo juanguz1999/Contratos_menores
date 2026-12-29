@@ -67,3 +67,22 @@ class AccesoProveedores(BaseQA):
         self.assertFalse(expedientes_area.puede_gestionar_proveedores(self.area, self.expediente_actual))
         self.admin.activo = False
         self.assertFalse(expedientes_area.puede_gestionar_proveedores(self.admin, self.expediente_actual))
+
+    def test_registro_antes_de_oece_y_exploracion_bajo_demanda(self):
+        from pathlib import Path
+        from app.domain.proveedores_propuestos import ProveedorPropuesto
+        from app.services import proveedores_propuestos
+        tdr = self.tdr(self.area, estado="CONFORME")
+        tdr.expediente_id = self.expediente_actual.id
+        proveedores_propuestos.guardar(self.db, tdr, self.area, "generar", (
+            ProveedorPropuesto("Proveedor propuesto QA", "20987654321", "RUC", sustento="Experiencia"),))
+        self.db.commit()
+        respuesta = self.cliente(self.analista.correo).get(f"/expedientes/{self.expediente_actual.id}")
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertLess(respuesta.text.index('id="expediente-proveedor-registro-vue"'), respuesta.text.index('id="explorar-oece"'))
+        self.assertLess(respuesta.text.index('id="expediente-proveedores-participantes-vue"'), respuesta.text.index('id="explorar-oece"'))
+        self.assertIn('<details class="exp-oece-disclosure" id="explorar-oece">', respuesta.text)
+        self.assertIn('<details class="exp-proposed-disclosure">', respuesta.text)
+        destino = Path("tmp/proveedores-workspace")
+        destino.mkdir(parents=True, exist_ok=True)
+        (destino / "fixture.html").write_text(respuesta.text, encoding="utf-8")

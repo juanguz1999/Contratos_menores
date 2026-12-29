@@ -375,7 +375,7 @@ class PantallasBarra(BaseQA):
         respuesta = self.cliente(self.ana.correo).get(f"/expedientes/{expediente.id}")
         self.assertEqual(respuesta.status_code, 200)
         self.assertIn("Proveedor propuesto de prueba", respuesta.text)
-        self.assertIn("TDR/EETT vinculado:", respuesta.text)
+        self.assertIn("Propuesta del área usuaria", respuesta.text)
         self.assertIn('data-referido-documento="20123456789"', respuesta.text)
         self.assertNotIn("No hay datos de proveedores disponibles", respuesta.text)
 

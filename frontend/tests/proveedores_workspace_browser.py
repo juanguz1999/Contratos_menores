@@ -1,0 +1,93 @@
+"""Comprueba el HTML real con datos sintéticos y servicios externos simulados."""
+import time
+from urllib.parse import unquote, urlsplit
+
+from playwright.sync_api import expect, sync_playwright
+from requerimientos_browser import ROOT
+from review_contrast_browser import readable
+
+OUTPUT = ROOT / 'tmp/proveedores-workspace'
+
+
+def suppliers():
+    return {'estado': 'LISTO', 'puede_buscar': True, 'fecha_fin': '29/12/2026', 'resultado': {
+        'meses': 6, 'proveedores': [{'nombre': f'EMPRESA DE SERVICIOS TECNOLÓGICOS QA {i}',
+            'ruc': f'2098765432{i}', 'nivel': 2, 'adjudicaciones': 2, 'monto_pen': 18000,
+            'antecedentes': [{'descripcion': 'Servicio de soporte y mantenimiento de plataformas institucionales',
+                'entidad': 'Entidad de prueba', 'fecha': '2026-12-01', 'monto': 18000, 'moneda': 'PEN'}]}
+            for i in range(5)]}}
+
+
+def exercise(browser, width, theme):
+    page = browser.new_page(viewport={'width': width, 'height': 1050})
+    errors, requests = [], []
+    page.on('pageerror', lambda error: errors.append(str(error)))
+    markup = (OUTPUT / 'fixture.html').read_text(encoding='utf-8')
+
+    def route_request(route):
+        path = unquote(urlsplit(route.request.url).path)
+        if path.startswith('/static/'):
+            root = (ROOT / 'app/static').resolve()
+            asset = (root / path.removeprefix('/static/')).resolve()
+            if asset.is_relative_to(root) and asset.is_file():
+                mime = {'.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml'}.get(asset.suffix)
+                route.fulfill(body=asset.read_bytes(), content_type=mime or 'application/octet-stream')
+            else:
+                route.abort()
+        elif '/sugerencias-seace' in path:
+            requests.append(path)
+            route.fulfill(json=suppliers())
+        elif path.startswith('/api/proveedores/ruc/'):
+            route.fulfill(json={'razon_social': 'Empresa seleccionada QA', 'rnp': {'apto_contratar': True}})
+        elif path == '/sesion/renovar':
+            ahora = int(time.time())
+            route.fulfill(json={'usuario': 7, 'inicio': ahora, 'ahora': ahora,
+                'absoluta': ahora + 28800, 'inactividad': ahora + 1800})
+        elif path.startswith('/expedientes/'):
+            route.fulfill(body=markup, content_type='text/html')
+        else:
+            route.abort()
+
+    page.route('**/*', route_request)
+    page.goto('http://cm.test/expedientes/99#tab-proveedores', wait_until='networkidle')
+    page.evaluate('theme => {document.documentElement.dataset.theme=theme; document.documentElement.dataset.effectiveTheme=theme}', theme)
+    expect(page.locator('#provider-ruc')).to_be_visible()
+    form, oece = page.locator('#expediente-proveedor-registro-vue'), page.locator('#explorar-oece')
+    left, right = form.bounding_box(), oece.bounding_box()
+    if width >= 1200:
+        assert right['x'] >= left['x'] + left['width'] + 16, (left, right)
+        assert abs(left['y'] - right['y']) < 8, (left, right)
+    else:
+        assert not requests, 'La búsqueda móvil debe esperar a que se abra el OECE'
+        assert right['y'] >= left['y'] + left['height']
+        oece.locator('summary').first.click()
+    expect(page.locator('.seace-sug-item:visible')).to_have_count(3)
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), (width, theme)
+    readable(page.locator('label[for="provider-ruc"]'), page.locator('.agregar-proveedor'))
+    readable(page.locator('.seace-sug-nombre').first, page.locator('.seace-sug-item').first)
+    expect(page.locator('.seace-sug-ant').first).not_to_be_visible()
+    page.locator('.seace-sug-contract>summary').first.click()
+    expect(page.locator('.seace-sug-ant').first).to_be_visible()
+    page.locator('.seace-sug-contract>summary').first.click()
+    page.locator('#tab-proveedores').screenshot(path=str(OUTPUT / f'proveedores-{width}-{theme}.png'))
+    page.locator('#seace-sug-ver-mas').click()
+    expect(page.locator('.seace-sug-item:visible')).to_have_count(5)
+    page.get_by_role('button', name='Usar este RUC').first.click()
+    expect(page.locator('#provider-ruc')).to_have_value('20987654320')
+    expect(page.locator('#provider-nombre')).to_have_value('Empresa seleccionada QA')
+    assert not errors, errors
+    page.close()
+
+
+def main():
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(channel='msedge', headless=True)
+        for width in (1440, 390):
+            for theme in ('light', 'dark'):
+                exercise(browser, width, theme)
+                print(f'{width}px {theme}: orden, contraste, consulta y selección correctos', flush=True)
+        browser.close()
+
+
+if __name__ == '__main__':
+    main()
