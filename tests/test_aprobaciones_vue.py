@@ -49,6 +49,12 @@ class AprobacionesVue(BaseQA):
         from app.routes.web.comun import _estados_aprobacion
         estado = _estados_aprobacion(self.db, [self.pendiente.id])[self.pendiente.id]
         self.assertEqual(estado['niveles'][0]['rol_nombre'], 'Gerente General')
+        page = self.cliente(self.aprobador.correo).get(f'/expedientes/{self.pendiente.id}/revision')
+        self.assertEqual(page.status_code, 200)
+        nodo = re.search(r'id="revision-aprobador-vue" data-state=\'([^\']+)\'', page.text)
+        self.assertIsNotNone(nodo)
+        config = json.loads(html.unescape(nodo.group(1)))
+        self.assertEqual(config['levels'][0]['role'], 'Gerente General')
 
     def test_analista_asignado_puede_decidir_cuando_su_rol_esta_en_turno(self):
         from app.routes.web.comun import _estados_aprobacion, _le_toca_aprobar

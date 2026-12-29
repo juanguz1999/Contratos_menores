@@ -13,7 +13,7 @@
 {% set documentos = [] %}
 {% for clave in ['tecnico', 'proveedores', 'informe', 'formato'] %}{% for d in documentos_revision if d.clave == clave %}{% set _ = documentos.append({'key': d.clave, 'title': d.titulo, 'url': d.url, 'required': d.obligatorio, 'help': d.ayuda}) %}{% endfor %}{% endfor %}
 {% set niveles_vue = [] %}
-{% for nivel in niveles %}{% set personas = [] %}{% for fila in nivel.detalle %}{% set _ = personas.append({'name': (fila.aprobador.nombre_completo or fila.aprobador.correo) if fila.aprobador else 'Sin asignar', 'approved': fila.aprobado}) %}{% endfor %}{% set _ = niveles_vue.append({'number': nivel.nivel, 'status': nivel.situacion, 'people': personas}) %}{% endfor %}
+{% for nivel in niveles %}{% set personas = [] %}{% for fila in nivel.detalle %}{% set _ = personas.append({'name': (fila.aprobador.nombre_completo or fila.aprobador.correo) if fila.aprobador else 'Sin asignar', 'approved': fila.aprobado}) %}{% endfor %}{% set _ = niveles_vue.append({'number': nivel.nivel, 'role': nivel.rol_nombre | default('Aprobador'), 'status': nivel.situacion, 'people': personas}) %}{% endfor %}
 {% set historial_vue = [] %}
 {% for revision in revisiones_expediente %}{% set _ = historial_vue.append({'decision': revision.decision, 'label': revision.decision|estado_label, 'name': (revision.aprobador.nombre_completo or revision.aprobador.correo) if revision.aprobador else '—', 'level': revision.nivel, 'date': revision.fecha_revision|fecha_hora, 'observation': revision.observaciones}) %}{% endfor %}
 <div id="revision-aprobador-vue" data-state='{{ {

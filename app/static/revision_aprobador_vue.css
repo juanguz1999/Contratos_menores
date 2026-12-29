@@ -160,3 +160,5 @@ html[data-effective-theme="dark"]:has(.ra-page) body{background:var(--c-bg)}
 .ra-page .ra-submit:disabled{background:var(--c-surface-2);color:var(--c-muted);border:1px solid var(--c-border);opacity:1}
 .ra-page .ra-levels{margin-top:20px;padding-top:16px}.ra-page .ra-levels h3{font-size:12px;color:var(--c-text-2)}
 .ra-page .ra-levels li{padding:10px;background:var(--c-surface-2);border-radius:9px}.ra-page .ra-level-mark{background:var(--c-surface);color:var(--c-text);width:26px;height:26px}
+
+.ra-page .ra-levels .ra-level-role{flex-basis:100%;font-size:12px;font-weight:650;line-height:1.5;color:var(--c-text);margin-top:3px}

@@ -49,6 +49,8 @@ def escenario(browser, width, theme):
     expect(page.locator('.ra-hero')).to_be_visible()
     expect(page.locator('.ra-items li')).to_contain_text('Servicio de conectividad solicitado')
     assert page.locator('.ra-side .ra-items').count() == 0
+    assert page.locator('.ra-items').evaluate('el => el === el.parentElement.lastElementChild')
+    assert page.locator('.ra-items').evaluate('el => !!(document.querySelector(".ra-docs").compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)')
     assert page.locator('main main').count() == 0
     hero = page.locator('.ra-hero').bounding_box()
     shell = page.locator('.qa-shell').bounding_box()
