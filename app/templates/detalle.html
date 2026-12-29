@@ -1076,6 +1076,8 @@
               'open': not candidates or fpp.formulario == 'proveedor',
               'hasCandidates': candidates | length > 0,
               'action': '/expedientes/' ~ e.id ~ '/postulantes',
+              'existingUrl': '/api/expedientes/' ~ e.id ~ '/proveedores/coincidencia',
+              'viewUrl': '/expedientes/' ~ e.id,
               'values': {
                 'documento': fppv.documento or '', 'nombre': fppv.nombre or '',
                 'email': fppv.email or '', 'telefono': fppv.telefono or '',

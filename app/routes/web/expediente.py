@@ -23,6 +23,8 @@ from app import permissions
 from app import proceso
 from app.template_filters import fecha_hora, moneda
 from app.db import get_db
+from app.domain.registro_proveedores import CoincidenciaProveedor, ConsultaProveedor, ErrorConsultaProveedor
+from app.services import registro_proveedores
 from app.integrations.erp import (
     ERPConnectionError,
     ERPQueryError,
@@ -1551,6 +1553,17 @@ async def _consultar_ruc(ruc: str) -> tuple[Optional[dict[str, Any]], Optional[d
         dict(data) if data is not None else None,
         dict(rnp_data) if rnp_data is not None else None,
     )
+
+
+@router.post("/api/expedientes/{eid}/proveedores/coincidencia")
+def coincidencia_proveedor(eid: int, entrada: ConsultaProveedor, request: Request, response: Response,
+                          db: Session = Depends(get_db)) -> CoincidenciaProveedor:
+    usuario = permissions.require_login(request, db)
+    response.headers['Cache-Control'] = 'no-store'
+    try:
+        return registro_proveedores.consultar(db, usuario, eid, entrada.ruc)
+    except ErrorConsultaProveedor as error:
+        raise HTTPException(error.status, str(error)) from error
 
 
 @router.get("/api/proveedores/ruc/{ruc}")

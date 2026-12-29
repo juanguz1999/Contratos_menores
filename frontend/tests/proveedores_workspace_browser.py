@@ -36,7 +36,7 @@ def proposal(page, width, theme, count=1):
     expect(page.locator('#provider-nombre')).to_have_value('Empresa seleccionada QA')
 
 
-def save_button(page, width, theme):
+def save_button(page, width, theme, identity='NUEVO'):
     desfase = page.locator('.exp-proveedor-summary-icon').evaluate('''node => {
         const marco = node.getBoundingClientRect(), icono = node.querySelector('svg').getBoundingClientRect();
         return [icono.x + icono.width/2 - marco.x - marco.width/2, icono.y + icono.height/2 - marco.y - marco.height/2];
@@ -46,49 +46,68 @@ def save_button(page, width, theme):
         registro = page.locator('.agregar-proveedor>summary').bounding_box()
         oece = page.locator('#explorar-oece>summary').bounding_box()
         assert abs(registro['height'] - oece['height']) < 2, (registro, oece)
-    button = page.get_by_role('button', name='Guardar proveedor', exact=True)
+    label = {'NUEVO': 'Guardar proveedor', 'DIRECTORIO': 'Vincular proveedor', 'EXPEDIENTE': 'Actualizar datos'}[identity]
+    button = page.get_by_role('button', name=label, exact=True)
+    if identity != 'NUEVO':
+        notice = page.locator('.provider-existing')
+        expect(notice).to_contain_text('Este RUC ya')
+        expect(notice).to_contain_text('ficha compartida')
+        readable(notice.locator('strong'), notice)
+        notice.screenshot(path=str(OUTPUT / f'aviso-{identity}-{width}-{theme}.png'))
+        ruc = page.locator('#provider-ruc').input_value()
+        page.locator('#provider-ruc').fill('123')
+        expect(notice).not_to_be_visible()
+        page.locator('#provider-ruc').fill(ruc)
+        page.locator('#provider-ruc').blur()
+        expect(button).to_be_enabled()
     expect(button).to_be_enabled()
     expect(button.locator('svg')).to_have_count(1)
     readable(button, button)
     button.screenshot(path=str(OUTPUT / f'guardar-{width}-{theme}.png'))
     page.locator('#provider-form').evaluate("node => node.addEventListener('submit', event => event.preventDefault(), {once:true})")
     button.click()
-    saving = page.get_by_role('button', name='Guardando proveedor…', exact=True)
+    working = {'NUEVO': 'Guardando proveedor…', 'DIRECTORIO': 'Vinculando proveedor…', 'EXPEDIENTE': 'Actualizando datos…'}[identity]
+    saving = page.get_by_role('button', name=working, exact=True)
     expect(saving).to_be_disabled()
     expect(saving).to_have_attribute('aria-busy', 'true')
     expect(saving.locator('.provider-save-spinner')).to_be_visible()
 
 
-def exercise(browser, width, theme, count=1):
+def serve_fixture(route, markup, requests, identity):
+    path = unquote(urlsplit(route.request.url).path)
+    if path.startswith('/static/'):
+        root = (ROOT / 'app/static').resolve()
+        asset = (root / path.removeprefix('/static/')).resolve()
+        if asset.is_relative_to(root) and asset.is_file():
+            mime = {'.css': 'text/css', '.js': 'text/javascript', '.mjs': 'text/javascript', '.svg': 'image/svg+xml'}.get(asset.suffix)
+            route.fulfill(body=asset.read_bytes(), content_type=mime or 'application/octet-stream')
+        else:
+            route.abort()
+    elif path.endswith('/proveedores/coincidencia'):
+        assert route.request.method == 'POST' and not urlsplit(route.request.url).query
+        assert len(route.request.post_data_json['ruc']) == 11
+        route.fulfill(json={'estado': identity, 'razon_social': 'Empresa QA ya registrada', 'activo': True, 'participante_id': 71 if identity == 'EXPEDIENTE' else None})
+    elif '/sugerencias-seace' in path:
+        requests.append(path)
+        route.fulfill(json=suppliers())
+    elif path.startswith('/api/proveedores/ruc/'):
+        route.fulfill(json={'razon_social': 'Empresa seleccionada QA', 'rnp': {'apto_contratar': True}})
+    elif path == '/sesion/renovar':
+        ahora = int(time.time())
+        route.fulfill(json={'usuario': 7, 'inicio': ahora, 'ahora': ahora,
+            'absoluta': ahora + 28800, 'inactividad': ahora + 1800})
+    elif path.startswith('/expedientes/'):
+        route.fulfill(body=markup, content_type='text/html')
+    else:
+        route.abort()
+
+
+def exercise(browser, width, theme, count=1, identity='NUEVO'):
     page = browser.new_page(viewport={'width': width, 'height': 1050})
     errors, requests = [], []
     page.on('pageerror', lambda error: errors.append(str(error)))
     markup = (OUTPUT / ('fixture.html' if count == 1 else f'fixture-{count}.html')).read_text(encoding='utf-8')
-    def route_request(route):
-        path = unquote(urlsplit(route.request.url).path)
-        if path.startswith('/static/'):
-            root = (ROOT / 'app/static').resolve()
-            asset = (root / path.removeprefix('/static/')).resolve()
-            if asset.is_relative_to(root) and asset.is_file():
-                mime = {'.css': 'text/css', '.js': 'text/javascript', '.mjs': 'text/javascript', '.svg': 'image/svg+xml'}.get(asset.suffix)
-                route.fulfill(body=asset.read_bytes(), content_type=mime or 'application/octet-stream')
-            else:
-                route.abort()
-        elif '/sugerencias-seace' in path:
-            requests.append(path)
-            route.fulfill(json=suppliers())
-        elif path.startswith('/api/proveedores/ruc/'):
-            route.fulfill(json={'razon_social': 'Empresa seleccionada QA', 'rnp': {'apto_contratar': True}})
-        elif path == '/sesion/renovar':
-            ahora = int(time.time())
-            route.fulfill(json={'usuario': 7, 'inicio': ahora, 'ahora': ahora,
-                'absoluta': ahora + 28800, 'inactividad': ahora + 1800})
-        elif path.startswith('/expedientes/'):
-            route.fulfill(body=markup, content_type='text/html')
-        else:
-            route.abort()
-
-    page.route('**/*', route_request)
+    page.route('**/*', lambda route: serve_fixture(route, markup, requests, identity))
     page.goto('http://cm.test/expedientes/99#tab-proveedores', wait_until='networkidle')
     page.evaluate('theme => {document.documentElement.dataset.theme=theme; document.documentElement.dataset.effectiveTheme=theme}', theme)
     expect(page.locator('#provider-ruc')).to_be_visible()
@@ -117,7 +136,7 @@ def exercise(browser, width, theme, count=1):
     expect(page.locator('#provider-ruc')).to_have_value('20987654320')
     expect(page.locator('#provider-nombre')).to_have_value('Empresa seleccionada QA')
     assert not errors, errors
-    save_button(page, width, theme)
+    save_button(page, width, theme, identity)
     page.close()
 
 
