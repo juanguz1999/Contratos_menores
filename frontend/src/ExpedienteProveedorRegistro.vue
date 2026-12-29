@@ -2,7 +2,7 @@
 import { reactive, ref, onMounted, onBeforeUnmount } from 'vue';
 import Button from 'primevue/button';
 import Message from 'primevue/message';
-import { UserRoundPlus, Search, CheckCircle2, CircleAlert } from '@lucide/vue';
+import { UserRoundPlus, Search, CheckCircle2, CircleAlert, LoaderCircle } from '@lucide/vue';
 
 const props = defineProps({ state: { type: Object, required: true } });
 const form = reactive({ documento: props.state.values.documento || '', nombre: props.state.values.nombre || '', email: props.state.values.email || '', telefono: props.state.values.telefono || '', representante_legal: props.state.values.representante_legal || '', representante_documento: props.state.values.representante_documento || '', domicilio_legal: props.state.values.domicilio_legal || '' });
@@ -81,7 +81,11 @@ onBeforeUnmount(() => window.removeEventListener('pageshow', resetSaving));
         <div class="field-group"><label for="provider-representante">Representante legal</label><input id="provider-representante" v-model="form.representante_legal" name="representante_legal" maxlength="250" /><small class="hint-text">Verifique su vigencia.</small></div>
         <div class="field-group"><label for="provider-representante-documento">Documento del representante</label><input id="provider-representante-documento" v-model="form.representante_documento" name="representante_documento" maxlength="20" /></div>
         <div class="field-group col-span-2"><label for="provider-domicilio">Domicilio legal</label><input id="provider-domicilio" v-model="form.domicilio_legal" name="domicilio_legal" maxlength="500" /><small class="hint-text">Verifique la dirección antes de guardar.</small></div>
-        <Button class="col-span-2 btn-save-provider" type="submit" :disabled="saving" :label="saving ? 'Guardando proveedor…' : querying ? 'Verificando RUC…' : 'Guardar proveedor'" icon="pi pi-check" />
+        <Button class="col-span-2 btn-save-provider" :class="{ 'is-working': saving || querying }" type="submit" :disabled="saving" :aria-busy="saving || querying">
+          <LoaderCircle v-if="saving || querying" class="provider-save-spinner" :size="20" aria-hidden="true" />
+          <UserRoundPlus v-else :size="21" aria-hidden="true" />
+          <span>{{ saving ? 'Guardando proveedor…' : querying ? 'Verificando RUC…' : 'Guardar proveedor' }}</span>
+        </Button>
       </form>
     </details>
   </div>

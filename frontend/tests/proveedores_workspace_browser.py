@@ -35,12 +35,25 @@ def proposal(page, width, theme, count=1):
     expect(page.locator('#provider-nombre')).to_have_value('Empresa seleccionada QA')
 
 
+def save_button(page, width, theme):
+    button = page.get_by_role('button', name='Guardar proveedor', exact=True)
+    expect(button).to_be_enabled()
+    expect(button.locator('svg')).to_have_count(1)
+    readable(button, button)
+    button.screenshot(path=str(OUTPUT / f'guardar-{width}-{theme}.png'))
+    page.locator('#provider-form').evaluate("node => node.addEventListener('submit', event => event.preventDefault(), {once:true})")
+    button.click()
+    saving = page.get_by_role('button', name='Guardando proveedor…', exact=True)
+    expect(saving).to_be_disabled()
+    expect(saving).to_have_attribute('aria-busy', 'true')
+    expect(saving.locator('.provider-save-spinner')).to_be_visible()
+
+
 def exercise(browser, width, theme, count=1):
     page = browser.new_page(viewport={'width': width, 'height': 1050})
     errors, requests = [], []
     page.on('pageerror', lambda error: errors.append(str(error)))
     markup = (OUTPUT / ('fixture.html' if count == 1 else f'fixture-{count}.html')).read_text(encoding='utf-8')
-
     def route_request(route):
         path = unquote(urlsplit(route.request.url).path)
         if path.startswith('/static/'):
@@ -94,6 +107,7 @@ def exercise(browser, width, theme, count=1):
     expect(page.locator('#provider-ruc')).to_have_value('20987654320')
     expect(page.locator('#provider-nombre')).to_have_value('Empresa seleccionada QA')
     assert not errors, errors
+    save_button(page, width, theme)
     page.close()
 
 

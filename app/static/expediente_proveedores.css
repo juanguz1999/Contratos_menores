@@ -68,7 +68,23 @@ html[data-effective-theme="dark"] #tab-proveedores {
 #tab-proveedores .provider-form-grid input::placeholder {color:var(--pv-muted);opacity:1}
 #tab-proveedores .provider-form-grid input:focus-visible {outline:2px solid var(--pv-accent);outline-offset:2px}
 #tab-proveedores .provider-form-grid .hint-text {font-size:12px;line-height:1.5}
-#tab-proveedores .provider-form-grid .btn-save-provider {grid-column:1/-1;justify-self:end;width:auto;min-width:190px;min-height:44px;padding:12px 22px;border-radius:10px}
+#tab-proveedores .provider-form-grid .btn-save-provider {
+  grid-column:1/-1;justify-self:end;display:inline-flex;align-items:center;justify-content:center;
+  gap:12px;width:clamp(225px,42%,300px);min-height:50px;margin-top:6px;padding:13px 24px;
+  border:1px solid #006759;border-radius:12px;background:#007b6b;color:#fff;
+  font-size:14px;font-weight:750;line-height:1.4;box-shadow:0 4px 10px #006f6326;
+  transition:background .15s,box-shadow .15s,transform .15s;
+}
+#tab-proveedores .provider-form-grid .btn-save-provider:hover:not(:disabled) {background:#006759;box-shadow:0 5px 14px #006f6338;transform:translateY(-1px)}
+#tab-proveedores .provider-form-grid .btn-save-provider:active:not(:disabled) {transform:none;box-shadow:0 2px 5px #006f6326}
+#tab-proveedores .provider-form-grid .btn-save-provider:focus-visible {outline:3px solid var(--pv-accent);outline-offset:3px}
+#tab-proveedores .provider-form-grid .btn-save-provider:disabled {opacity:.75;cursor:wait;box-shadow:none}
+#tab-proveedores .btn-save-provider svg {flex:none}
+#tab-proveedores .provider-save-spinner {animation:provider-save-spin 1s linear infinite}
+html[data-effective-theme="dark"] #tab-proveedores .provider-form-grid .btn-save-provider {background:#7de0ce;border-color:#98ebdc;color:#10352f;box-shadow:0 3px 12px #0005}
+html[data-effective-theme="dark"] #tab-proveedores .provider-form-grid .btn-save-provider:hover:not(:disabled) {background:#a0eddf}
+@keyframes provider-save-spin {to {transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce) {#tab-proveedores .provider-form-grid .btn-save-provider {transition:none;transform:none}#tab-proveedores .provider-save-spinner {animation:none}}
 #tab-proveedores .exp-reception {background:var(--pv-surface);border-color:var(--pv-border);margin:22px 0}
 #tab-proveedores .exp-providers-list-heading {border:0;padding-top:0;margin:22px 0 14px}
 #tab-proveedores .provider-card {border-color:var(--pv-border);background:var(--pv-surface)}
