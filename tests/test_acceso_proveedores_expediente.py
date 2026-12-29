@@ -70,12 +70,15 @@ class AccesoProveedores(BaseQA):
 
     def test_registro_antes_de_oece_y_exploracion_bajo_demanda(self):
         from pathlib import Path
+        from app.models import Documento
         from app.domain.proveedores_propuestos import ProveedorPropuesto
         from app.services import proveedores_propuestos
         tdr = self.tdr(self.area, estado="CONFORME")
         tdr.expediente_id = self.expediente_actual.id
         proveedores_propuestos.guardar(self.db, tdr, self.area, "generar", (
             ProveedorPropuesto("Proveedor propuesto QA", "20987654321", "RUC", sustento="Experiencia"),))
+        self.db.add(Documento(expediente_id=self.expediente_actual.id, tipo_documento="PROVEEDORES_PROPUESTOS",
+            nombre_archivo="propuesta-qa.pdf", url_archivo="propuesta-qa.pdf", cargado_por_id=self.area.id))
         self.db.commit()
         respuesta = self.cliente(self.analista.correo).get(f"/expedientes/{self.expediente_actual.id}")
         self.assertEqual(respuesta.status_code, 200)

@@ -18,6 +18,19 @@ def suppliers():
             for i in range(5)]}}
 
 
+def proposal(page, width, theme):
+    detalle = page.locator('.exp-proposed-disclosure')
+    detalle.locator('summary').first.click()
+    expect(detalle.locator('.exp-referido-item')).to_have_count(1)
+    expect(detalle.locator('.exp-referido-documento')).to_have_text('RUC 20987654321')
+    expect(detalle.get_by_role('link', name='Ver documento', exact=True)).to_be_visible()
+    readable(detalle.locator('.exp-referido-identidad strong'), detalle.locator('.exp-referido-item'))
+    detalle.screenshot(path=str(OUTPUT / f'propuesta-{width}-{theme}.png'))
+    detalle.get_by_role('button', name='Usar proveedor').click()
+    expect(page.locator('#provider-ruc')).to_have_value('20987654321')
+    expect(page.locator('#provider-nombre')).to_have_value('Empresa seleccionada QA')
+
+
 def exercise(browser, width, theme):
     page = browser.new_page(viewport={'width': width, 'height': 1050})
     errors, requests = [], []
@@ -30,7 +43,7 @@ def exercise(browser, width, theme):
             root = (ROOT / 'app/static').resolve()
             asset = (root / path.removeprefix('/static/')).resolve()
             if asset.is_relative_to(root) and asset.is_file():
-                mime = {'.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml'}.get(asset.suffix)
+                mime = {'.css': 'text/css', '.js': 'text/javascript', '.mjs': 'text/javascript', '.svg': 'image/svg+xml'}.get(asset.suffix)
                 route.fulfill(body=asset.read_bytes(), content_type=mime or 'application/octet-stream')
             else:
                 route.abort()
@@ -65,6 +78,7 @@ def exercise(browser, width, theme):
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), (width, theme)
     readable(page.locator('label[for="provider-ruc"]'), page.locator('.agregar-proveedor'))
     readable(page.locator('.seace-sug-nombre').first, page.locator('.seace-sug-item').first)
+    proposal(page, width, theme)
     expect(page.locator('.seace-sug-ant').first).not_to_be_visible()
     page.locator('.seace-sug-contract>summary').first.click()
     expect(page.locator('.seace-sug-ant').first).to_be_visible()
