@@ -117,3 +117,20 @@ class AccesoProveedores(BaseQA):
                     self.assertIn(f'data-referido-documento="{propuesto.documento}"', respuesta.text)
                     self.assertIn(propuesto.razon_social, respuesta.text)
                 (destino / f"fixture-{cantidad}.html").write_text(respuesta.text, encoding="utf-8")
+
+    def test_guardar_y_actualizar_regresan_al_proveedor(self):
+        from pathlib import Path
+        cliente = self.cliente(self.analista.correo)
+        destino = Path("tmp/proveedores-workspace")
+        destino.mkdir(parents=True, exist_ok=True)
+        for operacion in ("nuevo", "actualizado"):
+            respuesta = cliente.post(f"/expedientes/{self.expediente_actual.id}/postulantes",
+                data={"nombre": "Proveedor de navegacion QA", "documento": "12345678"})
+            self.assertEqual(respuesta.status_code, 303)
+            self.assertRegex(respuesta.headers["location"], rf"^/expedientes/{self.expediente_actual.id}#proveedor-\d+$")
+            pagina = cliente.get(respuesta.headers["location"].split("#")[0])
+            self.assertEqual(pagina.status_code, 200)
+            self.assertEqual(self.sql("SELECT COUNT(*) FROM cm.ParticipanteExpediente WHERE ExpedienteId=:id",
+                id=self.expediente_actual.id).scalar(), 1)
+            (destino / f"navegacion-{operacion}.html").write_text(pagina.text, encoding="utf-8")
+            (destino / f"navegacion-{operacion}.json").write_text(json.dumps({"url": respuesta.headers["location"]}), encoding="utf-8")

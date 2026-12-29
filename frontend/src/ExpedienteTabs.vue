@@ -60,11 +60,14 @@ function markOverflow() {
 }
 onMounted(() => {
   document.body.classList.add('pestanas-listas');
-  if (!fromHash()) activate(props.state.initial || 'resumen');
+  // Las fichas de proveedores se montan después, desde otra raíz Vue.
+  nextTick(() => {
+    if (!fromHash()) activate(props.state.initial || 'resumen');
+    markOverflow();
+  });
   window.addEventListener('hashchange', fromHash);
   window.addEventListener('resize', markOverflow);
   document.addEventListener('click', onDocumentClick);
-  markOverflow();
 });
 onBeforeUnmount(() => {
   window.removeEventListener('hashchange', fromHash);
