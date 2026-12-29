@@ -349,6 +349,14 @@ class PantallasBarra(BaseQA):
         self.assertIn('id="seace-sug"', respuesta.text)
         self.assertIn('id="expediente-proveedor-registro-vue"', respuesta.text)
 
+    def _migrar_propuestas_historicas(self):
+        from app.migraciones import CARPETA, _sentencias
+        from sqlalchemy import text
+        archivo = CARPETA / "2026-12-29_proveedores_propuestos.sql"
+        for sentencia in _sentencias(archivo.read_text(encoding="utf-8")):
+            self.db.execute(text(sentencia))
+        self.db.commit()
+
     def test_proveedores_escritos_en_tdr_aparecen_aunque_copia_sea_anterior(self):
         expediente = self.exp["prov"]
         expediente.datos_tecnicos_json = json.dumps({"tipo": "TDR"})
@@ -363,6 +371,7 @@ class PantallasBarra(BaseQA):
             cargado_por_id=self.ana.id,
         ))
         self.db.commit()
+        self._migrar_propuestas_historicas()
         respuesta = self.cliente(self.ana.correo).get(f"/expedientes/{expediente.id}")
         self.assertEqual(respuesta.status_code, 200)
         self.assertIn("Proveedor propuesto de prueba", respuesta.text)
@@ -387,6 +396,7 @@ class PantallasBarra(BaseQA):
             cargado_por_id=self.ana.id,
         ))
         self.db.commit()
+        self._migrar_propuestas_historicas()
         respuesta = self.cliente(self.ana.correo).get(f"/expedientes/{expediente.id}")
         self.assertEqual(respuesta.status_code, 200)
         self.assertIn("Proveedor recuperado", respuesta.text)
@@ -406,6 +416,7 @@ class PantallasBarra(BaseQA):
             cargado_por_id=self.ana.id,
         ))
         self.db.commit()
+        self._migrar_propuestas_historicas()
         respuesta = self.cliente(self.ana.correo).get(f"/expedientes/{expediente.id}")
         self.assertEqual(respuesta.status_code, 200)
         self.assertIn("Proveedor en expediente", respuesta.text)

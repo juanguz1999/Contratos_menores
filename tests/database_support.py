@@ -147,6 +147,9 @@ def _organizacion_creadores(engine):
         elaborador = CARPETA / "2026-12-28_tdr_elaborador.sql"
         for sentencia in _sentencias(elaborador.read_text(encoding="utf-8")):
             con.execute(text(sentencia))
+        propuestas = CARPETA / "2026-12-29_proveedores_propuestos.sql"
+        for sentencia in _sentencias(propuestas.read_text(encoding="utf-8")):
+            con.execute(text(sentencia))
 
 
 def preparar() -> None:

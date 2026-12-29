@@ -789,6 +789,7 @@ class Proveedor(Base):
     activo: Mapped[bool] = mapped_column(
         "Activo", nullable=False, server_default=text("1")
     )
+    origen_registro: Mapped[str] = mapped_column("OrigenRegistro", String(20), nullable=False, server_default=text("'DIRECTORIO'"))
     fecha_creacion: Mapped[datetime] = mapped_column(
         "FechaCreacion",
         DateTime,
@@ -810,6 +811,39 @@ class Proveedor(Base):
     participaciones: Mapped[list["ParticipanteExpediente"]] = relationship(
         back_populates="proveedor"
     )
+
+
+class TdrPropuestaProveedores(Base):
+    __tablename__ = "TdrPropuestaProveedores"
+    __table_args__ = (UniqueConstraint("TdrFirmadoId", "Version", "Edicion", name="UQ_TdrPropuesta_VersionEdicion"), {"schema": "cm"})
+    id: Mapped[int] = mapped_column("PropuestaId", BigInteger, primary_key=True, autoincrement=True)
+    tdr_id: Mapped[int] = mapped_column("TdrFirmadoId", ForeignKey("cm.TdrFirmado.TdrFirmadoId"), nullable=False)
+    version: Mapped[int] = mapped_column("Version", Integer, nullable=False)
+    edicion: Mapped[int] = mapped_column("Edicion", Integer, nullable=False)
+    modo: Mapped[str] = mapped_column("Modo", String(10), nullable=False)
+    origen: Mapped[str] = mapped_column("Origen", String(20), nullable=False)
+    usuario_id: Mapped[int] = mapped_column("UsuarioId", ForeignKey("cm.Usuario.UsuarioId"), nullable=False)
+    fecha: Mapped[datetime] = mapped_column("Fecha", DateTime, nullable=False, server_default=text("SYSDATETIME()"))
+    proveedores: Mapped[list["TdrProveedorPropuesto"]] = relationship(cascade="all, delete-orphan", order_by="TdrProveedorPropuesto.orden")
+
+
+class TdrProveedorPropuesto(Base):
+    __tablename__ = "TdrProveedorPropuesto"
+    __table_args__ = (UniqueConstraint("PropuestaId", "Orden", name="UQ_TdrProveedor_Orden"), {"schema": "cm"})
+    id: Mapped[int] = mapped_column("TdrProveedorPropuestoId", BigInteger, primary_key=True, autoincrement=True)
+    propuesta_id: Mapped[int] = mapped_column("PropuestaId", ForeignKey("cm.TdrPropuestaProveedores.PropuestaId"), nullable=False)
+    proveedor_id: Mapped[Optional[int]] = mapped_column("ProveedorId", ForeignKey("cm.Proveedor.ProveedorId"), nullable=True)
+    orden: Mapped[int] = mapped_column("Orden", Integer, nullable=False)
+    razon_social: Mapped[str] = mapped_column("RazonSocial", Unicode(250), nullable=False)
+    documento: Mapped[str] = mapped_column("NumeroDocumento", Unicode(50), nullable=False)
+    tipo: Mapped[str] = mapped_column("TipoDocumento", String(10), nullable=False)
+    persona_contacto: Mapped[str] = mapped_column("PersonaContacto", Unicode(250), nullable=False, default="")
+    correo: Mapped[str] = mapped_column("Correo", Unicode(256), nullable=False, default="")
+    telefono: Mapped[str] = mapped_column("Telefono", Unicode(50), nullable=False, default="")
+    sustento: Mapped[str] = mapped_column("Sustento", UnicodeText, nullable=False)
+    representante_legal: Mapped[str] = mapped_column("RepresentanteLegal", Unicode(250), nullable=False, default="")
+    representante_documento: Mapped[str] = mapped_column("RepresentanteDocumento", Unicode(20), nullable=False, default="")
+    domicilio_legal: Mapped[str] = mapped_column("DomicilioLegal", Unicode(500), nullable=False, default="")
 
 
 class ParticipanteExpediente(Base):

@@ -62,6 +62,15 @@ class EliminarBorrador(BaseQA):
         self.assertEqual(self.eliminar(self.otro).status_code, 403)
         self.assertTrue(self.word.exists())
 
+    def test_borrador_migrado_con_propuesta_no_bloquea_el_borrado(self):
+        from app.services import proveedores_propuestos
+        from app.models import TdrPropuestaProveedores
+        proveedores_propuestos.guardar(self.db, self.t, self.autor, 'ninguno', ())
+        self.db.commit()
+        self.assertEqual(self.eliminar().status_code, 200)
+        self.assertFalse(list(self.db.scalars(select(TdrPropuestaProveedores.id).where(
+            TdrPropuestaProveedores.tdr_id == self.tid))))
+
     def test_administrador_puede_eliminar_un_borrador_sin_tramite(self):
         self.assertEqual(self.eliminar(self.admin).status_code, 200)
         self.assertFalse(self.folder.exists())

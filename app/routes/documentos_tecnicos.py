@@ -27,7 +27,7 @@ from app.services.pdf import save_pdf_bytes
 from app.services import plantillas_tecnicas as pt
 from app.services import completado_ia_config
 from app.services import calendario_laboral
-from app.services import organizacion_creadores
+from app.services import organizacion_creadores, proveedores_propuestos as propuestas
 from app.services import editor_word, word_archivos, revision_tdr, avisos_ssoma, secciones_revision
 from fastapi.responses import FileResponse
 from starlette.datastructures import UploadFile, FormData
@@ -197,6 +197,8 @@ def mostrar_editor(request, db, usuario, tdr=None, datos=None, error=None, clave
                 designado.id, designado.nombre_completo or designado.correo, designado.correo)),
             "El jefe seleccionado fue designado expresamente por Administración.")
     datos.setdefault("proveedores_modo", "adjuntar" if tdr and tdr.proveedores_url_archivo else "generar")
+    if tdr:
+        datos["referidos"] = propuestas.para_documento(propuestas.consultar(db, tdr))
     seleccionados = {p["id"] for p in datos.get("referidos", [])}
     sustento_anterior = str(datos.get("referidos_motivo") or "")
     sustentos_referidos = {p["id"]: str(p.get("sustento") or sustento_anterior) for p in datos.get("referidos", [])}
@@ -600,7 +602,7 @@ def documentos_posteriores(tid: int, request: Request, db: Session = Depends(get
     if tdr.anexos_confirmados or tdr.proveedores_firmado:
         return RedirectResponse(f"/tdr-eett/{tid}", status_code=303)
     datos = dt.cargar(tdr.datos_json)
-    referidos = datos.get("referidos") or []
+    referidos = propuestas.para_documento(propuestas.consultar(db, tdr))
     return templates.TemplateResponse("tdr_documentos_posteriores.html", ctx(request, "tdr_eett",
         tdr=tdr, referidos=referidos,
         max_pdf_mb=cfg().max_pdf_mb, modo=datos.get("proveedores_modo") or ("adjuntar" if tdr.proveedores_url_archivo else "ninguno"),
@@ -638,38 +640,18 @@ async def guardar_documentos_posteriores(tid: int, request: Request, db: Session
             datos.setdefault("denominacion", tdr.denominacion)
             datos.setdefault("area_usuaria", tdr.area_usuaria)
             antes = dict(datos)
-            if modo == "generar":
-                indices = sorted({int(key.split("_")[1]) for key in form.keys() if key.startswith("proveedor_") and key.split("_")[1].isdigit()})
-                if not 1 <= len(indices) <= 10:
-                    raise dt.ErrorDocumento("Registre entre uno y diez proveedores.")
-                referidos = []
-                for indice in indices:
-                    def campo(nombre):
-                        return str(form.get(f"proveedor_{indice}_{nombre}") or "").strip()
-                    nombre, ruc, dni, sustento = (campo(c) for c in ("nombre", "ruc", "dni", "sustento"))
-                    if not nombre or not sustento or not (ruc or dni):
-                        raise dt.ErrorDocumento(f"Complete el nombre, RUC o DNI y sustento del proveedor {indice}.")
-                    if ruc and (not ruc.isdigit() or len(ruc) != 11) or dni and (not dni.isdigit() or len(dni) != 8):
-                        raise dt.ErrorDocumento(f"Revise el RUC o DNI del proveedor {indice}.")
-                    if any(len(campo(k)) > limite for k, limite in (("nombre", 250), ("contacto", 250), ("correo", 250), ("telefono", 50), ("sustento", 1500))):
-                        raise dt.ErrorDocumento(f"Uno de los datos del proveedor {indice} supera el largo permitido.")
-                    referidos.append({"razon_social": nombre, "documento": ruc or dni, "ruc": ruc, "dni": dni,
-                        "tipo": "RUC" if ruc else "DNI", "persona_contacto": campo("contacto"),
-                        "correo": campo("correo"), "telefono": campo("telefono"), "sustento": sustento})
-                datos["referidos"] = referidos
-                dt.validar_sustentos_referidos(datos["referidos"])
-            elif modo == "adjuntar":
-                datos["referidos"] = []
-            else:
-                datos["referidos"] = []
-            regenerar_proveedores = (modo == "generar" and
-                (datos.get("referidos") != antes.get("referidos") or not tdr.proveedores_url_archivo))
+            anteriores = propuestas.consultar(db, tdr)
+            propuestos = propuestas.desde_formulario(form) if modo == "generar" else ()
             datos["proveedores_modo"] = modo
             if db.execute(update(TdrFirmado).where(TdrFirmado.id == tid, TdrFirmado.edicion == edicion,
                     TdrFirmado.estado == "CONFORME")
                     .values(edicion=edicion + 1).execution_options(synchronize_session=False)).rowcount != 1:
                 raise dt.ErrorDocumento("El documento cambió. Actualice la página.")
             db.refresh(tdr)
+            propuestos = propuestas.guardar(db, tdr, usuario, modo, propuestos)
+            datos["referidos"] = propuestas.para_documento(propuestos)
+            regenerar_proveedores = (modo == "generar" and
+                (propuestos != anteriores or not tdr.proveedores_url_archivo))
             if regenerar_proveedores:
                 from app.services import correccion_tdr_expediente
                 codigo = correccion_tdr_expediente.codigo_visible(db, tdr)

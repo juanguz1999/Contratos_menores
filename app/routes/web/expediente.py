@@ -55,7 +55,7 @@ from app.services import firma_orden as firma_orden_service
 from app.services import flujos
 from app.services import sugerencias_seace
 from app.services import expedientes_area
-from app.services import organizacion_creadores
+from app.services import organizacion_creadores, proveedores_propuestos as propuestas
 from app.services.archivos import EXTENSIONES_POSTOR, tipo_mime
 from app.services.formato_requerimiento import (
     construir_pdf as construir_pdf_formato_requerimiento,
@@ -763,21 +763,8 @@ def detail(eid: int, request: Request, db: Session = Depends(get_db)):
         cargar_datos_tecnicos(tdr_firmado.datos_json)
         if tdr_firmado and tdr_firmado.datos_json else datos_expediente
     )
-    if tdr_firmado and doc_proveedores and not datos_tecnicos_vigentes.get("referidos"):
-        # La propuesta generada puede quedar en la copia del expediente o en
-        # la última versión de datos, aunque el JSON vigente no la incluya.
-        # No se recuperan listas antiguas si el usuario pasó a adjuntar PDF.
-        ultima_version = next(
-            (v for v in reversed(tdr_firmado.datos_versiones)
-             if v.version == tdr_firmado.version), None
-        )
-        datos_version = cargar_datos_tecnicos(ultima_version.datos_json) if ultima_version else {}
-        if datos_tecnicos_vigentes.get("proveedores_modo") != "adjuntar":
-            for fuente in (datos_version, datos_expediente):
-                if fuente.get("referidos") and fuente.get("proveedores_modo", "generar") == "generar":
-                    datos_tecnicos_vigentes["referidos"] = fuente["referidos"]
-                    datos_tecnicos_vigentes["proveedores_modo"] = "generar"
-                    break
+    if tdr_firmado:
+        datos_tecnicos_vigentes["referidos"] = propuestas.para_documento(propuestas.consultar(db, tdr_firmado))
     from app.services import correccion_tdr_expediente as correccion_tdr
     correccion_tdr_pendiente = correccion_tdr.pendiente(db, tdr_firmado)
     referidos_sin_cambio = False
@@ -785,7 +772,7 @@ def detail(eid: int, request: Request, db: Session = Depends(get_db)):
         tdr_anterior = db.get(TdrFirmado, tdr_firmado.correccion_de_id)
         if tdr_anterior:
             actuales = datos_tecnicos_vigentes.get("referidos") or []
-            anteriores = cargar_datos_tecnicos(tdr_anterior.datos_json).get("referidos") or []
+            anteriores = propuestas.para_documento(propuestas.consultar(db, tdr_anterior))
             referidos_sin_cambio = bool(actuales) and actuales == anteriores
     doc_protegido_id = (
         doc_principal.id

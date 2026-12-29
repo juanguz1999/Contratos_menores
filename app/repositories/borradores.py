@@ -4,7 +4,8 @@ from sqlalchemy import delete, exists, func, or_, select
 from sqlalchemy.orm import aliased
 
 from app.models import (Auditoria, FirmaOrden, Notificacion, TdrAviso, TdrDatosVersion,
-                        TdrFirmado, TdrFirmadoRevision, TdrRevisionPaso)
+                        TdrFirmado, TdrFirmadoRevision, TdrRevisionPaso,
+                        TdrPropuestaProveedores, TdrProveedorPropuesto)
 
 
 def sin_tramite():
@@ -55,6 +56,9 @@ def carpeta_compartida(db, tid: int, folder) -> bool:
 
 
 def borrar(db, tid: int) -> None:
+    propuestas = select(TdrPropuestaProveedores.id).where(TdrPropuestaProveedores.tdr_id == tid)
+    db.execute(delete(TdrProveedorPropuesto).where(TdrProveedorPropuesto.propuesta_id.in_(propuestas)))
+    db.execute(delete(TdrPropuestaProveedores).where(TdrPropuestaProveedores.tdr_id == tid))
     for model in (TdrAviso, TdrDatosVersion, TdrRevisionPaso, TdrFirmadoRevision):
         db.execute(delete(model).where(model.tdr_id == tid).execution_options(synchronize_session=False))
     db.execute(delete(Auditoria).where(Auditoria.entidad == 'TDR_FIRMADO',
