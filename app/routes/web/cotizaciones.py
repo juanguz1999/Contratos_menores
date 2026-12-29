@@ -11,6 +11,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from app import permissions
+from app.services import expedientes_area
 from app.db import get_db
 from app.flash import flash
 from app.integrations import graph_mail
@@ -253,11 +254,11 @@ async def fijar_plazo_cotizacion(
     """Fija o amplía la fecha límite para cotizar (reabre la recepción si
     estaba cerrada por plazo vencido o por cierre manual) y avisa por
     correo a cada proveedor ya invitado."""
-    current_user = permissions.require_roles(request, db, permissions.ANALISTA)
+    current_user = permissions.require_roles(request, db, permissions.ANALISTA, permissions.ADMIN)
     expediente = db.get(Expediente, eid)
     if expediente is None:
         raise HTTPException(status_code=404, detail="Expediente no encontrado.")
-    if expediente.analista_responsable_id != current_user.id:
+    if not expedientes_area.puede_gestionar_proveedores(current_user, expediente):
         raise HTTPException(status_code=403, detail="No tiene acceso a este expediente.")
     bloqueo = _redirigir_si_no_aprobado(request, expediente)
     if bloqueo is not None:
@@ -387,11 +388,11 @@ async def _plazo_para_invitar(
 def cerrar_recepcion_cotizaciones(eid: int, request: Request, db: Session = Depends(get_db)):
     """Cierra la recepción de cotizaciones antes del plazo: los invitados que
     no cotizaron ya no pueden hacerlo y se habilita la evaluación."""
-    current_user = permissions.require_roles(request, db, permissions.ANALISTA)
+    current_user = permissions.require_roles(request, db, permissions.ANALISTA, permissions.ADMIN)
     expediente = db.get(Expediente, eid)
     if expediente is None:
         raise HTTPException(status_code=404, detail="Expediente no encontrado.")
-    if expediente.analista_responsable_id != current_user.id:
+    if not expedientes_area.puede_gestionar_proveedores(current_user, expediente):
         raise HTTPException(status_code=403, detail="No tiene acceso a este expediente.")
     bloqueo = _redirigir_si_no_aprobado(request, expediente)
     if bloqueo is not None:
@@ -423,11 +424,11 @@ async def invitar_postulante(
 ):
     """Invita (o vuelve a invitar) a un proveedor a cotizar por el portal.
     Si aún no hay plazo para cotizar, se fija con `fecha_limite`."""
-    current_user = permissions.require_roles(request, db, permissions.ANALISTA)
+    current_user = permissions.require_roles(request, db, permissions.ANALISTA, permissions.ADMIN)
     expediente = db.get(Expediente, eid)
     if expediente is None:
         raise HTTPException(status_code=404, detail="Expediente no encontrado.")
-    if expediente.analista_responsable_id != current_user.id:
+    if not expedientes_area.puede_gestionar_proveedores(current_user, expediente):
         raise HTTPException(status_code=403, detail="No tiene acceso a este expediente.")
     bloqueo = _redirigir_si_no_aprobado(request, expediente)
     if bloqueo is not None:
@@ -461,11 +462,11 @@ async def reenviar_invitacion_a_todos(
     """Vuelve a enviar la invitación a todos los invitados que aún no
     cotizan (con el plazo vigente). Si aún no hay plazo, se fija con
     `fecha_limite`."""
-    current_user = permissions.require_roles(request, db, permissions.ANALISTA)
+    current_user = permissions.require_roles(request, db, permissions.ANALISTA, permissions.ADMIN)
     expediente = db.get(Expediente, eid)
     if expediente is None:
         raise HTTPException(status_code=404, detail="Expediente no encontrado.")
-    if expediente.analista_responsable_id != current_user.id:
+    if not expedientes_area.puede_gestionar_proveedores(current_user, expediente):
         raise HTTPException(status_code=403, detail="No tiene acceso a este expediente.")
     bloqueo = _redirigir_si_no_aprobado(request, expediente)
     if bloqueo is not None:
@@ -530,11 +531,11 @@ async def invitar_todos_los_postulantes(
 ):
     """Invita a cotizar a todos los proveedores registrados que aún no fueron
     invitados. Si aún no hay plazo para cotizar, se fija con `fecha_limite`."""
-    current_user = permissions.require_roles(request, db, permissions.ANALISTA)
+    current_user = permissions.require_roles(request, db, permissions.ANALISTA, permissions.ADMIN)
     expediente = db.get(Expediente, eid)
     if expediente is None:
         raise HTTPException(status_code=404, detail="Expediente no encontrado.")
-    if expediente.analista_responsable_id != current_user.id:
+    if not expedientes_area.puede_gestionar_proveedores(current_user, expediente):
         raise HTTPException(status_code=403, detail="No tiene acceso a este expediente.")
     bloqueo = _redirigir_si_no_aprobado(request, expediente)
     if bloqueo is not None:

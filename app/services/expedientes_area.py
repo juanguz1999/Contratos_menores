@@ -53,6 +53,16 @@ def permite_vinculacion_manual(usuario: Usuario) -> bool:
     return permissions.ANALISTA in permissions.get_role_codes(usuario)
 
 
+def puede_gestionar_proveedores(usuario: Usuario, expediente: Expediente) -> bool:
+    """Acceso al apartado de proveedores: administrador o analista asignado activo."""
+    if not usuario.activo:
+        return False
+    roles = permissions.get_role_codes(usuario)
+    return permissions.ADMIN in roles or (
+        permissions.ANALISTA in roles and expediente.analista_responsable_id == usuario.id
+    )
+
+
 def puede_enviar_aprobacion(usuario: Usuario, expediente: Expediente) -> bool:
     """Autoriza al analista asignado o al área usuaria del documento vinculado."""
     if not usuario.activo:

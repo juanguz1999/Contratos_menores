@@ -13,7 +13,7 @@
 ] %}
 {% set iconos_pestana = {"resumen": "files", "aprobacion": "clipboard-check", "proveedores": "users-round", "seleccion": "circle-check", "ficha": "wallet", "orden": "package-check"} %}
 {% set exp_tabs_vue_items = [] %}
-{% for clave, texto, bloqueada, contador in pestanas %}
+{% for clave, texto, bloqueada, contador in pestanas if clave != "proveedores" or puede_gestionar_proveedores %}
 {% set _ = exp_tabs_vue_items.append({"key": clave, "label": texto, "locked": bloqueada, "count": contador}) %}
 {% endfor %}
 <div id="expediente-tabs-vue" data-state="{{ {"initial": tab_inicial, "tabs": exp_tabs_vue_items} | tojson | forceescape }}"></div>

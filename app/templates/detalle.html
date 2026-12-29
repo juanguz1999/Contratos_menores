@@ -727,6 +727,11 @@
     {% set ps.tono = "warning" if paso_alerta else "info" %}
 {% endif %}
 
+{% if not puede_gestionar_proveedores %}
+    {% if tab_inicial == "proveedores" %}{% set tab_inicial = "resumen" %}{% endif %}
+    {% if ps.href in ["#seccion-proveedores", "#tab-proveedores"] %}{% set ps.href = "" %}{% set ps.boton = "" %}{% endif %}
+{% endif %}
+
 <!-- Cabecera Resumen (Summary) -->
 {% set objeto_texto = req.objeto or "Requerimiento sin descripción" %}
 {% set cabecera_vista = {"code": e.codigo, "title": objeto_texto, "number": req.number or e.requisicion_numero,
@@ -755,7 +760,7 @@
                «Orden» con la ficha en firma abre «Ficha presupuestal»). #}
             {% set tab_paso = tab_inicial if p.situacion == "actual" else p.tab %}
             <li class="pb-av-paso {{ p.situacion }}{{ ' ' ~ avance.alerta if p.situacion == 'actual' and avance.alerta }}"{% if p.situacion in ["actual", "detenido"] %} aria-current="step"{% endif %}>
-                <a href="#tab-{{ tab_paso }}" data-ir-tab="{{ tab_paso }}" title="Paso {{ p.n }}: {{ p.nombre }}">
+                <a{% if p.tab != "proveedores" or puede_gestionar_proveedores %} href="#tab-{{ tab_paso }}" data-ir-tab="{{ tab_paso }}"{% else %} aria-disabled="true" tabindex="-1"{% endif %} title="Paso {{ p.n }}: {{ p.nombre }}">
                     <span class="pb-av-n">
                         {% if p.situacion == "hecho" %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-check"></use></svg>
                         {% elif p.situacion == "detenido" %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-x"></use></svg>
@@ -981,6 +986,7 @@
 <div id="expediente-aprobacion-vue" data-state="{{ approval_state | tojson | forceescape }}"></div>
 </div>{# fin pestaña aprobación #}
 
+{% if puede_gestionar_proveedores %}
 <div class="tab-panel" id="tab-proveedores" role="tabpanel" aria-labelledby="tabbtn-proveedores" data-tab="proveedores">
 <header class="exp-providers-intro">
     <div><h2>Proveedores y cotizaciones</h2><p>Revise quiénes participan, sus documentos y el estado de cada cotización.</p></div>
@@ -988,7 +994,7 @@
 </header>
 {% if doc_proveedores or (datos_tecnicos | default({}) and datos_tecnicos.get('referidos')) %}
 {% set referidos_pendientes_v = datos_tecnicos.get('referidos', []) | rejectattr('registrado_en_expediente') | list %}
-<details class="exp-proposed-disclosure"{% if referidos_pendientes_v and can_manage and cotizacion_habilitada %} open{% endif %}>
+<details class="exp-proposed-disclosure"{% if referidos_pendientes_v and puede_gestionar_proveedores and cotizacion_habilitada %} open{% endif %}>
 <summary><span>Propuesta del área usuaria <small>{{ datos_tecnicos.get('referidos', []) | length }} {{ 'proveedor' if datos_tecnicos.get('referidos', []) | length == 1 else 'proveedores' }}</small></span><span>Ver propuesta</span></summary>
 <section class="card card-detail exp-referidos-vigentes" aria-labelledby="titulo-referidos-vigentes">
     <div class="exp-referidos-cab">
@@ -998,7 +1004,7 @@
     {% if referidos_sin_cambio %}<p class="exp-referidos-nota"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-info"></use></svg>La nueva versión conservó la misma lista de proveedores propuestos.</p>{% endif %}
     {% if doc_proveedores and not datos_tecnicos.get('referidos') and datos_tecnicos.get('proveedores_modo') == 'generar' %}
     <div class="exp-referidos-accion" role="status"><div><strong>No se pudo mostrar la lista registrada por el área usuaria</strong><p>El documento se generó en la aplicación, pero sus datos no están disponibles en este expediente. Consulte el documento antes de registrar proveedores.</p></div></div>
-    {% elif can_manage and cotizacion_habilitada and doc_proveedores and not datos_tecnicos.get('referidos') %}
+    {% elif puede_gestionar_proveedores and cotizacion_habilitada and doc_proveedores and not datos_tecnicos.get('referidos') %}
     <div class="exp-referidos-accion">
         <div><strong>Revise la propuesta del área usuaria</strong><p>Consulte el documento para elegir a quién invitar. También puede buscar otros proveedores en el OECE, más abajo.</p></div>
         <button type="button" class="btn ghost sm" data-abrir-registro-proveedor>Agregar proveedor propuesto</button>
@@ -1006,7 +1012,7 @@
     {% endif %}
     <div class="exp-referidos-lista">
     {% for p in datos_tecnicos.get('referidos', []) %}
-        <div class="exp-referido-item"><div><strong>{{ p.razon_social }}</strong><small>RUC / DNI {{ p.documento }}{% if p.representante_legal %} · Representante: {{ p.representante_legal }}{% endif %}</small></div>{% if p.registrado_en_expediente %}<span class="provider-status-badge registrado">Ya registrado</span>{% elif can_manage and cotizacion_habilitada %}<button type="button" class="btn ghost sm" data-referido-documento="{{ p.documento }}" data-referido-nombre="{{ p.razon_social }}" data-referido-correo="{{ p.correo or '' }}" data-referido-telefono="{{ p.telefono or '' }}" data-referido-representante="{{ p.representante_legal or '' }}" data-referido-repdoc="{{ p.representante_documento or '' }}" data-referido-domicilio="{{ p.domicilio_legal or '' }}">Usar para registrar</button>{% endif %}</div>
+        <div class="exp-referido-item"><div><strong>{{ p.razon_social }}</strong><small>RUC / DNI {{ p.documento }}{% if p.representante_legal %} · Representante: {{ p.representante_legal }}{% endif %}</small></div>{% if p.registrado_en_expediente %}<span class="provider-status-badge registrado">Ya registrado</span>{% elif puede_gestionar_proveedores and cotizacion_habilitada %}<button type="button" class="btn ghost sm" data-referido-documento="{{ p.documento }}" data-referido-nombre="{{ p.razon_social }}" data-referido-correo="{{ p.correo or '' }}" data-referido-telefono="{{ p.telefono or '' }}" data-referido-representante="{{ p.representante_legal or '' }}" data-referido-repdoc="{{ p.representante_documento or '' }}" data-referido-domicilio="{{ p.domicilio_legal or '' }}">Usar para registrar</button>{% endif %}</div>
     {% endfor %}
     </div>
     {% if datos_tecnicos.get('referidos') %}<p class="hint-text u-mt-12">Los proveedores marcados como «Ya registrado» están incorporados en este expediente. Use «Usar para registrar» solo para los demás. Las sugerencias del OECE se consultan por separado.</p>{% endif %}
@@ -1044,7 +1050,7 @@
                     <p>{{ "No se pueden registrar proveedores." if estado == "CANCELADO" else "Los proveedores se registran y se cotiza recién cuando el expediente lo aprueban todos los niveles." }}</p>
                 </div>
             </div>
-            {% elif not can_manage %}
+            {% elif not puede_gestionar_proveedores %}
             <div class="alert-box neutral">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-circle-alert"></use></svg>
                 <div>
@@ -1305,7 +1311,7 @@
               'total': recepcion.total, 'invited': recepcion.invitados, 'quoted': recepcion.cotizaron,
               'selected': seleccion is not none, 'blocked': recepcion.bloquea,
               'pendingNames': recepcion.pendientes, 'uninvitedNames': recepcion.sin_invitar,
-              'canManage': can_manage and proveedores_abiertos,
+              'canManage': puede_gestionar_proveedores and proveedores_abiertos,
               'inviteWithDeadline': not recepcion.fecha_limite and not recepcion.cerrada and recepcion.sin_invitar,
               'resendWithDeadline': not recepcion.fecha_limite and not recepcion.cerrada and recepcion.pendientes,
               'urls': {'deadline':'/expedientes/' ~ e.id ~ '/cotizaciones/plazo','inviteAll':'/expedientes/' ~ e.id ~ '/postulantes/invitar-todos','resendAll':'/expedientes/' ~ e.id ~ '/postulantes/reenviar-todos','close':'/expedientes/' ~ e.id ~ '/cotizaciones/cerrar'}
@@ -1325,9 +1331,9 @@
                       'id': c.id, 'name': c.nombre, 'code': c.codigo or '',
                       'personType': c.tipo_persona or '', 'email': c.email or '', 'phone': c.telefono or '',
                       'status': c.estado or 'REGISTRADO', 'statusLabel': (c.estado or 'REGISTRADO') | estado_label,
-                      'canManage': can_manage, 'canEdit': can_manage and proveedores_editables,
-                      'canDelete': can_manage and proveedores_abiertos,
-                      'canInvite': can_manage and proveedores_abiertos,
+                      'canManage': puede_gestionar_proveedores, 'canEdit': puede_gestionar_proveedores and proveedores_editables,
+                      'canDelete': puede_gestionar_proveedores and proveedores_abiertos,
+                      'canInvite': puede_gestionar_proveedores and proveedores_abiertos,
                       'receptionEnabled': cotizacion_habilitada and recepcion is defined and recepcion is not none,
                       'receptionClosed': recepcion.cerrada if recepcion is defined and recepcion else false,
                       'deadlineText': recepcion.fecha_limite | fecha_hora if recepcion is defined and recepcion and recepcion.fecha_limite else '',
@@ -1346,7 +1352,7 @@
                     {% set moneda_cot = ((fpcot.valores.moneda if fpcot and fpcot.valores.moneda else none) or c.moneda_cotizacion or req.moneda) | codigo_moneda %}
                     {% set provider_quote_state_v = {
                       'providerId': c.id, 'providerName': c.nombre,
-                      'canEdit': can_manage and proveedores_abiertos,
+                      'canEdit': puede_gestionar_proveedores and proveedores_abiertos,
                       'moduleEnabled': document_module_enabled, 'maxMb': max_pdf_mb | default(25),
                       'displayAmount': c.monto_cotizado | moneda(c.moneda_cotizacion or req.moneda, none if c.moneda_cotizacion else simbolo_erp) if c.monto_cotizado is not none else '',
                       'amountValue': fpcot.valores.monto_cotizado if fpcot and fpcot.valores else monto_guardado,
@@ -1372,7 +1378,7 @@
                     {% set fpdocs = fp if fp.formulario == f_docs else {} %}
                     {% set provider_docs_state_v = {
                       'providerId': c.id, 'providerName': c.nombre, 'isTdr': tipo_documento == 'TDR',
-                      'canEdit': can_manage and proveedores_abiertos,
+                      'canEdit': puede_gestionar_proveedores and proveedores_abiertos,
                       'moduleEnabled': document_module_enabled, 'maxMb': max_pdf_mb | default(25),
                       'extensions': extensiones_postor, 'accept': '.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,.zip,application/pdf,image/jpeg,image/png',
                       'documents': provider_docs_v.items,
@@ -1383,7 +1389,7 @@
                     } %}
                     {% set _ = provider_cards_v.items.append({'id': c.id, 'name': c.nombre, 'head': provider_head_state_v, 'quote': provider_quote_state_v, 'documents': provider_docs_state_v}) %}
             {% endfor %}
-            <div id="expediente-proveedores-participantes-vue" data-state="{{ {'providers': provider_cards_v.items, 'showEmpty': cotizacion_habilitada, 'canManage': can_manage} | tojson | forceescape }}"></div>
+            <div id="expediente-proveedores-participantes-vue" data-state="{{ {'providers': provider_cards_v.items, 'showEmpty': cotizacion_habilitada, 'canManage': puede_gestionar_proveedores} | tojson | forceescape }}"></div>
             {% if candidates %}
             <script>
             document.addEventListener("submit", function (event) {
@@ -1413,6 +1419,7 @@
         </section>
 {% endif %}
 </div>{# fin pestaña proveedores #}
+{% endif %}
 
 <div class="tab-panel" id="tab-seleccion" role="tabpanel" aria-labelledby="tabbtn-seleccion" data-tab="seleccion">
 {% if not proveedores_visibles %}
@@ -1426,7 +1433,7 @@
     <strong>Primero registre a los proveedores</strong>
     <p>La selección se habilita cuando haya al menos un proveedor registrado.</p>
     {% endif %}
-    <a class="btn ghost" href="#tab-proveedores" data-ir-tab="proveedores">Ir a proveedores</a>
+    {% if puede_gestionar_proveedores %}<a class="btn ghost" href="#tab-proveedores" data-ir-tab="proveedores">Ir a proveedores</a>{% endif %}
 </section>
 {% elif muestra_seleccion %}
 <!-- Selección del proveedor (ancho completo) -->

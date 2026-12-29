@@ -16,6 +16,7 @@ from sqlalchemy.exc import ProgrammingError
 from sqlalchemy.orm import Session, selectinload
 
 from app import permissions
+from app.services import expedientes_area
 from app.db import get_db
 from app.flash import flash
 from app.integrations import groq_ai
@@ -427,11 +428,11 @@ async def _ejecutar_evaluacion_ia(
 
 @router.post("/expedientes/{eid}/analizar")
 async def analyze_pending(eid: int, request: Request, db: Session = Depends(get_db)):
-    current_user = permissions.require_roles(request, db, permissions.ANALISTA)
+    current_user = permissions.require_roles(request, db, permissions.ANALISTA, permissions.ADMIN)
     expediente = db.get(Expediente, eid)
     if expediente is None:
         raise HTTPException(status_code=404, detail="Expediente no encontrado.")
-    if expediente.analista_responsable_id != current_user.id:
+    if not expedientes_area.puede_gestionar_proveedores(current_user, expediente):
         raise HTTPException(status_code=403, detail="No tiene acceso a este expediente.")
     # Tras seleccionar al proveedor la evaluación queda cerrada.
     bloqueo = _redirigir_si_evaluacion_cerrada(
@@ -574,11 +575,11 @@ async def analyze_participant(
     eid: int, pid: int, request: Request, db: Session = Depends(get_db)
 ):
     """Compara el TDR contra el CV de un único proveedor participante."""
-    current_user = permissions.require_roles(request, db, permissions.ANALISTA)
+    current_user = permissions.require_roles(request, db, permissions.ANALISTA, permissions.ADMIN)
     expediente = db.get(Expediente, eid)
     if expediente is None:
         raise HTTPException(status_code=404, detail="Expediente no encontrado.")
-    if expediente.analista_responsable_id != current_user.id:
+    if not expedientes_area.puede_gestionar_proveedores(current_user, expediente):
         raise HTTPException(status_code=403, detail="No tiene acceso a este expediente.")
     bloqueo = _redirigir_si_no_aprobado(request, expediente)
     if bloqueo is not None:

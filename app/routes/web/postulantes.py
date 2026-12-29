@@ -13,6 +13,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app import permissions
+from app.services import expedientes_area
 from app.db import get_db
 from app.tipo_proveedor import tipo_persona
 from app.flash import flash
@@ -70,11 +71,11 @@ async def register_candidate(
     db: Session = Depends(get_db),
 ):
     """Registra un proveedor y lo vincula con el expediente."""
-    current_user = permissions.require_roles(request, db, permissions.ANALISTA)
+    current_user = permissions.require_roles(request, db, permissions.ANALISTA, permissions.ADMIN)
     expediente = db.get(Expediente, eid)
     if expediente is None:
         raise HTTPException(status_code=404, detail="Expediente no encontrado.")
-    if expediente.analista_responsable_id != current_user.id:
+    if not expedientes_area.puede_gestionar_proveedores(current_user, expediente):
         raise HTTPException(status_code=403, detail="No tiene acceso a este expediente.")
     bloqueo = _redirigir_si_no_aprobado(request, expediente)
     if bloqueo is not None:
@@ -315,11 +316,11 @@ def _subsanacion_que_usa(db: Session, documento_ids: list[int]) -> Optional[Subs
 @router.post("/expedientes/{eid}/postulantes/{pid}/eliminar")
 def remove_candidate(eid: int, pid: int, request: Request, db: Session = Depends(get_db)):
     """Quita a un proveedor del expediente, junto con el CV que haya subido."""
-    current_user = permissions.require_roles(request, db, permissions.ANALISTA)
+    current_user = permissions.require_roles(request, db, permissions.ANALISTA, permissions.ADMIN)
     expediente = db.get(Expediente, eid)
     if expediente is None:
         raise HTTPException(status_code=404, detail="Expediente no encontrado.")
-    if expediente.analista_responsable_id != current_user.id:
+    if not expedientes_area.puede_gestionar_proveedores(current_user, expediente):
         raise HTTPException(status_code=403, detail="No tiene acceso a este expediente.")
     bloqueo = _redirigir_si_no_aprobado(request, expediente)
     if bloqueo is not None:
@@ -416,11 +417,11 @@ def update_candidate(
     db: Session = Depends(get_db),
 ):
     """Corrige el correo o teléfono de un proveedor ya registrado en el expediente."""
-    current_user = permissions.require_roles(request, db, permissions.ANALISTA)
+    current_user = permissions.require_roles(request, db, permissions.ANALISTA, permissions.ADMIN)
     expediente = db.get(Expediente, eid)
     if expediente is None:
         raise HTTPException(status_code=404, detail="Expediente no encontrado.")
-    if expediente.analista_responsable_id != current_user.id:
+    if not expedientes_area.puede_gestionar_proveedores(current_user, expediente):
         raise HTTPException(status_code=403, detail="No tiene acceso a este expediente.")
     bloqueo = _redirigir_si_no_aprobado(request, expediente, solo_contacto=True)
     if bloqueo is not None:
@@ -468,11 +469,11 @@ def update_candidate(
 @router.post("/expedientes/{eid}/postulantes/{pid}/cv/eliminar")
 def remove_candidate_cv(eid: int, pid: int, request: Request, db: Session = Depends(get_db)):
     """Borra el CV cargado de un proveedor para que pueda volver a subirlo."""
-    current_user = permissions.require_roles(request, db, permissions.ANALISTA)
+    current_user = permissions.require_roles(request, db, permissions.ANALISTA, permissions.ADMIN)
     expediente = db.get(Expediente, eid)
     if expediente is None:
         raise HTTPException(status_code=404, detail="Expediente no encontrado.")
-    if expediente.analista_responsable_id != current_user.id:
+    if not expedientes_area.puede_gestionar_proveedores(current_user, expediente):
         raise HTTPException(status_code=403, detail="No tiene acceso a este expediente.")
     bloqueo = _redirigir_si_no_aprobado(request, expediente)
     if bloqueo is not None:
@@ -549,11 +550,11 @@ def remove_candidate_cv(eid: int, pid: int, request: Request, db: Session = Depe
 @router.post("/expedientes/{eid}/documentos/{doc_id}/eliminar")
 def remove_document(eid: int, doc_id: int, request: Request, db: Session = Depends(get_db)):
     """Elimina un documento técnico (TDR, EETT, etc.) para volver a subirlo."""
-    current_user = permissions.require_roles(request, db, permissions.ANALISTA)
+    current_user = permissions.require_roles(request, db, permissions.ANALISTA, permissions.ADMIN)
     expediente = db.get(Expediente, eid)
     if expediente is None:
         raise HTTPException(status_code=404, detail="Expediente no encontrado.")
-    if expediente.analista_responsable_id != current_user.id:
+    if not expedientes_area.puede_gestionar_proveedores(current_user, expediente):
         raise HTTPException(status_code=403, detail="No tiene acceso a este expediente.")
 
     documento = db.get(Documento, doc_id)
@@ -693,11 +694,11 @@ def upload_document(
     db: Session = Depends(get_db),
 ):
     """Procesa un PDF y registra sus metadatos en SQL Server."""
-    current_user = permissions.require_roles(request, db, permissions.ANALISTA)
+    current_user = permissions.require_roles(request, db, permissions.ANALISTA, permissions.ADMIN)
     expediente = db.get(Expediente, eid)
     if expediente is None:
         raise HTTPException(status_code=404, detail="Expediente no encontrado.")
-    if expediente.analista_responsable_id != current_user.id:
+    if not expedientes_area.puede_gestionar_proveedores(current_user, expediente):
         raise HTTPException(status_code=403, detail="No tiene acceso a este expediente.")
 
     document_type = tipo.strip().upper()
@@ -922,11 +923,11 @@ def subir_documentos_postor(
     certificados, brochure, Word, Excel, imágenes...) con una descripción
     libre. Se guardan como cm.Documento de tipo DOC_POSTOR ligados al
     proveedor y se muestran en su tarjeta para evaluarlos después."""
-    current_user = permissions.require_roles(request, db, permissions.ANALISTA)
+    current_user = permissions.require_roles(request, db, permissions.ANALISTA, permissions.ADMIN)
     expediente = db.get(Expediente, eid)
     if expediente is None:
         raise HTTPException(status_code=404, detail="Expediente no encontrado.")
-    if expediente.analista_responsable_id != current_user.id:
+    if not expedientes_area.puede_gestionar_proveedores(current_user, expediente):
         raise HTTPException(status_code=403, detail="No tiene acceso a este expediente.")
     bloqueo = _redirigir_si_no_aprobado(request, expediente)
     if bloqueo is not None:
@@ -1063,11 +1064,11 @@ def save_quotation(
     """Registra la cotización de un proveedor: el monto cotizado y/o su PDF.
     Si ya tenía un PDF de cotización, el nuevo lo reemplaza. `moneda` es la
     del requerimiento (la misma con la que luego se registra la selección)."""
-    current_user = permissions.require_roles(request, db, permissions.ANALISTA)
+    current_user = permissions.require_roles(request, db, permissions.ANALISTA, permissions.ADMIN)
     expediente = db.get(Expediente, eid)
     if expediente is None:
         raise HTTPException(status_code=404, detail="Expediente no encontrado.")
-    if expediente.analista_responsable_id != current_user.id:
+    if not expedientes_area.puede_gestionar_proveedores(current_user, expediente):
         raise HTTPException(status_code=403, detail="No tiene acceso a este expediente.")
     bloqueo = _redirigir_si_no_aprobado(request, expediente)
     if bloqueo is not None:

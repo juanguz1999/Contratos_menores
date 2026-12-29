@@ -1119,6 +1119,7 @@ def detail(eid: int, request: Request, db: Session = Depends(get_db)):
             provider_module_pending=provider_module_pending,
             evaluation_module_pending=not settings.groq_enabled,
             can_manage=can_manage,
+            puede_gestionar_proveedores=expedientes_area.puede_gestionar_proveedores(current_user, expediente),
             aprobacion_module_pending=aprobacion_module_pending,
             revisiones_aprobador=revisiones_aprobador,
             revisiones_expediente=revisiones_expediente,
@@ -1601,12 +1602,9 @@ def _expediente_para_sugerencias(eid: int, request: Request, db: Session) -> tup
     expediente = db.get(Expediente, eid)
     if expediente is None:
         raise HTTPException(status_code=404, detail="Expediente no encontrado.")
-    if not expedientes_area.puede_ver(current_user, expediente):
-        raise HTTPException(status_code=403, detail="No tiene acceso a este expediente.")
-    puede_buscar = (
-        permissions.ANALISTA in permissions.get_role_codes(current_user)
-        and expediente.analista_responsable_id == current_user.id
-    )
+    puede_buscar = expedientes_area.puede_gestionar_proveedores(current_user, expediente)
+    if not puede_buscar:
+        raise HTTPException(status_code=403, detail="No tiene acceso a los proveedores de este expediente.")
     return expediente, puede_buscar
 
 
