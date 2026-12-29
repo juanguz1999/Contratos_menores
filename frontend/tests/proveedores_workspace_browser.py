@@ -37,6 +37,11 @@ def proposal(page, width, theme, count=1):
 
 
 def save_button(page, width, theme):
+    desfase = page.locator('.exp-proveedor-summary-icon').evaluate('''node => {
+        const marco = node.getBoundingClientRect(), icono = node.querySelector('svg').getBoundingClientRect();
+        return [icono.x + icono.width/2 - marco.x - marco.width/2, icono.y + icono.height/2 - marco.y - marco.height/2];
+    }''')
+    assert all(abs(valor) < 1 for valor in desfase), desfase
     if width >= 1200:
         registro = page.locator('.agregar-proveedor>summary').bounding_box()
         oece = page.locator('#explorar-oece>summary').bounding_box()

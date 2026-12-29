@@ -65,7 +65,8 @@ html[data-effective-theme="dark"] #tab-proveedores {
 #tab-proveedores .agregar-proveedor>summary {padding:20px 24px;display:flex;gap:14px;align-items:center;list-style:none;color:var(--pv-text);cursor:pointer;background:var(--pv-green)}
 #tab-proveedores .agregar-proveedor>summary strong {font-size:16px;font-weight:700;line-height:1.4}
 #tab-proveedores .agregar-proveedor>summary small {display:block;margin-top:5px;max-width:65ch;line-height:1.5;color:var(--pv-muted);font-size:13px}
-#tab-proveedores .exp-proveedor-summary-icon {background:var(--pv-surface);color:var(--pv-accent);border:1px solid var(--pv-border);border-radius:12px;padding:11px;display:grid;place-items:center;flex:none}
+#tab-proveedores .exp-proveedor-summary-icon {box-sizing:border-box;width:42px;height:42px;padding:0;line-height:1;background:var(--pv-surface);color:var(--pv-accent);border:1px solid var(--pv-border);border-radius:11px;display:grid;place-items:center;flex:none}
+#tab-proveedores .exp-proveedor-summary-icon>svg {display:block;width:20px;height:20px;margin:0}
 #tab-proveedores .provider-form-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 24px;padding:24px;margin:0;border:0}
 #tab-proveedores .provider-form-grid .field-group {margin:0;min-width:0;gap:8px}
 #tab-proveedores .provider-form-grid label {color:var(--pv-text);font-size:14px;font-weight:650}
