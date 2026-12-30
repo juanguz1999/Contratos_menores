@@ -251,6 +251,47 @@ class AvisosSSOMA(BaseQA):
         self.assertEqual(self.aviso().estado, "PENDIENTE")
         self.assertEqual([c["para"] for c in self.correos], [["proveedor@example.invalid"]])
 
+    def test_envio_de_orden_copia_analista_y_destinatario_configurado(self):
+        exp = self.preparar_envio()
+        with patch.object(web_orden.graph_mail, "send_mail", new_callable=AsyncMock,
+                          return_value=True) as enviar:
+            respuesta = self.cliente(self.compras.correo).post(f"/expedientes/{exp.id}/cerrar", data={
+                "correo_proveedor": "proveedor@example.invalid",
+                "fecha_limite_devolucion": (date.today() + timedelta(days=7)).isoformat(),
+                "copiar_analista": "si", "correos_copia": "otra@example.invalid; proveedor@example.invalid",
+            })
+        self.assertEqual(respuesta.status_code, 303)
+        self.assertEqual(enviar.call_args_list[0].kwargs["copias"],
+                         [self.compras.correo.lower(), "otra@example.invalid"])
+
+    def test_copias_invalidas_no_envian_la_orden(self):
+        exp = self.preparar_envio()
+        with patch.object(web_orden.graph_mail, "send_mail", new_callable=AsyncMock,
+                          return_value=True) as enviar:
+            respuesta = self.cliente(self.compras.correo).post(f"/expedientes/{exp.id}/cerrar", data={
+                "correo_proveedor": "proveedor@example.invalid",
+                "fecha_limite_devolucion": (date.today() + timedelta(days=7)).isoformat(),
+                "correos_copia": "direccion-invalida",
+            })
+        self.assertEqual(respuesta.status_code, 303)
+        enviar.assert_not_called()
+        self.db.refresh(exp)
+        self.assertEqual(exp.estado, "ORDEN_EMITIDA")
+
+    def test_reenvio_permite_desactivar_copia_al_analista(self):
+        exp = self.preparar_envio()
+        datos = {"correo_proveedor": "proveedor@example.invalid",
+                 "fecha_limite_devolucion": (date.today() + timedelta(days=7)).isoformat()}
+        self.cliente(self.compras.correo).post(f"/expedientes/{exp.id}/cerrar", data=datos)
+        with patch.object(web_orden.graph_mail, "send_mail", new_callable=AsyncMock,
+                          return_value=True) as enviar:
+            respuesta = self.cliente(self.compras.correo).post(
+                f"/expedientes/{exp.id}/orden/reenviar",
+                data={**datos, "copiar_analista": "no", "correos_copia": "supervisor@example.invalid"},
+            )
+        self.assertEqual(respuesta.status_code, 303)
+        self.assertEqual(enviar.call_args.kwargs["copias"], ["supervisor@example.invalid"])
+
     def test_proveedor_sin_notificar_no_crea_aviso_ssoma(self):
         exp = self.preparar_envio()
         with patch.object(web_orden.graph_mail, "send_mail", new_callable=AsyncMock, return_value=False):

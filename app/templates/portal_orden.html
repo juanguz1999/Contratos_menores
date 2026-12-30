@@ -8,38 +8,76 @@
   <link rel="stylesheet" href="/static/app.css?v={{ static_version('app.css') }}">
   <link rel="stylesheet" href="/static/design-system.css?v={{ static_version('design-system.css') }}">
   <style>
-    .orden-portal{max-width:960px;margin:36px auto;padding:0 20px 64px}
-    .orden-portal__hero{background:var(--c-surface-2);border:1px solid var(--c-border);border-radius:18px;padding:28px;margin-bottom:20px}
-    .orden-portal__hero h1{margin:7px 0;font-size:clamp(24px,3vw,34px);color:var(--c-text)}
-    .orden-portal__hero p{margin:7px 0;color:var(--c-text-2)}
-    .orden-portal__card{background:var(--c-surface);border:1px solid var(--c-border);border-radius:16px;padding:24px;margin-top:18px;box-shadow:0 4px 18px #10243b0b}
-    .orden-portal__card h2{margin:0 0 10px;font-size:21px;color:var(--c-text)}
-    .orden-portal__card p{line-height:1.55}
-    .orden-portal__actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:20px 0}
-    .orden-portal__deadline{display:inline-block;background:var(--success-bg);color:var(--success-fg);border-radius:999px;padding:8px 13px;font-weight:700}
-    .orden-portal__form{display:grid;gap:13px;max-width:650px}
-    .orden-portal__form label{font-weight:700}
-    .orden-portal__form input{width:100%;min-height:44px;padding:10px 12px;border:1px solid var(--c-border);background:var(--c-surface);color:var(--c-text);border-radius:9px;font:inherit}
-    .orden-portal__form button{justify-self:start}
-    .orden-portal__hint{color:var(--c-muted);font-size:14px}
+    .orden-portal{width:min(1160px,100%);margin:0 auto;padding:36px 24px 64px}
+    .orden-portal__intro{margin-bottom:25px}
+    .orden-portal__eyebrow{display:block;margin-bottom:8px;color:var(--c-brand-text);font-size:12px;font-weight:800;letter-spacing:.09em;text-transform:uppercase}
+    .orden-portal__intro h1{margin:0;color:var(--c-text);font-size:clamp(28px,3.2vw,42px);line-height:1.15;letter-spacing:-.03em}
+    .orden-portal__intro p{max-width:70ch;margin:10px 0 0;color:var(--c-text-2);line-height:1.55}
+    .orden-portal__steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 24px;padding:0;list-style:none}
+    .orden-portal__steps li{display:flex;align-items:center;gap:10px;min-width:0;padding:12px 14px;border:1px solid var(--c-border);border-radius:11px;background:var(--c-surface);color:var(--c-muted);font-size:13px;font-weight:650}
+    .orden-portal__steps li.is-current{border-color:var(--c-brand-text);color:var(--c-text)}
+    .orden-portal__steps li.is-done{color:var(--c-brand-text)}
+    .orden-portal__steps span{display:grid;place-items:center;flex:none;width:26px;height:26px;border-radius:8px;background:var(--c-surface-2);font-weight:800}
+    .orden-portal__steps .is-current span,.orden-portal__steps .is-done span{background:var(--c-brand-text);color:var(--c-surface)}
+    .orden-portal__layout{display:grid;grid-template-columns:minmax(280px,.8fr) minmax(0,1.2fr);align-items:start;gap:20px}
+    .orden-portal__hero,.orden-portal__card{min-width:0;padding:27px;border:1px solid var(--c-border);border-radius:16px;background:var(--c-surface);box-shadow:0 4px 16px rgba(12,30,55,.04)}
+    .orden-portal__hero{border-top:4px solid var(--c-brand-text);background:var(--c-surface-2)}
+    .orden-portal__hero h2{margin:8px 0 6px;color:var(--c-text);font-size:clamp(23px,2.5vw,30px);line-height:1.2;overflow-wrap:anywhere}
+    .orden-portal__hero p{margin:0;color:var(--c-text-2);line-height:1.55}
+    .orden-portal__meta{display:grid;gap:0;margin:22px 0 0}
+    .orden-portal__meta div{padding:12px 0;border-top:1px solid var(--c-border)}
+    .orden-portal__meta dt{color:var(--c-muted);font-size:12px;font-weight:650}
+    .orden-portal__meta dd{margin:4px 0 0;color:var(--c-text);font-weight:700;overflow-wrap:anywhere}
+    .orden-portal__card h2{margin:0 0 8px;color:var(--c-text);font-size:clamp(21px,2.3vw,27px);line-height:1.25}
+    .orden-portal__card>p{margin:0 0 22px;color:var(--c-text-2);line-height:1.55}
+    .orden-portal__form{display:grid;gap:12px}
+    .orden-portal__form label{font-size:13px;font-weight:750;color:var(--c-text)}
+    .orden-portal__form input{width:100%;min-height:48px;padding:11px 13px;border:1px solid var(--c-border-strong);border-radius:10px;background:var(--c-surface);color:var(--c-text);font:inherit}
+    .orden-portal__form input:focus-visible{outline:3px solid var(--brand-50);border-color:var(--c-brand-text)}
+    .orden-portal__form input[type=file]{min-height:94px;padding:13px;border-style:dashed;cursor:pointer}
+    .orden-portal__form input[type=file]::file-selector-button{margin-right:12px;padding:9px 12px;border:1px solid var(--c-border);border-radius:8px;background:var(--c-surface-2);color:var(--c-text);font:inherit;font-weight:700;cursor:pointer}
+    .orden-portal__form .btn{justify-self:start;min-height:46px;margin-top:5px;padding:11px 20px}
+    .orden-portal__hint{color:var(--c-muted);font-size:12px}
+    .orden-portal__secondary{margin-top:16px;padding-top:16px;border-top:1px solid var(--c-border)}
+    .orden-portal__download{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:16px 0 22px;padding:18px;border:1px solid var(--c-border);border-radius:12px;background:var(--c-surface-2)}
+    .orden-portal__download strong,.orden-portal__download small{display:block}
+    .orden-portal__download small{margin-top:4px;color:var(--c-muted)}
+    .orden-portal__download .btn{flex:none;text-decoration:none}
+    .orden-portal__deadline{display:inline-flex;align-items:center;min-height:32px;padding:5px 10px;border-radius:7px;background:var(--c-surface);color:var(--c-brand-text);font-size:12px;font-weight:750}
+    .orden-portal__section-title{margin:0 0 12px;color:var(--c-text);font-size:15px}
+    .orden-portal__success{padding:18px;border:1px solid var(--success-bd);border-left:4px solid var(--c-brand-text);border-radius:10px;background:var(--c-surface-2)}
+    .orden-portal__success strong{display:block;margin-bottom:5px;color:var(--c-brand-text)}
+    .orden-portal__success p{margin:0;line-height:1.5;color:var(--c-text-2)}
+    .orden-portal__footer{margin-top:26px;padding-top:18px;border-top:1px solid var(--c-border);color:var(--c-muted);font-size:12px}
+    @media(max-width:760px){.orden-portal{padding:24px 16px 48px}.orden-portal__layout{grid-template-columns:1fr}.orden-portal__steps li{padding:10px}.orden-portal__steps li span{width:23px;height:23px}.orden-portal__hero,.orden-portal__card{padding:21px}}
+    @media(max-width:520px){.orden-portal__steps{gap:5px}.orden-portal__steps li{gap:5px;font-size:11px}.orden-portal__download{align-items:stretch;flex-direction:column}.orden-portal__download .btn{align-self:flex-start}}
   </style>
 </head>
 <body class="portal">
-  <header class="portal-top"><div class="portal-top-inner"><img src="/static/img/logo-amsac.png" alt="" class="portal-logo"><div class="portal-brand-copy"><strong>Contratos Menores</strong><span class="portal-eyebrow">Firma de orden de servicio · AMSAC</span></div>{% if paso == 'portal' %}<form class="portal-salir" action="/orden-proveedor/{{ token }}/salir" method="post"><button type="submit" class="btn ghost sm">Salir</button></form>{% endif %}</div></header>
+  <header class="portal-top"><div class="portal-top-inner"><img src="/static/img/logo-amsac.png" alt="" class="portal-logo"><div class="portal-brand-copy"><strong>Contratos Menores</strong><span class="portal-eyebrow">Portal seguro de firma · AMSAC</span></div>{% if paso == 'portal' %}<form class="portal-salir" action="/orden-proveedor/{{ token }}/salir" method="post"><button type="submit" class="btn ghost sm">Salir</button></form>{% endif %}</div></header>
   <main class="orden-portal">
+    <div class="orden-portal__intro"><span class="orden-portal__eyebrow">Firma de orden de servicio</span><h1>Firme y devuelva su orden</h1><p>Complete estos pasos para que AMSAC reciba la orden firmada por su empresa.</p></div>
+    <ol class="orden-portal__steps" aria-label="Pasos para devolver la orden">
+      <li class="{{ 'is-current' if paso == 'correo' else 'is-done' }}" {% if paso == 'correo' %}aria-current="step"{% endif %}><span>1</span>Identifique su correo</li>
+      <li class="{{ 'is-current' if paso == 'codigo' else ('is-done' if paso == 'portal' else '') }}" {% if paso == 'codigo' %}aria-current="step"{% endif %}><span>2</span>Ingrese el código</li>
+      <li class="{{ 'is-current' if paso == 'portal' and not orden_devuelta else ('is-done' if orden_devuelta else '') }}" {% if paso == 'portal' and not orden_devuelta %}aria-current="step"{% endif %}><span>3</span>Devuelva el PDF</li>
+    </ol>
     {% for item in flashes or [] %}<div class="notice {{ 'danger' if item.level == 'error' else ('warning' if item.level == 'warning' else 'info') }}" role="status">{{ item.message }}</div>{% endfor %}
-    <section class="orden-portal__hero"><span class="eyebrow">ORDEN DE SERVICIO</span><h1>Orden N.° {{ orden_para_firmar.numero_orden }}</h1><p>Expediente {{ e.codigo }} · {{ proveedor.razon_social if paso == 'portal' else 'Proveedor ganador' }}</p><p>AMSAC solicita que firme la orden y devuelva el PDF firmado por su empresa.</p></section>
+    <div class="orden-portal__layout">
+      <section class="orden-portal__hero" aria-labelledby="orden-numero"><span class="orden-portal__eyebrow">Su orden de servicio</span><h2 id="orden-numero">N.° {{ orden_para_firmar.numero_orden }}</h2><p>AMSAC solicita la devolución del PDF firmado por su empresa.</p><dl class="orden-portal__meta"><div><dt>Expediente</dt><dd>{{ e.codigo }}</dd></div>{% if paso == 'portal' %}<div><dt>Proveedor</dt><dd>{{ proveedor.razon_social }}</dd></div>{% if orden_para_firmar.fecha_limite_devolucion %}<div><dt>Fecha límite de devolución</dt><dd><span class="orden-portal__deadline">{{ orden_para_firmar.fecha_limite_devolucion | fecha }}</span></dd></div>{% endif %}{% endif %}</dl></section>
     {% if paso == 'correo' %}
-    <section class="orden-portal__card"><h2>Ingrese para ver la orden</h2><p>Escriba el correo al que se envió la orden. Recibirá un código de acceso válido durante {{ codigo_minutos }} minutos.</p><form class="orden-portal__form" action="/orden-proveedor/{{ token }}/codigo" method="post"><label for="orden-correo">Correo electrónico</label><input id="orden-correo" type="email" name="correo" value="{{ correo or '' }}" required autocomplete="email" autofocus><button class="btn" type="submit">Enviarme el código</button></form></section>
+    <section class="orden-portal__card" aria-labelledby="orden-paso-titulo"><span class="orden-portal__eyebrow">Paso 1 de 3</span><h2 id="orden-paso-titulo">Acceda con su correo</h2><p>Use la dirección a la que AMSAC envió la orden. Le enviaremos un código de acceso válido durante {{ codigo_minutos }} minutos.</p><form class="orden-portal__form" action="/orden-proveedor/{{ token }}/codigo" method="post"><label for="orden-correo">Correo electrónico</label><input id="orden-correo" type="email" name="correo" value="{{ correo or '' }}" placeholder="nombre@empresa.com" required autocomplete="email" autofocus><button class="btn" type="submit">Enviarme el código</button></form></section>
     {% elif paso == 'codigo' %}
-    <section class="orden-portal__card"><h2>Verifique su acceso</h2><p>Escriba el código de 6 dígitos enviado a {{ correo_orden }}.</p><form class="orden-portal__form" action="/orden-proveedor/{{ token }}/entrar" method="post"><label for="orden-codigo">Código de acceso</label><input id="orden-codigo" type="text" name="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required autofocus><button class="btn" type="submit">Ingresar</button></form><form action="/orden-proveedor/{{ token }}/codigo" method="post"><input type="hidden" name="correo" value="{{ correo_orden }}"><button class="btn ghost sm" type="submit">Reenviar código</button></form></section>
+    <section class="orden-portal__card" aria-labelledby="orden-paso-titulo"><span class="orden-portal__eyebrow">Paso 2 de 3</span><h2 id="orden-paso-titulo">Ingrese el código recibido</h2><p>Enviamos un código de 6 dígitos a <strong>{{ correo_orden }}</strong>. Revise también su carpeta de correo no deseado.</p><form class="orden-portal__form" action="/orden-proveedor/{{ token }}/entrar" method="post"><label for="orden-codigo">Código de acceso</label><input id="orden-codigo" type="text" name="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="000000" required autofocus><button class="btn" type="submit">Ver mi orden</button></form><form class="orden-portal__secondary" action="/orden-proveedor/{{ token }}/codigo" method="post"><input type="hidden" name="correo" value="{{ correo_orden }}"><button class="btn ghost sm" type="submit">Reenviar código</button></form></section>
     {% else %}
-    <section class="orden-portal__card" id="orden-firma"><h2>Descargue y devuelva la orden firmada</h2><p>Abra el PDF firmado por AMSAC, fírmelo por su empresa y adjunte aquí el documento resultante.</p><div class="orden-portal__actions">{% if orden_para_firmar.fecha_limite_devolucion %}<span class="orden-portal__deadline">Fecha límite: {{ orden_para_firmar.fecha_limite_devolucion | fecha }}</span>{% endif %}<a class="btn ghost" href="/orden-proveedor/{{ token }}/pdf" target="_blank" rel="noopener">Abrir orden en PDF</a></div>
-      {% if orden_devuelta %}<p class="notice info">Su orden firmada fue recibida el {{ orden_devuelta.fecha_carga | fecha_hora }}. El analista la revisará y confirmará la culminación.</p>
+    <section class="orden-portal__card" id="orden-firma" aria-labelledby="orden-paso-titulo"><span class="orden-portal__eyebrow">{{ 'Recepción confirmada' if orden_devuelta else 'Paso 3 de 3' }}</span><h2 id="orden-paso-titulo">{{ 'Orden firmada recibida' if orden_devuelta else 'Descargue, firme y devuelva la orden' }}</h2><p>{{ 'El analista revisará el documento recibido y confirmará la culminación del expediente.' if orden_devuelta else 'Abra la orden firmada por AMSAC, fírmela por su empresa y adjunte aquí el PDF resultante.' }}</p><div class="orden-portal__download"><div><strong>Orden para firmar</strong><small>PDF firmado por AMSAC</small></div><a class="btn ghost" href="/orden-proveedor/{{ token }}/pdf" target="_blank" rel="noopener">Abrir orden en PDF</a></div>
+      {% if orden_devuelta %}<div class="orden-portal__success" role="status"><strong>Archivo recibido correctamente</strong><p>Su orden firmada fue recibida el {{ orden_devuelta.fecha_carga | fecha_hora }}. El analista la revisará y confirmará la culminación.</p></div>
       {% elif orden_para_firmar.fecha_limite_devolucion and orden_para_firmar.fecha_limite_devolucion < hoy %}<p class="notice warning">El plazo terminó. Solicite al analista que amplíe la fecha límite.</p>
-      {% else %}<form class="orden-portal__form" action="/orden-proveedor/{{ token }}/devolver" method="post" enctype="multipart/form-data"><label for="orden-pdf">Orden firmada por su empresa (PDF)</label><input id="orden-pdf" type="file" name="file" accept="application/pdf,.pdf" required><span class="orden-portal__hint">PDF, máximo {{ max_pdf_mb | default(25) }} MB.</span><button class="btn" type="submit">Devolver orden firmada</button></form>{% endif %}
+      {% else %}<h3 class="orden-portal__section-title">Adjunte la orden firmada</h3><form class="orden-portal__form" action="/orden-proveedor/{{ token }}/devolver" method="post" enctype="multipart/form-data"><label for="orden-pdf">Orden firmada por su empresa (PDF)</label><input id="orden-pdf" type="file" name="file" accept="application/pdf,.pdf" required><span class="orden-portal__hint">Solo PDF · Máximo {{ max_pdf_mb | default(25) }} MB</span><button class="btn" type="submit">Devolver orden firmada</button></form>{% endif %}
     </section>
     {% endif %}
+    </div>
+    <footer class="orden-portal__footer">Contratos Menores · Activos Mineros S.A.C. · Acceso exclusivo para el proveedor invitado.</footer>
   </main>
 </body>
 </html>

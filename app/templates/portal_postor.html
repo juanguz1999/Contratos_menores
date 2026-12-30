@@ -121,21 +121,22 @@
 
         <section class="portal-card portal-step" id="cotizacion">
             <div class="portal-section-head"><span class="portal-step-number">1</span><div><span class="eyebrow">Prepare su oferta</span><h2>Monto y cotización</h2></div></div>
-            {% if p.monto_cotizado is not none %}
+            {% if p.monto_cotizado is not none and not abierto %}
             <p>Monto registrado (con IGV): <b>{{ monto_texto }}</b>{% if req.moneda_nombre %} ({{ req.moneda_nombre }}){% endif %}</p>
             {% elif not abierto %}
             <p class="hint-text">No registró monto{% if not cotizacion %} ni PDF de cotización{% endif %}.</p>
             {% endif %}
-            {% if cotizacion %}
-            <div class="doc-item">
-                <span class="badge-pdf" aria-hidden="true">PDF</span>
-                <div class="doc-item-info"><b>{{ cotizacion.nombre_archivo }}</b><small>Cotización · {{ cotizacion.fecha_carga | fecha_hora }}</small></div>
-                <div class="doc-item-actions">
-                    <a class="doc-action btn ghost sm" href="/postor/{{ token }}/documentos/{{ cotizacion.id }}" target="_blank" rel="noopener">Abrir</a>
-                </div>
-            </div>
-            {% endif %}
             {% if abierto %}
+            {% if formatos_cotizacion %}
+            <section class="portal-formatos" aria-labelledby="portal-formatos-titulo">
+                <div class="portal-formatos-cabecera"><span class="portal-formatos-icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><use href="/static/vendor/lucide/icons.svg#lucide-files"></use></svg></span><div><h3 id="portal-formatos-titulo">Formatos para preparar su oferta</h3><p>Descargue los documentos que correspondan, complételos y adjúntelos a su propuesta.</p></div></div>
+                <ul class="portal-formatos-lista">
+                    {% for formato in formatos_cotizacion %}
+                    <li><span>{{ formato.nombre }}</span><a class="portal-formato-descarga" href="/postor/{{ token }}/formatos/{{ formato.id }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="/static/vendor/lucide/icons.svg#lucide-download"></use></svg>Descargar</a></li>
+                    {% endfor %}
+                </ul>
+            </section>
+            {% endif %}
             <form class="portal-form" action="/postor/{{ token }}/cotizacion" method="post" enctype="multipart/form-data">
                 {# Moneda: la que ya guardó el proveedor o, si aún no, la del requerimiento. #}
                 {% set moneda_sel = (p.moneda_cotizacion or req.moneda) | codigo_moneda %}
@@ -153,13 +154,20 @@
                         </div>
                         <small id="portal-monto-ayuda" class="hint-text">Importe total de su propuesta, incluido IGV. Puede escribir 15800.00 o 15,800.00.</small>
                     </div>
-                    <div class="field-group">
+                    <div class="field-group portal-cotizacion-archivo">
                         <label for="portal-pdf">{{ "Reemplazar PDF de la cotización" if cotizacion else "Cotización (PDF)" }}</label>
                         <input id="portal-pdf" class="portal-file-input" type="file" name="file" accept="application/pdf,.pdf" aria-describedby="portal-pdf-ayuda">
+                        {% if cotizacion %}
+                        <div class="doc-item portal-cotizacion-actual">
+                            <span class="badge-pdf" aria-hidden="true">PDF</span>
+                            <div class="doc-item-info"><b>{{ cotizacion.nombre_archivo }}</b><small>PDF guardado · {{ cotizacion.fecha_carga | fecha_hora }}</small></div>
+                            <div class="doc-item-actions"><a class="doc-action btn ghost sm" href="/postor/{{ token }}/documentos/{{ cotizacion.id }}" target="_blank" rel="noopener">Abrir</a></div>
+                        </div>
+                        {% endif %}
                         <small id="portal-pdf-ayuda" class="hint-text">PDF, máx. {{ max_pdf_mb | default(25) }} MB.</small>
                     </div>
                 </div>
-                <button class="btn ghost portal-save" type="submit">{{ "Guardar cambios" if p.estado == "COTIZO" else "Guardar borrador" }}</button>
+                <div class="portal-cotizacion-acciones"><span>Revise el importe y el archivo antes de guardar su oferta.</span><button class="btn portal-save" type="submit">Guardar cotización</button></div>
             </form>
             {% endif %}
         </section>
@@ -167,7 +175,7 @@
         <section class="portal-card portal-step" id="documentos">
             <div class="portal-section-head"><span class="portal-step-number">2</span><div><span class="eyebrow">Complete su propuesta</span><h2>Documentos de respaldo <span class="portal-optional">Opcional</span></h2></div></div>
             {% if abierto %}
-            <p class="hint-text portal-docs-help">Puede adjuntar experiencia, CV, certificados o fichas técnicas. {{ extensiones_postor }}; máx. {{ max_pdf_mb | default(25) }} MB por archivo.</p>
+            <p class="hint-text portal-docs-help">Adjunte experiencia, CV, certificados u otros respaldos. Puede elegir varios archivos; hasta {{ max_pdf_mb | default(25) }} MB cada uno. Formatos: {{ extensiones_postor }}.</p>
             {% endif %}
             {% if documentos %}
             <ul class="provider-docs-lista">
@@ -195,17 +203,18 @@
                 </li>
                 {% endfor %}
             </ul>
-            {% else %}
-            <p class="hint-text portal-docs-empty">{{ "Aún no hay documentos adicionales. Puede continuar sin adjuntarlos." if abierto else "No adjuntó documentos adicionales." }}</p>
+            {% elif not abierto %}
+            <div class="portal-docs-empty"><span class="portal-docs-empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><use href="/static/vendor/lucide/icons.svg#lucide-file-text"></use></svg></span><p>No adjuntó documentos adicionales.</p></div>
             {% endif %}
             {% if abierto %}
             <form class="portal-form provider-docs-form" action="/postor/{{ token }}/documentos" method="post" enctype="multipart/form-data">
-                <label for="portal-archivos">Adjuntar archivos</label>
+                <div class="portal-docs-upload-head"><span class="portal-docs-upload-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><use href="/static/vendor/lucide/icons.svg#lucide-upload"></use></svg></span><div><label for="portal-archivos">Agregar documentos</label><small>Seleccione uno o varios archivos desde su equipo.</small></div></div>
                 <input id="portal-archivos" class="portal-file-input" type="file" name="archivos" multiple required accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,.zip">
                 <label for="portal-descripcion" class="portal-descripcion-label">Descripción para estos archivos (opcional; se aplica a todos los que adjunte ahora)</label>
                 <input id="portal-descripcion" type="text" name="descripcion" maxlength="300" placeholder="Ej. Certificados de calidad 2024">
-                <button class="btn ghost" type="submit">Adjuntar archivos</button>
+                <div class="portal-docs-submit"><span>Podrá agregar más documentos después.</span><button class="btn" type="submit">Adjuntar documentos</button></div>
             </form>
+            {% if not documentos %}<p class="hint-text portal-docs-empty-note">La documentación de respaldo es opcional. Puede continuar sin adjuntar archivos.</p>{% endif %}
             {% endif %}
         </section>
 

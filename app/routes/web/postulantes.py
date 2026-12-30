@@ -232,7 +232,7 @@ async def register_candidate(
             db.commit()
             flash(request, f"Datos de {supplier.razon_social} actualizados correctamente.")
             return RedirectResponse(
-                f"/expedientes/{eid}#proveedor-{existing.id}", status_code=303
+                f"/expedientes/{eid}#seccion-proveedores", status_code=303
             )
 
         participation = ParticipanteExpediente(
@@ -292,7 +292,7 @@ async def register_candidate(
 
     flash(request, f"Proveedor {supplier.razon_social} registrado correctamente.")
     return RedirectResponse(
-        f"/expedientes/{eid}#proveedor-{participation.id}", status_code=303
+        f"/expedientes/{eid}#seccion-proveedores", status_code=303
     )
 
 
@@ -443,7 +443,7 @@ def update_candidate(
     telefono_limpio = telefono.strip() if telefono and telefono.strip() else None
     if not _telefono_valido(telefono_limpio):
         flash(request, "El teléfono debe tener exactamente 9 dígitos, sin espacios ni símbolos.", "error")
-        return RedirectResponse(f"/expedientes/{eid}#proveedor-{pid}", status_code=303)
+        return RedirectResponse(f"/expedientes/{eid}#seccion-proveedores", status_code=303)
     supplier.correo = email.strip().lower() if email and email.strip() else None
     supplier.telefono = telefono_limpio
     supplier.fecha_modificacion = datetime.now()
@@ -463,7 +463,7 @@ def update_candidate(
     db.commit()
 
     flash(request, f"Datos de {supplier.razon_social} actualizados correctamente.")
-    return RedirectResponse(f"/expedientes/{eid}#proveedor-{pid}", status_code=303)
+    return RedirectResponse(f"/expedientes/{eid}#seccion-proveedores", status_code=303)
 
 
 @router.post("/expedientes/{eid}/postulantes/{pid}/cv/eliminar")

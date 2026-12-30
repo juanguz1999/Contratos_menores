@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app import permissions
 from app.services import expedientes_area
+from app.services import requisitos_evaluacion
 from app.db import get_db
 from app.flash import flash
 from app.integrations import groq_ai
@@ -311,6 +312,61 @@ def _texto_docx(ruta: Path) -> str:
 _analisis_ia_en_curso: set[int] = set()
 
 
+@router.post("/expedientes/{eid}/requisitos-evaluacion")
+async def agregar_requisito_evaluacion(
+    eid: int, request: Request, db: Session = Depends(get_db)
+):
+    usuario = permissions.require_roles(request, db, permissions.ANALISTA, permissions.ADMIN)
+    expediente = db.get(Expediente, eid)
+    if expediente is None:
+        raise HTTPException(status_code=404, detail="Expediente no encontrado.")
+    if not expedientes_area.puede_gestionar_proveedores(usuario, expediente):
+        raise HTTPException(status_code=403, detail="No tiene acceso a este expediente.")
+    formulario = await request.form()
+    try:
+        agregado = requisitos_evaluacion.agregar(
+            db, eid, str(formulario.get("requisito") or ""),
+            requisitos_evaluacion.FUENTE_MANUAL, usuario.id,
+        )
+    except ValueError as error:
+        flash(request, str(error), "warning")
+    else:
+        if agregado:
+            db.commit()
+            flash(request, "Requisito añadido. Vuelva a evaluar a todos los proveedores.")
+        else:
+            flash(request, "Ese requisito ya figura en la lista común.", "warning")
+    return RedirectResponse(f"/expedientes/{eid}#tab-seleccion", status_code=303)
+
+
+@router.post("/expedientes/{eid}/requisitos-evaluacion/eliminar")
+async def eliminar_requisito_evaluacion(
+    eid: int, request: Request, db: Session = Depends(get_db)
+):
+    usuario = permissions.require_roles(request, db, permissions.ANALISTA, permissions.ADMIN)
+    expediente = db.get(Expediente, eid)
+    if expediente is None:
+        raise HTTPException(status_code=404, detail="Expediente no encontrado.")
+    if not expedientes_area.puede_gestionar_proveedores(usuario, expediente):
+        raise HTTPException(status_code=403, detail="No tiene acceso a este expediente.")
+    formulario = await request.form()
+    cantidad_anterior = len(requisitos_evaluacion.listar(db, eid))
+    try:
+        eliminado = requisitos_evaluacion.eliminar(db, eid, str(formulario.get("requisito") or ""))
+    except ValueError as error:
+        flash(request, str(error), "warning")
+    else:
+        if eliminado:
+            db.commit()
+            mensaje = "Requisito eliminado. Vuelva a evaluar a todos los proveedores."
+            if len(requisitos_evaluacion.listar(db, eid)) == cantidad_anterior:
+                mensaje += " Otro requisito extraído del TDR ocupó su lugar en la lista de 20."
+            flash(request, mensaje)
+        else:
+            flash(request, "El requisito ya no figura en la lista común.", "warning")
+    return RedirectResponse(f"/expedientes/{eid}#tab-seleccion", status_code=303)
+
+
 # Cada fila resultante: (etiqueta, resultado_groq, entidad, entidad_id) lista
 # para registrarse en Auditoria.
 _FilaEvaluacion = tuple[str, dict[str, Any], str, str]
@@ -424,6 +480,39 @@ async def _ejecutar_evaluacion_ia(
         return [(etiqueta, resultado, "EXPEDIENTE", str(expediente.id))]
 
     return []
+
+
+async def _preparar_requisitos_base_tdr(
+    db: Session,
+    expediente_id: int,
+    usuario_id: int,
+    texto_tdr: str,
+    reemplazar_base: bool = False,
+) -> list[str]:
+    """Extrae y persiste los requisitos comunes antes de evaluar postores."""
+    extraccion = await groq_ai.extraer_requisitos_tdr(texto_tdr)
+    if extraccion.get("error") or not extraccion.get("disponible"):
+        detalle = _mensaje_error_ia(
+            extraccion.get("error") or "La integraciÃ³n de IA no devolviÃ³ una respuesta."
+        )
+        raise ValueError(f"No se pudieron extraer los requisitos comunes del TDR: {detalle}")
+    requisitos = extraccion.get("resultado", {}).get("lista_requisitos") or []
+    if not requisitos:
+        raise ValueError("La IA no identificó requisitos verificables en el TDR.")
+    requisitos = requisitos_evaluacion.priorizar(requisitos)
+    if reemplazar_base:
+        requisitos = requisitos_evaluacion.reemplazar_base_tdr(
+            db, expediente_id, requisitos, usuario_id
+        )
+    else:
+        for requisito in requisitos:
+            requisitos_evaluacion.agregar(
+                db, expediente_id, requisito, requisitos_evaluacion.FUENTE_BASE, usuario_id
+            )
+    # La extracción es compartida por todos los proveedores. Guardarla antes
+    # de comparar el primero evita repetir el TDR si la API limita la cuota.
+    db.commit()
+    return requisitos_evaluacion.listar(db, expediente_id)
 
 
 @router.post("/expedientes/{eid}/analizar")
@@ -572,7 +661,11 @@ async def analyze_pending(eid: int, request: Request, db: Session = Depends(get_
 
 @router.post("/expedientes/{eid}/postulantes/{pid}/analizar")
 async def analyze_participant(
-    eid: int, pid: int, request: Request, db: Session = Depends(get_db)
+    eid: int,
+    pid: int,
+    request: Request,
+    recalcular_requisitos: bool = False,
+    db: Session = Depends(get_db),
 ):
     """Compara el TDR contra el CV de un único proveedor participante."""
     current_user = permissions.require_roles(request, db, permissions.ANALISTA, permissions.ADMIN)
@@ -621,6 +714,15 @@ async def analyze_participant(
         )
         .order_by(Documento.id.desc())
     ).first()
+    cotizacion_doc = db.scalars(
+        select(Documento)
+        .where(
+            Documento.expediente_id == eid,
+            Documento.tipo_documento == "COTIZACION",
+            Documento.proveedor_id == participation.proveedor_id,
+        )
+        .order_by(Documento.id.desc())
+    ).first()
     # Los documentos del postor (PDF y Word) también se leen: completan o
     # sustituyen al CV cuando el postor presentó su información así.
     docs_postor = [
@@ -654,34 +756,34 @@ async def analyze_participant(
     # Si otro proveedor de este mismo expediente ya fue evaluado, se reusa
     # exactamente su misma lista de requisitos (en vez de dejar que la IA
     # la vuelva a inventar), para que todos se midan con los mismos puntos.
-    requisitos_referencia: list[str] = []
-    fila_referencia = db.scalars(
-        select(CriterioEvaluacion)
-        .where(
-            CriterioEvaluacion.expediente_id == eid,
-            CriterioEvaluacion.participante_expediente_id.isnot(None),
-            CriterioEvaluacion.participante_expediente_id != participation.id,
-        )
-        .order_by(CriterioEvaluacion.id.desc())
-    ).first()
-    if fila_referencia is not None and fila_referencia.auditoria_origen_id is not None:
-        requisitos_referencia = db.scalars(
-            select(CriterioEvaluacion.requisito)
-            .where(
-                CriterioEvaluacion.auditoria_origen_id
-                == fila_referencia.auditoria_origen_id
-            )
-            .order_by(CriterioEvaluacion.id.asc())
-        ).all()
+    requisitos_referencia = [] if recalcular_requisitos else requisitos_evaluacion.listar(db, eid)
+    falta_base_tdr = recalcular_requisitos or not requisitos_evaluacion.tiene_base_tdr(db, eid)
 
     ancla_proveedor = f"#evaluacion-proveedor-{participation.id}"
 
     async def _leer_y_comparar() -> dict[str, Any]:
+        nonlocal requisitos_referencia
         # La lectura de los PDF (OCR incluido) cuenta dentro del mismo
         # tiempo máximo que la consulta a la IA: un CV escaneado muy pesado
         # no puede dejar la solicitud colgada indefinidamente.
-        tdr_texto = await _extraer_texto_documento(tdr_doc)
+        tdr_texto = await _extraer_texto_documento(tdr_doc) if falta_base_tdr else ""
+        if falta_base_tdr:
+            requisitos_referencia = await _preparar_requisitos_base_tdr(
+                db,
+                eid,
+                current_user.id,
+                tdr_texto,
+                reemplazar_base=recalcular_requisitos,
+            )
         partes: list[str] = []
+        if participation.monto_cotizado is not None:
+            partes.append(
+                f"=== Importe registrado en el portal ===\n"
+                f"{participation.moneda_cotizacion or ''} {participation.monto_cotizado}"
+            )
+        if cotizacion_doc is not None:
+            texto_cotizacion = await _extraer_texto_documento(cotizacion_doc)
+            partes.append(f"=== Cotización presentada ===\n{texto_cotizacion}")
         if cv_doc is not None:
             partes.append(await _extraer_texto_documento(cv_doc))
         for doc_postor in docs_postor:
@@ -693,7 +795,7 @@ async def analyze_participant(
                 partes.append(f"=== Documento del postor: {encabezado} ===\n{texto_doc}")
         cv_texto = "\n\n".join(partes)
         return await groq_ai.comparar_tdr_cv(
-            tdr_texto, cv_texto, requisitos_referencia or None
+            tdr_texto, cv_texto, requisitos_referencia
         )
 
     _analisis_ia_en_curso.add(eid)

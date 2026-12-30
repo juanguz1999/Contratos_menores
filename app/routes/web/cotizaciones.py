@@ -16,7 +16,7 @@ from app.db import get_db
 from app.flash import flash
 from app.integrations import graph_mail
 from app.integrations.erp import get_requirement_detail
-from app.models import Auditoria, Expediente, ParticipanteExpediente, Usuario
+from app.models import Auditoria, Expediente, ParticipanteExpediente, Usuario, UsuarioRol
 from app.services import notificaciones
 from app.routes.web.comun import (
     _get_or_create_user,
@@ -249,7 +249,11 @@ def _objeto_expediente(expediente: Expediente) -> str:
 
 @router.post("/expedientes/{eid}/cotizaciones/plazo")
 async def fijar_plazo_cotizacion(
-    eid: int, request: Request, fecha_limite: str = Form(""), db: Session = Depends(get_db)
+    eid: int,
+    request: Request,
+    fecha_limite: str = Form(""),
+    justificacion: str = Form(""),
+    db: Session = Depends(get_db),
 ):
     """Fija o amplía la fecha límite para cotizar (reabre la recepción si
     estaba cerrada por plazo vencido o por cierre manual) y avisa por
@@ -266,30 +270,43 @@ async def fijar_plazo_cotizacion(
     try:
         fecha = _fecha_limite_desde_formulario(fecha_limite)
     except ValueError as error:
-        return _rechazar_formulario(request, eid, "seccion-proveedores", str(error), "plazo", {"fecha_limite": fecha_limite}, "fecha_limite")
+        return _rechazar_formulario(request, eid, "seccion-cotizacion", str(error), "plazo", {"fecha_limite": fecha_limite}, "fecha_limite")
     if fecha is None:
-        return _rechazar_formulario(request, eid, "seccion-proveedores", "Indique la fecha y hora límite para cotizar.", "plazo", {}, "fecha_limite")
+        return _rechazar_formulario(request, eid, "seccion-cotizacion", "Indique la fecha y hora límite para cotizar.", "plazo", {}, "fecha_limite")
     user = _get_or_create_user(db, request)
     reabre = _recepcion_cerrada(expediente)
+    modifica_plazo = reabre or expediente.fecha_limite_cotizacion is not None
+    justificacion = justificacion.strip()
+    if modifica_plazo and (len(justificacion) < 10 or len(justificacion) > 2000):
+        return _rechazar_formulario(
+            request, eid, "seccion-cotizacion",
+            "Indique una justificación de 10 a 2000 caracteres para ampliar o reabrir el plazo.",
+            "plazo", {"fecha_limite": fecha_limite, "justificacion": justificacion},
+            "justificacion",
+        )
     expediente.fecha_limite_cotizacion = fecha
     expediente.recepcion_cotizaciones_cerrada_en = None
+    detalle = f"Plazo para cotizar fijado hasta el {fecha.strftime('%d/%m/%Y %H:%M')}"
+    if modifica_plazo:
+        detalle += f". Justificación: {justificacion}"
+    detalle += " (recepción reabierta)." if reabre else "."
     db.add(Auditoria(
         usuario_id=user.id, usuario_correo=user.correo, expediente_id=expediente.id,
         evento="PLAZO_COTIZACION", entidad="EXPEDIENTE", entidad_id=str(expediente.id),
-        detalle=f"Plazo para cotizar fijado hasta el {fecha.strftime('%d/%m/%Y %H:%M')}" + (" (recepción reabierta)." if reabre else "."),
+        detalle=detalle,
         direccion_ip=request.client.host if request.client else None,
         user_agent=request.headers.get("user-agent"), resultado="EXITOSO",
     ))
     db.commit()
     fecha_texto = fecha.strftime('%d/%m/%Y a las %H:%M')
     flash(request, f"Plazo para cotizar: hasta el {fecha_texto}." + (" La recepción de cotizaciones vuelve a estar abierta." if reabre else ""))
-    await _avisar_plazo_a_invitados(db, request, user, expediente, fecha, reabre)
-    return RedirectResponse(f"/expedientes/{eid}#seccion-proveedores", status_code=303)
+    await _avisar_plazo_a_invitados(db, request, user, expediente, fecha, reabre, justificacion)
+    return RedirectResponse(f"/expedientes/{eid}#seccion-cotizacion", status_code=303)
 
 
 async def _avisar_plazo_a_invitados(
     db: Session, request: Request, user: Usuario, expediente: Expediente,
-    fecha: datetime, reabre: bool = False,
+    fecha: datetime, reabre: bool = False, justificacion: str = "",
 ) -> None:
     """Avisa del plazo por correo a cada proveedor ya invitado (con su propio
     enlace al portal) y deja en pantalla cuántos se avisaron."""
@@ -319,6 +336,7 @@ async def _avisar_plazo_a_invitados(
              + (f" ({html.escape(objeto)})" if objeto else "") + "."),
             f"Plazo para cotizar: hasta el <b>{fecha_texto}</b>."
             + (" La recepción de cotizaciones vuelve a estar abierta." if reabre else ""),
+            *([f"Justificación de la ampliación o reapertura: {html.escape(justificacion)}."] if justificacion else []),
             (
                 "Su cotización ya fue enviada; si lo desea, puede actualizarla en el portal hasta esa fecha."
                 if participation.estado == "COTIZO"
@@ -402,7 +420,7 @@ def cerrar_recepcion_cotizaciones(eid: int, request: Request, db: Session = Depe
         return RedirectResponse(f"/expedientes/{eid}#recepcion-cotizaciones", status_code=303)
     if _recepcion_cerrada(expediente):
         flash(request, "La recepción de cotizaciones ya está cerrada.", "info")
-        return RedirectResponse(f"/expedientes/{eid}#seccion-proveedores", status_code=303)
+        return RedirectResponse(f"/expedientes/{eid}#seccion-cotizacion", status_code=303)
     user = _get_or_create_user(db, request)
     recepcion = _estado_recepcion(db, expediente)
     expediente.recepcion_cotizaciones_cerrada_en = datetime.now()
@@ -415,7 +433,7 @@ def cerrar_recepcion_cotizaciones(eid: int, request: Request, db: Session = Depe
     ))
     db.commit()
     flash(request, "Recepción de cotizaciones cerrada. Ya puede evaluar a los proveedores que cotizaron.")
-    return RedirectResponse(f"/expedientes/{eid}#seccion-proveedores", status_code=303)
+    return RedirectResponse(f"/expedientes/{eid}#seccion-cotizacion", status_code=303)
 
 
 @router.post("/expedientes/{eid}/postulantes/{pid}/invitar")
@@ -442,7 +460,7 @@ async def invitar_postulante(
         raise HTTPException(status_code=404, detail="Proveedor no encontrado en este expediente.")
     if _recepcion_cerrada(expediente):
         flash(request, "La recepción de cotizaciones está cerrada: fije un nuevo plazo para volver a invitar.", "warning")
-        return RedirectResponse(f"/expedientes/{eid}#seccion-proveedores", status_code=303)
+        return RedirectResponse(f"/expedientes/{eid}#seccion-cotizacion", status_code=303)
     sin_plazo = await _plazo_para_invitar(db, request, expediente, fecha_limite, f"proveedor-{pid}")
     if sin_plazo is not None:
         return sin_plazo
@@ -473,7 +491,7 @@ async def reenviar_invitacion_a_todos(
         return bloqueo
     if _recepcion_cerrada(expediente):
         flash(request, "La recepción de cotizaciones está cerrada: fije un nuevo plazo para volver a invitar.", "warning")
-        return RedirectResponse(f"/expedientes/{eid}#seccion-proveedores", status_code=303)
+        return RedirectResponse(f"/expedientes/{eid}#seccion-cotizacion", status_code=303)
     pendientes = db.scalars(
         select(ParticipanteExpediente)
         .options(selectinload(ParticipanteExpediente.proveedor))
@@ -482,7 +500,7 @@ async def reenviar_invitacion_a_todos(
     ).all()
     if not pendientes:
         flash(request, "No hay invitados pendientes de cotizar a quienes reenviar la invitación.", "info")
-        return RedirectResponse(f"/expedientes/{eid}#seccion-proveedores", status_code=303)
+        return RedirectResponse(f"/expedientes/{eid}#seccion-cotizacion", status_code=303)
     # Sin plazo, se fija aquí; el aviso de plazo no hace falta: la
     # invitación reenviada ya lo lleva.
     if expediente.fecha_limite_cotizacion is None:
@@ -522,7 +540,7 @@ async def reenviar_invitacion_a_todos(
         flash(request, f"Se reenvió la invitación a cotizar a {enviados} proveedores.")
     for motivo in motivos:
         flash(request, motivo, "warning")
-    return RedirectResponse(f"/expedientes/{eid}#seccion-proveedores", status_code=303)
+    return RedirectResponse(f"/expedientes/{eid}#seccion-cotizacion", status_code=303)
 
 
 @router.post("/expedientes/{eid}/postulantes/invitar-todos")
@@ -542,7 +560,7 @@ async def invitar_todos_los_postulantes(
         return bloqueo
     if _recepcion_cerrada(expediente):
         flash(request, "La recepción de cotizaciones está cerrada: fije un nuevo plazo para volver a invitar.", "warning")
-        return RedirectResponse(f"/expedientes/{eid}#seccion-proveedores", status_code=303)
+        return RedirectResponse(f"/expedientes/{eid}#seccion-cotizacion", status_code=303)
     pendientes = db.scalars(
         select(ParticipanteExpediente)
         .options(selectinload(ParticipanteExpediente.proveedor))
@@ -551,7 +569,7 @@ async def invitar_todos_los_postulantes(
     ).all()
     if not pendientes:
         flash(request, "Todos los proveedores registrados ya fueron invitados.", "info")
-        return RedirectResponse(f"/expedientes/{eid}#seccion-proveedores", status_code=303)
+        return RedirectResponse(f"/expedientes/{eid}#seccion-cotizacion", status_code=303)
     sin_plazo = await _plazo_para_invitar(db, request, expediente, fecha_limite, "recepcion-cotizaciones")
     if sin_plazo is not None:
         return sin_plazo
@@ -570,7 +588,7 @@ async def invitar_todos_los_postulantes(
         flash(request, f"Se enviaron {enviados} invitaciones a cotizar.")
     for motivo in motivos:
         flash(request, motivo, "warning")
-    return RedirectResponse(f"/expedientes/{eid}#seccion-proveedores", status_code=303)
+    return RedirectResponse(f"/expedientes/{eid}#seccion-cotizacion", status_code=303)
 
 
 async def _enviar_aviso_registrado(

@@ -75,6 +75,11 @@ if (providerRegisterRoot) {
   const state = JSON.parse(providerRegisterRoot.dataset.state || '{}');
   createApp(ExpedienteProveedorRegistro, { state }).use(PrimeVue, primeVueOptions).mount(providerRegisterRoot);
 }
+const providerListRoot = document.getElementById('expediente-proveedores-registro-vue');
+if (providerListRoot) {
+  const state = JSON.parse(providerListRoot.dataset.state || '{}');
+  createApp(ExpedienteProveedoresParticipantes, { state, mode: 'registration' }).use(PrimeVue, primeVueOptions).mount(providerListRoot);
+}
 const selectionAiRoot = document.getElementById('expediente-seleccion-ia-vue');
 if (selectionAiRoot) {
   const state = JSON.parse(selectionAiRoot.dataset.state || '{}');
@@ -88,7 +93,7 @@ if (receptionRoot) {
 const participantsRoot = document.getElementById('expediente-proveedores-participantes-vue');
 if (participantsRoot) {
   const state = JSON.parse(participantsRoot.dataset.state || '{}');
-  createApp(ExpedienteProveedoresParticipantes, { state }).use(PrimeVue, primeVueOptions).mount(participantsRoot);
+  createApp(ExpedienteProveedoresParticipantes, { state, mode: participantsRoot.dataset.mode || 'quotation' }).use(PrimeVue, primeVueOptions).mount(participantsRoot);
 }
 const comparisonRoot = document.getElementById('expediente-comparacion-vue');
 if (comparisonRoot) {

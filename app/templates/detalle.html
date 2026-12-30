@@ -64,8 +64,10 @@
     {% set tab_inicial = "aprobacion" if doc_principal else "resumen" %}
 {% elif estado in ["PENDIENTE_APROBACION", "CANCELADO"] %}
     {% set tab_inicial = "aprobacion" %}
-{% elif estado in ["PENDIENTE_REGISTRO_PROVEEDORES", "PENDIENTE_EVALUACION", "EN_EVALUACION", "PENDIENTE_CUADRO_COMPARATIVO", "PENDIENTE_VALIDACION_TECNICA"] %}
+{% elif estado == "PENDIENTE_REGISTRO_PROVEEDORES" %}
     {% set tab_inicial = "proveedores" %}
+{% elif estado in ["PENDIENTE_EVALUACION", "EN_EVALUACION", "PENDIENTE_CUADRO_COMPARATIVO", "PENDIENTE_VALIDACION_TECNICA"] %}
+    {% set tab_inicial = "cotizacion" %}
 {% elif estado == "PENDIENTE_FICHA_PRESUPUESTAL" %}
     {% set tab_inicial = "ficha" %}
 {% elif estado in ["PENDIENTE_ORDEN", "ORDEN_EMITIDA", "ORDEN_NOTIFICADA", "CULMINADO"] %}
@@ -728,8 +730,8 @@
 {% endif %}
 
 {% if not puede_gestionar_proveedores %}
-    {% if tab_inicial == "proveedores" %}{% set tab_inicial = "resumen" %}{% endif %}
-    {% if ps.href in ["#seccion-proveedores", "#tab-proveedores"] %}{% set ps.href = "" %}{% set ps.boton = "" %}{% endif %}
+    {% if tab_inicial in ["proveedores", "cotizacion"] %}{% set tab_inicial = "resumen" %}{% endif %}
+    {% if ps.href in ["#seccion-proveedores", "#tab-proveedores", "#seccion-cotizacion", "#tab-cotizacion"] %}{% set ps.href = "" %}{% set ps.boton = "" %}{% endif %}
 {% endif %}
 
 <!-- Cabecera Resumen (Summary) -->
@@ -989,7 +991,7 @@
 {% if puede_gestionar_proveedores %}
 <div class="tab-panel" id="tab-proveedores" role="tabpanel" aria-labelledby="tabbtn-proveedores" data-tab="proveedores">
 <header class="exp-providers-intro">
-    <div><h2>Proveedores y cotizaciones</h2><p>Revise quiénes participan, sus documentos y el estado de cada cotización.</p></div>
+    <div><h2>Registro de proveedores</h2><p>Registre las empresas que participarán y mantenga actualizados sus datos de contacto.</p></div>
     {% if candidates %}<span class="exp-providers-intro__count"><strong>{{ candidates | length }}</strong> {{ 'participante' if candidates | length == 1 else 'participantes' }}</span>{% endif %}
 </header>
 {% if doc_proveedores or (datos_tecnicos | default({}) and datos_tecnicos.get('referidos')) %}
@@ -1085,38 +1087,10 @@
                 'representante_documento': fppv.representante_documento or '',
                 'domicilio_legal': fppv.domicilio_legal or ''
               },
-              'errors': {fpp.campo_error: fpp.error} if fpp.campo_error else {},
-              'error': fpp.error if fpp.campo_error else '', 'truncated': fpp.recortado if fpp.campo_error else false,
-              'receptionHint': 'Para invitarlos a cotizar, primero reabra la recepción con un nuevo plazo.' if recepcion.cerrada else 'Puede registrar más proveedores e invitarlos mientras la recepción siga abierta.' if recepcion.fecha_limite else ''
+                            'errors': {fpp.campo_error: fpp.error} if fpp.campo_error else {},
+                            'error': fpp.error if fpp.campo_error else '', 'truncated': fpp.recortado if fpp.campo_error else false
             } %}
             <div id="expediente-proveedor-registro-vue" data-state="{{ provider_register_state | tojson | forceescape }}"></div>
-            {% endif %}
-
-            {# ---- Recepción de cotizaciones: invitar a cotizar por el portal,
-               plazo y cierre. Solo cuando todos los invitados cotizaron, venció
-               el plazo o el analista cierra la recepción se evalúa y selecciona. #}
-            {% if candidates and cotizacion_habilitada and recepcion is defined and recepcion %}
-            {% set fpplazo = fp if fp.formulario == 'plazo' else {} %}
-            {% set reception_state = {
-              'closed': recepcion.cerrada, 'closedAt': recepcion.cerrada_en | fecha_hora if recepcion.cerrada_en else '',
-              'expired': recepcion.vencida, 'deadlineText': recepcion.fecha_limite | fecha_hora if recepcion.fecha_limite else '',
-              'dateValue': fpplazo.valores.fecha_limite if fpplazo and fpplazo.valores else recepcion.fecha_limite.strftime('%Y-%m-%dT%H:%M') if recepcion.fecha_limite and not recepcion.cerrada else '',
-              'dateError': fpplazo.error if fpplazo.campo_error == 'fecha_limite' else '',
-              'total': recepcion.total, 'invited': recepcion.invitados, 'quoted': recepcion.cotizaron,
-              'selected': seleccion is not none, 'blocked': recepcion.bloquea,
-              'pendingNames': recepcion.pendientes, 'uninvitedNames': recepcion.sin_invitar,
-              'canManage': puede_gestionar_proveedores and proveedores_abiertos,
-              'inviteWithDeadline': not recepcion.fecha_limite and not recepcion.cerrada and recepcion.sin_invitar,
-              'resendWithDeadline': not recepcion.fecha_limite and not recepcion.cerrada and recepcion.pendientes,
-              'urls': {'deadline':'/expedientes/' ~ e.id ~ '/cotizaciones/plazo','inviteAll':'/expedientes/' ~ e.id ~ '/postulantes/invitar-todos','resendAll':'/expedientes/' ~ e.id ~ '/postulantes/reenviar-todos','close':'/expedientes/' ~ e.id ~ '/cotizaciones/cerrar'}
-            } %}
-            <div id="expediente-recepcion-vue" data-state="{{ reception_state | tojson | forceescape }}"></div>
-            {% endif %}
-
-            {% if historial_invitaciones %}
-            {% set invitation_items_v = namespace(items=[]) %}
-            {% for envio in historial_invitaciones %}{% set _ = invitation_items_v.items.append({'type': envio.tipo, 'detail': envio.detalle, 'date': envio.fecha | fecha_hora}) %}{% endfor %}
-            <div id="expediente-invitaciones-vue" data-state="{{ {'items': invitation_items_v.items} | tojson | forceescape }}"></div>
             {% endif %}
 
             {% set provider_cards_v = namespace(items=[]) %}
@@ -1183,31 +1157,7 @@
                     } %}
                     {% set _ = provider_cards_v.items.append({'id': c.id, 'name': c.nombre, 'head': provider_head_state_v, 'quote': provider_quote_state_v, 'documents': provider_docs_state_v}) %}
             {% endfor %}
-            <div id="expediente-proveedores-participantes-vue" data-state="{{ {'providers': provider_cards_v.items, 'showEmpty': cotizacion_habilitada, 'canManage': puede_gestionar_proveedores} | tojson | forceescape }}"></div>
-            {% if candidates %}
-            <script>
-            document.addEventListener("submit", function (event) {
-                var form = event.target.closest(".provider-eval-form");
-                if (!form) return;
-                    // El bloqueo del botón lo hace base.html; aquí solo el
-                    // texto y el overlay de espera.
-                    var label = form.querySelector(".provider-eval-btn-label");
-                    var hint = form.querySelector(".provider-eval-hint");
-                    var textoOriginal = label ? label.textContent : "";
-                    if (label) label.textContent = "Evaluando con IA...";
-                    if (hint) hint.textContent = "";
-                    if (window.AmsacAIOverlay) {
-                        window.AmsacAIOverlay.setActiveReset(function (mensaje) {
-                            window.AmsacAIOverlay.liberar(form);
-                            if (label) label.textContent = textoOriginal;
-                            if (hint) hint.textContent = mensaje || "";
-                        });
-                        window.AmsacAIOverlay.show();
-                    }
-            });
-
-            </script>
-            {% endif %}
+            <div id="expediente-proveedores-registro-vue" data-state="{{ {'providers': provider_cards_v.items, 'showEmpty': false, 'canManage': puede_gestionar_proveedores} | tojson | forceescape }}" data-mode="registration"></div>
             {% endif %}
 
 {% if not provider_module_pending and cotizacion_habilitada and proveedores_abiertos %}
@@ -1216,6 +1166,65 @@
         </section>
 {% endif %}
 </div>{# fin pestaña proveedores #}
+<div class="tab-panel" id="tab-cotizacion" role="tabpanel" aria-labelledby="tabbtn-cotizacion" data-tab="cotizacion">
+{% if not proveedores_visibles %}
+{% set etapa_bloqueada = "proveedores" %}
+{% include "_detalle_etapa_bloqueada.html" with context %}
+{% else %}
+<section class="card card-detail exp-cotizacion-panel" id="seccion-cotizacion">
+{% if provider_module_pending %}
+<div class="alert-box neutral"><strong>Gestión de cotizaciones no disponible</strong><p>Esta función aún no está habilitada en el sistema. Si la necesita, comuníquese con el administrador.</p></div>
+{% else %}
+{% if candidates and cotizacion_habilitada and recepcion is defined and recepcion %}
+{% set fpplazo = fp if fp.formulario == 'plazo' else {} %}
+{% set reception_state = {
+  'closed': recepcion.cerrada, 'closedAt': recepcion.cerrada_en | fecha_hora if recepcion.cerrada_en else '',
+  'expired': recepcion.vencida, 'deadlineText': recepcion.fecha_limite | fecha_hora if recepcion.fecha_limite else '',
+  'dateValue': fpplazo.valores.get('fecha_limite', '') if fpplazo and fpplazo.valores else recepcion.fecha_limite.strftime('%Y-%m-%dT%H:%M') if recepcion.fecha_limite and not recepcion.cerrada else '',
+  'dateError': fpplazo.error if fpplazo.campo_error == 'fecha_limite' else '',
+  'reasonValue': fpplazo.valores.get('justificacion', '') if fpplazo and fpplazo.valores else '',
+  'reasonError': fpplazo.error if fpplazo.campo_error == 'justificacion' else '',
+  'total': recepcion.total, 'invited': recepcion.invitados, 'quoted': recepcion.cotizaron,
+  'selected': seleccion is not none, 'blocked': recepcion.bloquea,
+  'pendingNames': recepcion.pendientes, 'uninvitedNames': recepcion.sin_invitar,
+  'canManage': puede_gestionar_proveedores and proveedores_abiertos,
+  'inviteWithDeadline': not recepcion.fecha_limite and not recepcion.cerrada and recepcion.sin_invitar,
+  'resendWithDeadline': not recepcion.fecha_limite and not recepcion.cerrada and recepcion.pendientes,
+  'urls': {'deadline':'/expedientes/' ~ e.id ~ '/cotizaciones/plazo','inviteAll':'/expedientes/' ~ e.id ~ '/postulantes/invitar-todos','resendAll':'/expedientes/' ~ e.id ~ '/postulantes/reenviar-todos','close':'/expedientes/' ~ e.id ~ '/cotizaciones/cerrar'}
+} %}
+<div id="expediente-recepcion-vue" data-state="{{ reception_state | tojson | forceescape }}"></div>
+{% endif %}
+{% if historial_invitaciones %}
+{% set invitation_items_v = namespace(items=[]) %}
+{% for envio in historial_invitaciones %}{% set _ = invitation_items_v.items.append({'type': envio.tipo, 'detail': envio.detalle, 'date': envio.fecha | fecha_hora}) %}{% endfor %}
+<div id="expediente-invitaciones-vue" data-state="{{ {'items': invitation_items_v.items} | tojson | forceescape }}"></div>
+{% endif %}
+<div id="expediente-proveedores-participantes-vue" data-state="{{ {'providers': provider_cards_v.items, 'showEmpty': cotizacion_habilitada, 'canManage': puede_gestionar_proveedores} | tojson | forceescape }}" data-mode="quotation"></div>
+{% if candidates %}
+<script>
+document.addEventListener("submit", function (event) {
+    var form = event.target.closest(".provider-eval-form");
+    if (!form) return;
+    var label = form.querySelector(".provider-eval-btn-label");
+    var hint = form.querySelector(".provider-eval-hint");
+    var originalLabel = label ? label.textContent : "";
+    if (label) label.textContent = "Evaluando con IA...";
+    if (hint) hint.textContent = "";
+    if (window.AmsacAIOverlay) {
+        window.AmsacAIOverlay.setActiveReset(function (message) {
+            window.AmsacAIOverlay.liberar(form);
+            if (label) label.textContent = originalLabel;
+            if (hint) hint.textContent = message || "";
+        });
+        window.AmsacAIOverlay.show();
+    }
+});
+</script>
+{% endif %}
+{% endif %}
+</section>
+{% endif %}
+</div>
 {% endif %}
 
 <div class="tab-panel" id="tab-seleccion" role="tabpanel" aria-labelledby="tabbtn-seleccion" data-tab="seleccion">
@@ -1236,6 +1245,13 @@
 <!-- Selección del proveedor (ancho completo) -->
 <section class="card card-detail{{ ' selection-done' if seleccion and not puede_seleccionar_proveedor else '' }}" id="seccion-seleccion" data-tour="exp-seleccion">
     <h3 class="u-mb-16">{{ "Comparar y seleccionar al proveedor" if puede_seleccionar_proveedor else "Proveedor seleccionado" }}</h3>
+    {% if puede_seleccionar_proveedor %}
+    <nav class="exp-selection-nav" aria-label="Secciones de selección">
+        <a href="#expediente-comparacion-vue">Comparar ofertas</a>
+        {% if tipo_documento == "TDR" and can_manage and proveedores_abiertos %}<a href="#expediente-evaluacion-proveedores-vue">Revisar evaluaciones</a>{% endif %}
+        <a href="#expediente-seleccion-decision-vue">Registrar decisión</a>
+    </nav>
+    {% endif %}
     {% set decision_candidates_v = namespace(items=[]) %}
     {% set decision_recommended_v = ((evaluation.datos.proveedor_recomendado or '') | lower | trim) if evaluation and evaluation.datos else '' %}
     {% for c in candidates %}
@@ -1256,7 +1272,9 @@
     {% if tipo_documento == "TDR" and can_manage and proveedores_abiertos %}
     {% set pendientes_ia = candidates | rejectattr("evaluacion") | list %}
     {% set listos_ia = pendientes_ia | selectattr("cv_documento") | list + (pendientes_ia | rejectattr("cv_documento") | selectattr("documentos_postor_evaluables") | list) %}
-    {% set selection_ai_state = {'expedienteId': e.id, 'readyCount': listos_ia | length, 'disabled': not listos_ia or not tdr_cargado or evaluation_module_pending or (recepcion is defined and recepcion and recepcion.bloquea), 'disabledReason': 'La evaluación con IA no está disponible en este momento.' if evaluation_module_pending else 'Cargue primero el TDR para evaluar a los proveedores.' if not tdr_cargado else 'Termine la recepción de cotizaciones para evaluar.' if recepcion is defined and recepcion and recepcion.bloquea else 'Adjunte documentos de sustento del proveedor para habilitar la evaluación con IA.' if pendientes_ia and not listos_ia else 'Todos los proveedores ya fueron evaluados.' if not pendientes_ia else '', 'status': (evaluados | length | string) ~ ' de ' ~ (candidates | length | string) ~ ' proveedores evaluados.'} %}
+    {% set reevaluables_ia = namespace(items=[]) %}
+    {% for c in candidates %}{% if c.cv_documento or c.documentos_postor_evaluables %}{% set _ = reevaluables_ia.items.append(c) %}{% endif %}{% endfor %}
+    {% set selection_ai_state = {'expedienteId': e.id, 'readyCount': listos_ia | length if listos_ia else reevaluables_ia.items | length, 'rerun': not listos_ia, 'needsBase': not requisitos_base_tdr, 'documentType': tipo_principal, 'disabled': not reevaluables_ia.items or not tdr_cargado or evaluation_module_pending or (recepcion is defined and recepcion and recepcion.bloquea), 'disabledReason': 'La evaluación con IA no está disponible en este momento.' if evaluation_module_pending else 'Cargue primero el TDR para evaluar a los proveedores.' if not tdr_cargado else 'Termine la recepción de cotizaciones para evaluar.' if recepcion is defined and recepcion and recepcion.bloquea else 'Adjunte documentos de sustento del proveedor para habilitar la reevaluación.' if not reevaluables_ia.items else '', 'status': (evaluados | length | string) ~ ' de ' ~ (candidates | length | string) ~ ' proveedores evaluados.'} %}
     {% set eval_providers_v = namespace(items=[]) %}
     {% for c in candidates %}
       {% set ev_v = c.evaluacion %}
@@ -1265,6 +1283,9 @@
       {% set criteria_v = namespace(items=[]) %}
       {% set persisted_v = c.criterios or [] %}
       {% set source_v = persisted_v if persisted_v else (ev_v.datos.criterios or [] if ev_v and ev_v.datos else []) %}
+      {% set source_requisitos_v = namespace(items=[]) %}
+      {% for source_cr_v in source_v %}{% set _ = source_requisitos_v.items.append(source_cr_v.requisito | default(source_cr_v.especificacion_requerida | default(''), true)) %}{% endfor %}
+      {% set evaluacion_desactualizada_v = not requisitos_base_tdr or source_requisitos_v.items != requisitos_evaluacion %}
       {% for cr in source_v %}
         {% set correction_v = cr.subsanacion if persisted_v else none %}
         {% set crid_v = cr.id if persisted_v else 'ia-' ~ c.id ~ '-' ~ loop.index %}
@@ -1300,8 +1321,9 @@
         'evaluated': ev_v is not none, 'hasEvidence': not not evidence_v,
         'canEvaluate': not not can_eval_v, 'missingReason': missing_v,
         'evaluateUrl': '/expedientes/' ~ e.id ~ '/postulantes/' ~ c.id ~ '/analizar',
-        'result': result_v or '', 'summary': ev_v.datos.resumen if ev_v and ev_v.datos else '',
+        'result': result_v or '', 'summary': (ev_v.datos.resumen | default('', true)) if ev_v and ev_v.datos else '',
         'editable': proveedores_abiertos and can_manage, 'criteria': criteria_v.items,
+        'stale': ev_v is not none and not not evaluacion_desactualizada_v,
         'formError': fp.error if fp.formulario == 'criterios-proveedor-' ~ c.id else ''
       }) %}
     {% endfor %}
@@ -1317,11 +1339,10 @@
        se pidió, la opinión de la IA sobre cada uno. #}
     {% set es_recomendacion = evaluation and evaluation.datos and (evaluation.datos.proveedor_recomendado or evaluation.datos.comparativo) %}
     {% set rec_nombre = (evaluation.datos.proveedor_recomendado or "") | lower | trim if es_recomendacion else "" %}
-    {% set ns_cc = namespace(requisitos=[], min_monto=none, rec_vieja=false) %}
+    {% set ns_cc = namespace(requisitos=requisitos_evaluacion if requisitos_base_tdr else [], min_monto=none, rec_vieja=false) %}
     {% for c in candidates %}
         {% for cr in (c.criterios or (c.evaluacion.datos.criterios if c.evaluacion and c.evaluacion.datos and c.evaluacion.datos.criterios else [])) %}
             {% set txt = cr.requisito or cr.especificacion_requerida %}
-            {% if txt and txt not in ns_cc.requisitos %}{% set ns_cc.requisitos = ns_cc.requisitos + [txt] %}{% endif %}
         {% endfor %}
         {% if c.monto_cotizado is not none and monedas_cot | length <= 1 and (ns_cc.min_monto is none or c.monto_cotizado < ns_cc.min_monto) %}{% set ns_cc.min_monto = c.monto_cotizado %}{% endif %}
         {% if es_recomendacion and c.evaluacion and c.evaluacion.fecha and evaluation.fecha and c.evaluacion.fecha > evaluation.fecha %}{% set ns_cc.rec_vieja = true %}{% endif %}
@@ -1339,13 +1360,16 @@
             {% if txt and txt not in mapa %}{% set _ = mapa.update({txt: r}) %}{% endif %}
             {% if r == "CUMPLE" %}{% set ns_s.si = ns_s.si + 1 %}{% endif %}
         {% endfor %}
-        {% set _ = cc_stats.update({c.id: {"mapa": mapa, "si": ns_s.si, "evaluado": crits | length > 0}}) %}
+        {% set _ = cc_stats.update({c.id: {"mapa": mapa, "si": ns_s.si, "total": mapa | length, "evaluado": crits | length > 0}}) %}
     {% endfor %}
-    {% set comparison_providers_v = namespace(items=[]) %}
+    {% set comparison_providers_v = namespace(items=[], stale=false) %}
     {% for c in candidates %}
       {% set result_v = c.evaluacion.datos.resultado_general if c.evaluacion and c.evaluacion.datos else '' %}
+      {% set comparison_requisitos_v = namespace(items=[]) %}
+      {% for comparison_cr_v in (c.criterios or []) %}{% set _ = comparison_requisitos_v.items.append(comparison_cr_v.requisito | default(comparison_cr_v.especificacion_requerida | default(''), true)) %}{% endfor %}
+      {% if c.evaluacion and (not requisitos_base_tdr or comparison_requisitos_v.items != requisitos_evaluacion) %}{% set comparison_providers_v.stale = true %}{% endif %}
       {% set ai_item_v = namespace(item=none) %}
-      {% if es_recomendacion and evaluation.datos.comparativo %}
+      {% if es_recomendacion and not ns_cc.rec_vieja and evaluation.datos.comparativo %}
         {% for item in evaluation.datos.comparativo %}{% if ai_item_v.item is none and ((item.proveedor or '') | lower | trim) == (c.nombre | lower | trim) %}{% set ai_item_v.item = item %}{% endif %}{% endfor %}
       {% endif %}
       {% set strengths_v = ai_item_v.item.fortalezas or [] if ai_item_v.item else [] %}
@@ -1356,13 +1380,37 @@
         'amount': c.monto_cotizado | moneda(c.moneda_cotizacion or req.moneda, none if c.moneda_cotizacion else simbolo_erp) if c.monto_cotizado is not none else '',
         'lowest': ns_cc.min_monto is not none and c.monto_cotizado == ns_cc.min_monto,
         'pdf': '/expedientes/' ~ e.id ~ '/documentos/' ~ c.cotizacion_documento.id ~ '/archivo' if c.cotizacion_documento else '',
-        'result': result_v, 'resultLabel': result_v | estado_label if result_v else '',
-        'criteria': cc_stats[c.id].mapa, 'compliant': cc_stats[c.id].si, 'evaluated': cc_stats[c.id].evaluado,
-        'ai': {'strengths': [strengths_v] if strengths_v is string else strengths_v, 'weaknesses': [weaknesses_v] if weaknesses_v is string else weaknesses_v, 'justification': ai_item_v.item.justificacion or ''} if ai_item_v.item else none
+        'result': result_v if requisitos_base_tdr else '', 'resultLabel': result_v | estado_label if result_v and requisitos_base_tdr else '',
+        'criteria': cc_stats[c.id].mapa if requisitos_base_tdr else {}, 'compliant': cc_stats[c.id].si if requisitos_base_tdr else 0, 'criteriaTotal': cc_stats[c.id].total if requisitos_base_tdr else 0, 'evaluated': cc_stats[c.id].evaluado and requisitos_base_tdr,
+        'ai': {'strengths': [strengths_v] if strengths_v is string else strengths_v, 'weaknesses': [weaknesses_v] if weaknesses_v is string else weaknesses_v, 'justification': ai_item_v.item.justificacion or ''} if ai_item_v.item and not ns_cc.rec_vieja else none
       }) %}
     {% endfor %}
-    {% set comparison_state_v = {'providers': comparison_providers_v.items, 'requirements': ns_cc.requisitos, 'mixedCurrencies': monedas_cot | length > 1, 'hasAiComparison': es_recomendacion and evaluation.datos.comparativo} %}
+    {% set comparison_state_v = {'providers': comparison_providers_v.items, 'requirements': ns_cc.requisitos, 'mixedCurrencies': monedas_cot | length > 1, 'hasAiComparison': es_recomendacion and not ns_cc.rec_vieja and not comparison_providers_v.stale and evaluation.datos.comparativo, 'hasStale': comparison_providers_v.stale} %}
     <div id="expediente-comparacion-vue" data-state="{{ comparison_state_v | tojson | forceescape }}"></div>
+    {% if tipo_documento == "TDR" and can_manage and proveedores_abiertos %}
+    <section class="exp-requirements-base" aria-labelledby="exp-requirements-base-title">
+      <h4 id="exp-requirements-base-title">Lista común de requisitos del TDR</h4>
+      <p>{{ requisitos_evaluacion | length }} requisitos en la lista común. Puede añadir o eliminar requisitos. Después de cualquier cambio, vuelva a evaluar a todos los proveedores.</p>
+      {% if requisitos_evaluacion %}
+      <details><summary>Ver y editar lista común</summary>
+        <ol class="exp-requirements-base__list">
+          {% for requisito in requisitos_evaluacion %}
+          <li><span>{{ requisito }}</span>
+            <form action="/expedientes/{{ e.id }}/requisitos-evaluacion/eliminar" method="post" onsubmit="return confirm('¿Eliminar este requisito de la lista común? Deberá volver a evaluar a todos los proveedores.');">
+              <input type="hidden" name="requisito" value="{{ requisito }}" />
+              <button type="submit" class="exp-requirements-base__delete" aria-label="Eliminar requisito: {{ requisito }}">Eliminar</button>
+            </form>
+          </li>
+          {% endfor %}
+        </ol>
+      </details>
+      {% else %}<p>Añada requisitos ahora o deje que la IA extraiga los del TDR en la primera evaluación.</p>{% endif %}
+      <form action="/expedientes/{{ e.id }}/requisitos-evaluacion" method="post">
+        <label for="nuevo-requisito-evaluacion">Añadir requisito verificable</label>
+        <div><input id="nuevo-requisito-evaluacion" name="requisito" maxlength="1000" required placeholder="Escriba el requisito exactamente como debe evaluarse" /><button class="btn" type="submit">Añadir requisito</button></div>
+      </form>
+    </section>
+    {% endif %}
 
     {% if tipo_documento == "TDR" and can_manage and proveedores_abiertos %}
     <div id="expediente-seleccion-ia-vue" data-state="{{ selection_ai_state | tojson | forceescape }}"></div>
@@ -1373,7 +1421,7 @@
        Compara las evaluaciones hechas: sin ninguna no hay qué comparar. #}
     {% if tipo_documento == "TDR" and evaluados %}
     {% set recommendation_state_v = {
-      'stale': ns_cc.rec_vieja,
+      'stale': ns_cc.rec_vieja or comparison_providers_v.stale,
       'canRequest': can_manage and not evaluation_module_pending and proveedores_abiertos,
       'action': '/expedientes/' ~ e.id ~ '/analizar',
       'auditUrl': '/auditoria?expediente_id=' ~ e.id ~ '&evento=EVALUACION_IA_EJECUTADA' if is_admin else '',
@@ -1499,6 +1547,7 @@
   'copySsoma': e.copia_ssoma | default(false),
   'noProviderEmail': orden and orden.proveedor and not orden.proveedor.correo,
   'providerEmail': (orden.correo_envio_proveedor or orden.proveedor.correo or '') if orden and orden.proveedor else '',
+  'analystEmail': e.analista_responsable.correo if e.analista_responsable else '',
   'returnDeadline': orden.fecha_limite_devolucion.isoformat() if orden and orden.fecha_limite_devolucion else '',
   'canResendOrder': estado == 'ORDEN_NOTIFICADA' and orden_devuelta is none and can_manage,
   'supplierSignedUrl': '/expedientes/' ~ e.id ~ '/documentos/' ~ orden_devuelta.id ~ '/archivo' if orden_devuelta else none,

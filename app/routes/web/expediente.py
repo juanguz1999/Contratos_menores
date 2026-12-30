@@ -25,6 +25,7 @@ from app.template_filters import fecha_hora, moneda
 from app.db import get_db
 from app.domain.registro_proveedores import CoincidenciaProveedor, ConsultaProveedor, ErrorConsultaProveedor
 from app.services import registro_proveedores
+from app.services import requisitos_evaluacion
 from app.integrations.erp import (
     ERPConnectionError,
     ERPQueryError,
@@ -1114,6 +1115,8 @@ def detail(eid: int, request: Request, db: Session = Depends(get_db)):
             documentos_proveedores_registrados=documentos_proveedores_registrados,
             evaluation=ultima_evaluacion,
             criterios_generales=criterios_generales,
+            requisitos_evaluacion=requisitos_evaluacion.listar(db, eid),
+            requisitos_base_tdr=requisitos_evaluacion.tiene_base_tdr(db, eid),
             document_module_enabled=True,
             extensiones_postor=EXTENSIONES_POSTOR,
             recepcion=_estado_recepcion(db, expediente),

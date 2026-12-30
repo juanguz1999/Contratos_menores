@@ -3,14 +3,35 @@
 import unittest
 from datetime import date, timedelta
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 from fastapi import HTTPException
 
 from app.routes.portal import _plazo_orden_vencido, templates
 from app.routes.web.orden import _fecha_devolucion
+from app.models import Notificacion, TdrAviso
+from app.services.avisos_orden_devuelta import encolar
 
 
 class PlazoDevolucionOrden(unittest.TestCase):
+    def test_devolucion_encola_campana_y_correo_para_analista(self):
+        db = Mock()
+        db.scalar.return_value = None
+        analista = SimpleNamespace(id=19, correo='analista@example.test')
+        expediente = SimpleNamespace(id=7, codigo='EXP-PRUEBA', analista_responsable=analista,
+                                     tdr_firmado=SimpleNamespace(id=8))
+        orden = SimpleNamespace(numero_orden='OS-PRUEBA')
+
+        self.assertTrue(encolar(db, expediente, orden, SimpleNamespace(id=33)))
+
+        registros = [llamada.args[0] for llamada in db.add.call_args_list]
+        campana = next(item for item in registros if isinstance(item, Notificacion))
+        correo = next(item for item in registros if isinstance(item, TdrAviso))
+        self.assertEqual(campana.usuario_id, analista.id)
+        self.assertEqual(campana.url, '/expedientes/7#seccion-orden')
+        self.assertEqual(correo.estado, 'PENDIENTE')
+        self.assertIn('"tipo_correo": "orden_devuelta"', correo.destinatarios)
+
     def setUp(self):
         from app.template_filters import registrar
         registrar(templates.env)

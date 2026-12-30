@@ -67,22 +67,52 @@ def _mensaje_error_ia(detalle: Optional[str]) -> str:
     """Traduce el error técnico de Groq ("Groq respondió 429: {...}") a un
     mensaje con una acción clara. El detalle técnico va al log."""
     texto = (detalle or "").lower()
-    if "deshabilitado" in texto or "api key" in texto:
+    proveedor = "Groq"
+    if "401" in texto:
+        if "nvidia" in texto and "groq" not in texto:
+            proveedor = "NVIDIA"
+        return (
+            f"{proveedor} rechazó la clave de API (HTTP 401). TI debe renovarla o corregirla en "
+            "la configuración segura del servidor; no comparta la clave en esta pantalla."
+        )
+    if "403" in texto:
+        if "nvidia" in texto and "groq" not in texto:
+            proveedor = "NVIDIA"
+        return (
+            f"{proveedor} denegó el acceso (HTTP 403). La cuenta o el proyecto no tiene permiso "
+            "para el modelo; se intentaron los modelos de respaldo disponibles."
+        )
+    if "deshabilitado" in texto or "api key configurada" in texto:
         return (
             "la evaluación con IA no está habilitada en este momento; "
             "comuníquese con TI."
         )
-    if "429" in texto or "rate" in texto:
+    if "429" in texto or "rate" in texto or "agotaron su cuota" in texto:
         return (
-            "el servicio de IA alcanzó su límite de uso. Espere unos minutos "
-            "y vuelva a intentarlo."
+            "se agotó la cuota o el límite de solicitudes de todos los modelos "
+            "de evaluación disponibles. Espere a que se renueve la cuota y vuelva a intentarlo."
+        )
+    if "404" in texto:
+        return "Groq no encontró un modelo configurado; TI debe revisar los identificadores de modelos habilitados."
+    if "413" in texto or "too large" in texto or "context length" in texto:
+        return "Los documentos exceden el tamaño que acepta el modelo; reduzca o divida los archivos y vuelva a evaluar."
+    if "evaluación completa" in texto or "lista fija" in texto or "requisitos" in texto and "json" in texto:
+        return (
+            "los modelos respondieron, pero ninguno devolvió una evaluación completa de todos los requisitos. "
+            "No se guardó una evaluación parcial; revise el texto extraído de los documentos y vuelva a intentarlo."
         )
     if "json" in texto:
         return (
-            "la IA devolvió una respuesta incompleta. Vuelva a intentarlo; "
-            "si se repite, revise que el PDF tenga texto legible."
+            "los modelos disponibles no devolvieron una respuesta JSON válida. "
+            "No se guardó una evaluación parcial; revise que los documentos tengan texto legible."
         )
     if "red" in texto or "timeout" in texto:
+        if "nvidia" in texto and "timeout" in texto:
+            return (
+                "NVIDIA NIM no empezó a responder dentro del tiempo permitido. "
+                "Se pausó el lote para evitar demoras repetidas; vuelva a intentar "
+                "cuando el servicio esté disponible."
+            )
         return (
             "no hubo conexión con el servicio de IA. Intente nuevamente en "
             "unos minutos."

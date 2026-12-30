@@ -253,6 +253,14 @@ class Settings(BaseSettings):
     groq_temperature: float = 0.15
     groq_retries: int = 2
 
+    # NVIDIA NIM se usa como proveedor independiente de respaldo para
+    # evaluaciones estructuradas cuando Groq no puede completar la solicitud.
+    nvidia_api_key: str = ""
+    nvidia_api_url: str = "https://integrate.api.nvidia.com/v1/chat/completions"
+    nvidia_model: str = "nvidia/nemotron-3.5-bolt-e4b"
+    nvidia_timeout: int = 25
+    nvidia_max_tokens: int = 4096
+
     # Modelo con visión de Groq, usado como segundo proveedor de OCR en la
     # nube (respaldo de Hugging Face) cuando este falla o se queda sin
     # créditos. Es una cuenta/cuota distinta a la de Hugging Face.

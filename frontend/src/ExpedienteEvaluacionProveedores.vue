@@ -2,7 +2,7 @@
 import { onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import Button from 'primevue/button';
 import Select from 'primevue/select';
-import { Sparkles, Check, X, CircleHelp, Clock3, FileText } from '@lucide/vue';
+import { Sparkles, Check, X, CircleHelp, Clock3, FileText, ChevronDown } from '@lucide/vue';
 
 const props = defineProps({ state: { type: Object, required: true } });
 const choices = [
@@ -39,10 +39,22 @@ function submitReview(event, id) {
 
 <template>
   <div class="exp-provider-evaluations selection-ai-list">
-    <article v-for="provider in state.providers" :key="provider.id" class="selection-ai-item exp-provider-evaluations__card" :id="`evaluacion-proveedor-${provider.id}`" :data-eval-pendiente="provider.pending ? '' : null" :data-eval-url="provider.pending ? provider.evaluateUrl : null" :data-eval-nombre="provider.pending ? provider.name : null">
-      <div class="exp-provider-evaluations__head">
-        <div><span class="eyebrow">Evaluación individual</span><h3>{{ provider.name }}</h3></div>
+    <article v-for="provider in state.providers" :key="provider.id" class="selection-ai-item exp-provider-evaluations__card" :class="{ 'is-no-evidence': !provider.hasEvidence && !provider.evaluated }" :id="`evaluacion-proveedor-${provider.id}`" :data-eval-pendiente="provider.pending ? '' : null" :data-eval-url="provider.canEvaluate ? provider.evaluateUrl : null" :data-eval-nombre="provider.canEvaluate ? provider.name : null">
+      <details class="exp-provider-evaluations__details">
+      <summary class="exp-provider-evaluations__toggle">
+        <span class="exp-provider-evaluations__toggle-icon"><ChevronDown :size="18" aria-hidden="true" /></span>
+        <span class="exp-provider-evaluations__toggle-name">{{ provider.name }}</span>
+        <span v-if="provider.evaluated" class="exp-provider-evaluations__toggle-count">{{ countByResult(provider.criteria, 'CUMPLE') }} de {{ provider.criteria.length }} requisitos cumplen</span>
         <span v-if="provider.result" class="eval-badge" :class="provider.result.toLowerCase()">{{ resultLabel(provider.result) }}</span>
+        <span v-else class="exp-provider-evaluations__provider-state">{{ provider.hasEvidence ? 'Lista para evaluar' : 'Sin documentos' }}</span>
+      </summary>
+      <div class="exp-provider-evaluations__detail-body">
+      <p v-if="provider.stale" class="exp-provider-evaluations__stale" role="status">Esta evaluación usa una lista anterior de requisitos. Vuelva a evaluar al proveedor con la lista común antes de comparar o decidir.</p>
+      <div class="exp-provider-evaluations__head">
+        <span class="exp-provider-evaluations__provider-icon"><FileText :size="18" aria-hidden="true" /></span>
+        <div class="exp-provider-evaluations__provider-title"><span class="eyebrow">Evaluación individual</span><h3>{{ provider.name }}</h3></div>
+        <span v-if="provider.result" class="eval-badge" :class="provider.result.toLowerCase()">{{ resultLabel(provider.result) }}</span>
+        <span v-else class="exp-provider-evaluations__provider-state" :class="provider.hasEvidence ? 'is-ready' : 'is-missing'">{{ provider.hasEvidence ? 'Lista para evaluar' : 'Sin documentos' }}</span>
       </div>
       <form v-if="provider.evaluated" class="provider-eval-form exp-provider-evaluations__rerun" :action="provider.evaluateUrl" method="post">
         <Button type="submit" size="small" outlined :disabled="!provider.canEvaluate"><Sparkles :size="16" /> <span class="provider-eval-btn-label">Volver a evaluar con IA</span></Button>
@@ -50,10 +62,18 @@ function submitReview(event, id) {
         <small v-else class="state-error">{{ provider.missingReason }}</small>
         <small class="provider-eval-hint" aria-live="polite"></small>
       </form>
-      <p v-else-if="!provider.hasEvidence" class="hint-text">Sin documentos de sustento para evaluar con IA. Puede adjuntarlos en Proveedores o continuar sin IA.</p>
+      <div v-else-if="!provider.hasEvidence" class="exp-provider-evaluations__empty">
+        <CircleHelp :size="18" aria-hidden="true" />
+        <p>Sin documentos de sustento para evaluar con IA. Puede adjuntarlos en Proveedores o continuar sin IA.</p>
+        <a href="#tab-proveedores" data-ir-tab="proveedores">Ir a Proveedores</a>
+      </div>
+      <div v-else-if="!provider.evaluated" class="exp-provider-evaluations__empty is-ready">
+        <Sparkles :size="18" aria-hidden="true" />
+        <p>Los documentos están listos. Use “Evaluar pendientes con IA” para iniciar la revisión.</p>
+      </div>
       <div v-if="provider.evaluated" class="provider-eval" :class="provider.result.toLowerCase()">
         <div v-if="provider.summary" class="exp-provider-evaluations__summary"><span class="exp-provider-evaluations__summary-label">Resumen de la evaluación</span><p>{{ provider.summary }}</p></div>
-        <details v-if="provider.criteria.length" class="criterios-toggle" :open="provider.criteria.some((criterion) => criterion.result !== 'CUMPLE') ? true : undefined">
+        <details v-if="provider.criteria.length" class="criterios-toggle">
           <summary><span>Requisitos evaluados</span><b class="exp-provider-evaluations__total">{{ provider.criteria.length }}</b><span class="exp-provider-evaluations__counts"><span class="is-good">{{ countByResult(provider.criteria, 'CUMPLE') }} cumple</span><span class="is-bad">{{ countByResult(provider.criteria, 'NO_CUMPLE') }} no cumple</span><span class="is-pending">{{ countByResult(provider.criteria, 'NO_ACREDITADO') }} no acreditado</span><span class="is-review">{{ countByResult(provider.criteria, 'REQUIERE_SUBSANACION') }} por subsanar</span></span></summary>
           <div class="eval-criteria">
             <div v-for="(criterion, index) in provider.criteria" :key="criterion.id" class="eval-criterion criterio-editable" :class="criterion.result === 'CUMPLE' ? 'ok' : criterion.result === 'REQUIERE_SUBSANACION' ? 'warn' : criterion.result === 'NO_ACREDITADO' ? 'unaccredited' : 'fail'" :id="`criterio-${criterion.id}`">
@@ -97,14 +117,27 @@ function submitReview(event, id) {
         </details>
         <p v-else class="hint-text">La IA no devolvió el detalle por requisito. Puede volver a evaluarlo o continuar con la selección.</p>
       </div>
+      </div>
+      </details>
     </article>
   </div>
 </template>
 
 <style scoped>
 .exp-provider-evaluations__card{padding:0;overflow:hidden}
-.exp-provider-evaluations__head{padding:19px 22px;border-bottom:1px solid var(--c-border);background:color-mix(in srgb,var(--c-brand-text) 5%,white)}
-.exp-provider-evaluations__head h3{font-size:17px;line-height:1.35}
+.exp-provider-evaluations__head{display:flex;align-items:center;gap:12px;padding:16px 19px;border-bottom:1px solid var(--c-border);background:var(--c-surface-2)}
+.exp-provider-evaluations__provider-icon{display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:11px;background:color-mix(in srgb,var(--c-brand-text) 11%,var(--c-surface));color:var(--c-brand-text)}
+.exp-provider-evaluations__provider-title{flex:1;min-width:0}
+.exp-provider-evaluations__head h3{margin:3px 0 0;font-size:15px;line-height:1.4;overflow-wrap:anywhere}
+.exp-provider-evaluations__provider-state{flex:none;padding:5px 9px;border:1px solid var(--c-border);border-radius:999px;background:var(--c-surface);color:var(--c-text-2);font-size:11px;font-weight:700}
+.exp-provider-evaluations__provider-state.is-ready{border-color:var(--success-bd);color:var(--success-fg)}
+.exp-provider-evaluations__provider-state.is-missing{border-color:var(--warning-bd);color:var(--warning-fg)}
+.exp-provider-evaluations__empty{display:flex;align-items:center;gap:10px;margin:0 18px 16px;padding:12px 14px;border:1px solid var(--c-border);border-radius:10px;background:var(--c-surface);color:var(--c-text-2)}
+.exp-provider-evaluations__empty>svg{flex:none;color:var(--c-brand-text)}
+.exp-provider-evaluations__empty p{flex:1;margin:0;font-size:12px;line-height:1.5}
+.exp-provider-evaluations__empty a{flex:none;color:var(--c-brand-text);font-size:12px;font-weight:700;text-decoration:none}
+.exp-provider-evaluations__empty a:hover{text-decoration:underline}
+.exp-provider-evaluations__empty.is-ready{background:color-mix(in srgb,var(--c-brand-text) 5%,var(--c-surface))}
 .exp-provider-evaluations__rerun{display:flex;align-items:center;gap:12px;margin:0;padding:13px 22px;border-bottom:1px solid var(--c-border)}
 .exp-provider-evaluations__card .provider-eval{margin:18px 22px 22px;padding:0;border:0;border-radius:0;background:transparent}
 .exp-provider-evaluations__summary{padding:16px 18px;border:1px solid var(--warning-bd);border-radius:10px;background:var(--warning-bg)}
@@ -131,5 +164,5 @@ function submitReview(event, id) {
 .exp-provider-evaluations__save small{flex:1;color:var(--c-text-2);font-size:12px}
 .exp-provider-evaluations__save-button{min-height:40px!important;padding:9px 16px!important;font-weight:700!important}
 .exp-provider-evaluations__save-button:disabled{opacity:.7!important;background:var(--c-surface-2)!important;border-color:var(--c-border-strong)!important;color:var(--c-text-2)!important}
-@media(max-width:700px){.exp-provider-evaluations__head,.exp-provider-evaluations__rerun{padding:16px}.exp-provider-evaluations__card .provider-eval{margin:16px}.exp-provider-evaluations__counts{width:100%;margin-left:0}.exp-provider-evaluations__save{align-items:stretch;flex-direction:column}.exp-provider-evaluations__save-button{width:100%}}
+@media(max-width:700px){.exp-provider-evaluations__head,.exp-provider-evaluations__rerun{padding:14px}.exp-provider-evaluations__provider-state{font-size:10px}.exp-provider-evaluations__empty{align-items:flex-start;flex-wrap:wrap;margin:0 14px 14px}.exp-provider-evaluations__empty p{flex-basis:calc(100% - 30px)}.exp-provider-evaluations__empty a{margin-left:28px}.exp-provider-evaluations__card .provider-eval{margin:16px}.exp-provider-evaluations__counts{width:100%;margin-left:0}.exp-provider-evaluations__save{align-items:stretch;flex-direction:column}.exp-provider-evaluations__save-button{width:100%}}
 </style>

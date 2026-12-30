@@ -35,7 +35,7 @@ export function useTdrWorkspace(state) {
   const queueTotal = ref(state.pagination.total_items ?? lists.bandeja.length);
   const tabs = [
     ...(state.canUpload || lists.mis.length ? [{ key: 'mis', label: 'Mis documentos' }] : []),
-    ...(state.showQueue ? [{ key: 'bandeja', label: state.isReviewer ? 'Por revisar' : 'Todos los documentos' }] : []),
+    ...(state.showQueue ? [{ key: 'bandeja', label: 'Todos los documentos' }] : []),
     ...(lists.firmar.length ? [{ key: 'firmar', label: 'Por firmar' }] : []),
   ];
   if (!tabs.length) tabs.push({ key: 'mis', label: 'Mis documentos' });

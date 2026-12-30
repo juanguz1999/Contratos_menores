@@ -7,13 +7,14 @@
     ("resumen", "Resumen y documentos", false, none),
     ("aprobacion", "Aprobación", false, none),
     ("proveedores", "Proveedores", not proveedores_visibles, (candidates | length) if proveedores_visibles and candidates else none),
+   ("cotizacion", "Cotización", not proveedores_visibles, none),
     ("seleccion", "Selección", not (proveedores_visibles and seleccion_habilitada), none),
     ("ficha", "Ficha presupuestal", not muestra_ficha, none),
     ("orden", "Orden", not muestra_orden, none),
 ] %}
-{% set iconos_pestana = {"resumen": "files", "aprobacion": "clipboard-check", "proveedores": "users-round", "seleccion": "circle-check", "ficha": "wallet", "orden": "package-check"} %}
+{% set iconos_pestana = {"resumen": "files", "aprobacion": "clipboard-check", "proveedores": "users-round", "cotizacion": "clipboard-list", "seleccion": "circle-check", "ficha": "wallet", "orden": "package-check"} %}
 {% set exp_tabs_vue_items = [] %}
-{% for clave, texto, bloqueada, contador in pestanas if clave != "proveedores" or puede_gestionar_proveedores %}
+{% for clave, texto, bloqueada, contador in pestanas if clave not in ["proveedores", "cotizacion"] or puede_gestionar_proveedores %}
 {% set _ = exp_tabs_vue_items.append({"key": clave, "label": texto, "locked": bloqueada, "count": contador}) %}
 {% endfor %}
 <div id="expediente-tabs-vue" data-state="{{ {"initial": tab_inicial, "tabs": exp_tabs_vue_items} | tojson | forceescape }}"></div>

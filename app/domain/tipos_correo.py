@@ -44,6 +44,7 @@ TIPOS = (
     TipoCorreo("ficha_completa", "Ficha lista para registrar la orden", "Presupuesto", "Aviso al completar las firmas de la ficha."),
     TipoCorreo("orden_seleccionado", "Proveedor seleccionado", "Órdenes", "Aviso de selección al proveedor."),
     TipoCorreo("orden_proveedor", "Orden para firma del proveedor", "Órdenes", "Envío o reenvío del acceso a la orden y su plazo."),
+    TipoCorreo("orden_devuelta", "Orden firmada devuelta", "Órdenes", "Aviso al analista cuando el proveedor devuelve la orden firmada."),
     TipoCorreo("orden_emitida", "Orden emitida para el área usuaria", "Órdenes", "Aviso al área sobre la orden registrada."),
     TipoCorreo("orden_firma", "Orden pendiente de firma interna", "Órdenes", "Aviso al siguiente firmante interno."),
     TipoCorreo("orden_firmada", "Orden con todas sus firmas internas", "Órdenes", "Aviso al analista para notificar al proveedor."),

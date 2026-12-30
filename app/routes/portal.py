@@ -29,7 +29,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Optional
 
-from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from app.template_engine import Jinja2Templates
 from sqlalchemy import select
@@ -61,6 +61,14 @@ _ENLACE_INVALIDO = "Este enlace no corresponde a ninguna invitación: use el bot
 _SESION_VENCIDA = "Su sesión venció: vuelva a entrar con su correo."
 _MONTO_INVALIDO = "El monto debe ser un número mayor a cero con hasta 2 decimales, por ejemplo 15800.50 o 15,800.50."
 _NOMBRE_MONEDA = {"S/": "soles", "US$": "dólares"}
+_DIRECTORIO_FORMATOS_COTIZACION = Path(__file__).parents[1] / "assets" / "formato_cotizaciones"
+_FORMATOS_COTIZACION = {
+    "modelo-cotizacion": ("Modelo de cotización", "MODELO DE COTIZACION.docx"),
+    "cumplimiento-tdr": ("Declaración jurada de cumplimiento de TDR", "Declaracion jurada de cumplimiento de TDR.docx"),
+    "cumplimiento": ("Declaración jurada de cumplimiento", "Declaracion jurada de cumplimiento.docx"),
+    "debida-diligencia": ("Ficha de debida diligencia para persona natural", "CUT_36405_E3.5.P1.F3 Ficha Debida Diligencia Proveedores - Persona natural v01.docx"),
+    "prohibiciones-impedimentos": ("Declaración jurada de prohibiciones e impedimentos para persona natural", "DJ Prohibiciones e Impedimentos - Persona Natural (8).docx"),
+}
 
 
 # ---- utilidades ------------------------------------------------------------
@@ -261,6 +269,10 @@ def _render(request: Request, db: Session, participation: ParticipanteExpediente
         "monto_texto": _monto_texto(participation, req) if participation.monto_cotizado is not None else "",
         "cotizacion": cotizacion,
         "documentos": docs,
+        "formatos_cotizacion": [
+            {"id": identificador, "nombre": datos[0]}
+            for identificador, datos in _FORMATOS_COTIZACION.items()
+        ] if paso == "portal" else [],
         "extensiones_postor": EXTENSIONES_POSTOR,
         "codigo_minutos": CODIGO_MINUTOS,
         "contacto": _contacto(expediente),
@@ -446,6 +458,32 @@ def descargar_tdr(token: str, request: Request, db: Session = Depends(get_db)):
                         headers={"Content-Disposition": f'inline; filename="{nombre}"'})
 
 
+@router.get("/postor/{token}/formatos/{formato_id}")
+def descargar_formato_cotizacion(token: str, formato_id: str, request: Request, db: Session = Depends(get_db)):
+    participation = _participacion(db, token)
+    if participation is None:
+        return _enlace_invalido(request)
+    bloqueo = _sin_sesion(request, participation)
+    if bloqueo is not None:
+        return bloqueo
+    formato = _FORMATOS_COTIZACION.get(formato_id)
+    if formato is None:
+        return _error(request, 404, "No encontramos ese formato referencial.",
+                      token=participation.token_portal, expediente=participation.expediente,
+                      titulo="No encontramos el formato")
+    nombre = formato[1]
+    archivo = _DIRECTORIO_FORMATOS_COTIZACION / nombre
+    if not archivo.is_file():
+        return _error(request, 404, "El formato referencial aún no está disponible. Consulte al analista a cargo.",
+                      token=participation.token_portal, expediente=participation.expediente,
+                      titulo="No encontramos el formato")
+    return FileResponse(
+        archivo,
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        filename=nombre,
+    )
+
+
 @router.get("/postor/{token}/documentos/{doc_id}")
 def descargar_propio(token: str, doc_id: int, request: Request, db: Session = Depends(get_db)):
     participation = _participacion(db, token)
@@ -498,7 +536,8 @@ def descargar_orden_para_firma(token: str, request: Request, db: Session = Depen
 
 @router.post("/orden-proveedor/{token}/devolver")
 @router.post("/postor/{token}/orden/devolver")
-def devolver_orden_firmada(token: str, request: Request, file: UploadFile = File(...), db: Session = Depends(get_db)):
+def devolver_orden_firmada(token: str, request: Request, background_tasks: BackgroundTasks,
+                          file: UploadFile = File(...), db: Session = Depends(get_db)):
     participation = _participacion(db, token)
     if participation is None:
         return _enlace_invalido(request)
@@ -520,14 +559,18 @@ def devolver_orden_firmada(token: str, request: Request, file: UploadFile = File
         flash(request, "Adjunte la orden firmada en formato PDF.", "error")
         return RedirectResponse(f"/orden-proveedor/{token}#orden-firma", status_code=303)
     try:
-        web._registrar_documento_pdf(db, request, expediente, web._usuario_portal(db), file,
-                                    "ORDEN_FIRMADA_PROVEEDOR", participation.proveedor_id)
+        documento = web._registrar_documento_pdf(db, request, expediente, web._usuario_portal(db), file,
+                                                 "ORDEN_FIRMADA_PROVEEDOR", participation.proveedor_id)
+        from app.services import avisos_orden_devuelta
+        avisos_orden_devuelta.encolar(db, expediente, orden, documento)
         _auditar(db, request, participation, "ORDEN_FIRMADA_DEVUELTA", "Proveedor devolvió la orden firmada en PDF; pendiente de confirmación del analista.")
         db.commit()
     except ValueError as error:
         db.rollback()
         flash(request, str(error), "error")
         return RedirectResponse(f"/orden-proveedor/{token}#orden-firma", status_code=303)
+    from app.services import documentos_tecnicos
+    background_tasks.add_task(documentos_tecnicos.procesar_avisos)
     flash(request, "Recibimos su orden firmada. El analista revisará el PDF y confirmará la culminación del expediente.")
     return RedirectResponse(f"/orden-proveedor/{token}#orden-firma", status_code=303)
 

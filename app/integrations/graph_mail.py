@@ -190,6 +190,7 @@ async def send_mail(
     responder_a: Optional[list[str]] = None,
     adjuntos_en_linea: Optional[list[dict[str, Any]]] = None,
     tipo_correo: str = "",
+    copias: Optional[list[str]] = None,
 ) -> bool:
     """Envía un correo mediante Microsoft Graph como GRAPH_MAIL_SENDER_EMAIL.
 
@@ -248,6 +249,10 @@ async def send_mail(
                 {"emailAddress": {"address": correo}} for correo in destinatarios
             ],
         }
+        if copias:
+            mensaje["ccRecipients"] = [
+                {"emailAddress": {"address": correo}} for correo in copias if correo
+            ]
         if responder_a:
             mensaje["replyTo"] = [{"emailAddress": {"address": correo}} for correo in responder_a]
         adjuntos = _adjuntos_graph(adjuntos_en_linea)

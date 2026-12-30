@@ -12,7 +12,7 @@ defineProps({ item: { type: Object, required: true } });
         <span v-if="item.requisicion" class="exp-item-req">Req. {{ item.requisicion }}</span>
         <span class="status exp-item-status" :class="item.estado_color">{{ item.estado_texto }}</span>
       </div>
-      <h3 class="exp-item-title"><a :href="`/expedientes/${item.id}`">{{ item.erp_disponible ? item.objeto || 'Sin descripción disponible' : 'Objeto no disponible' }}</a></h3>
+      <h3 class="exp-item-title"><a :href="`/expedientes/${item.id}`" :title="item.erp_disponible ? item.objeto || 'Sin descripción disponible' : 'Objeto no disponible'">{{ item.erp_disponible ? item.objeto || 'Sin descripción disponible' : 'Objeto no disponible' }}</a></h3>
       <p v-if="item.erp_disponible && item.area" class="exp-item-area"><Building2 :size="15" aria-hidden="true" />{{ item.area }}</p>
       <dl class="exp-item-meta">
         <div><dt><UserRound :size="15" aria-hidden="true" /><span>Analista responsable</span></dt><dd>{{ item.analista }}</dd></div>

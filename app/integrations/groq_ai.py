@@ -36,6 +36,45 @@ def _recortar(texto: str) -> str:
     return (texto or "")[:_MAX_TEXTO]
 
 
+async def extraer_requisitos_tdr(texto: str) -> dict[str, Any]:
+    """Extrae los requisitos de todo el TDR con llamadas acotadas."""
+    if not (texto or "").strip():
+        return {"disponible": False, "resultado": None, "bruto": None,
+                "modelo_utilizado": None, "error": "El TDR no contiene texto para evaluar."}
+    requisitos: list[str] = []
+    vistos: set[str] = set()
+    partes = [texto[i:i + 5500] for i in range(0, len(texto), 5500)]
+    ultimo_modelo = None
+    for numero, parte in enumerate(partes, 1):
+        respuesta = await _llamar_groq(
+            "Extrae hasta 3 requisitos obligatorios y verificables más importantes del fragmento "
+            "de TDR. Prioriza cantidades, montos, plazos, experiencia, seguridad y documentos "
+            "indispensables. Conserva cifras exactas; no inventes. Responde JSON: "
+            "lista_requisitos (lista de textos breves).",
+            f"Fragmento {numero}/{len(partes)}:\n{parte}", max_tokens=500, temperature=0.1,
+        )
+        if respuesta.get("error") or not respuesta.get("disponible"):
+            return {**respuesta, "resultado": None}
+        ultimo_modelo = respuesta.get("modelo_utilizado") or ultimo_modelo
+        datos = respuesta.get("resultado") or {}
+        extraidos = datos.get("lista_requisitos") or datos.get("requisitos") or datos.get("requisitos_obligatorios") or []
+        if isinstance(extraidos, str):
+            extraidos = [extraidos]
+        for item in extraidos if isinstance(extraidos, list) else []:
+            valor = (item.get("requisito") or item.get("texto") if isinstance(item, dict) else item)
+            if isinstance(valor, str):
+                valor = " ".join(valor.split()).strip()
+                if valor and len(valor) <= 1000 and valor.casefold() not in vistos:
+                    vistos.add(valor.casefold())
+                    requisitos.append(valor)
+    if not requisitos:
+        return {"disponible": True, "resultado": None, "bruto": None,
+                "modelo_utilizado": ultimo_modelo,
+                "error": "La IA no identifico requisitos verificables en el TDR."}
+    return {"disponible": True, "resultado": {"lista_requisitos": requisitos},
+            "bruto": None, "modelo_utilizado": ultimo_modelo, "error": None}
+
+
 async def _llamar_groq(
     system_prompt: str,
     user_prompt: str,

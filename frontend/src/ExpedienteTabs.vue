@@ -1,10 +1,10 @@
 <script setup>
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
-import { Files, ClipboardCheck, UsersRound, CircleCheck, Wallet, PackageCheck, LockKeyhole } from '@lucide/vue';
+import { Files, ClipboardCheck, UsersRound, ClipboardList, CircleCheck, Wallet, PackageCheck, LockKeyhole } from '@lucide/vue';
 
 const props = defineProps({ state: { type: Object, required: true } });
 const active = ref(props.state.initial || 'resumen');
-const icons = { resumen: Files, aprobacion: ClipboardCheck, proveedores: UsersRound, seleccion: CircleCheck, ficha: Wallet, orden: PackageCheck };
+const icons = { resumen: Files, aprobacion: ClipboardCheck, proveedores: UsersRound, cotizacion: ClipboardList, seleccion: CircleCheck, ficha: Wallet, orden: PackageCheck };
 const list = ref(null);
 
 function activate(key, focus = false) {

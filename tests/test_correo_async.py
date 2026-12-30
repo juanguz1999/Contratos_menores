@@ -36,9 +36,11 @@ class CorreoAsincrono(BaseQA):
              patch.object(graph_mail.cfg(), 'graph_mail_sender_email', 'sistema@example.invalid'), \
              patch.object(graph_mail, 'acquire_app_token', new_callable=AsyncMock, return_value='qa-token-sintetico'), \
              patch.object(graph_mail.httpx, 'AsyncClient', return_value=cliente):
-            self.assertTrue(asyncio.run(original(['destino@example.invalid'], 'Aviso QA', cuerpo)))
+            self.assertTrue(asyncio.run(original(['destino@example.invalid'], 'Aviso QA', cuerpo,
+                                                 copias=['copia@example.invalid'])))
         mensaje = cliente.post.call_args.kwargs['json']['message']
         self.assertIn('Identidad actualizada QA', mensaje['body']['content'])
         self.assertIn('Contenido conservado', mensaje['body']['content'])
         self.assertEqual(mensaje['replyTo'], [{'emailAddress': {'address': 'qa@example.invalid'}}])
+        self.assertEqual(mensaje['ccRecipients'], [{'emailAddress': {'address': 'copia@example.invalid'}}])
         self.assertTrue(mensaje['attachments'])

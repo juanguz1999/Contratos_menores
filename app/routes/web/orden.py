@@ -41,6 +41,7 @@ from app.models import (
 )
 from app.services import save_pdf
 from app.services import firma_orden as firma_orden_service
+from app.services import copias_orden
 from app.services.orden_pdf import TITULOS as TITULOS_ORDEN_PDF, construir_orden_pdf
 from app.services.pdf import save_pdf_bytes
 from app.routes.web.comun import (
@@ -692,6 +693,7 @@ def _correo_orden_firmada(orden, expediente, enlace: str, fecha: date):
 async def reenviar_orden_proveedor(
     eid: int, request: Request, db: Session = Depends(get_db),
     correo_proveedor: str = Form(""), fecha_limite_devolucion: str = Form(""),
+    copiar_analista: str = Form("si"), correos_copia: str = Form(""),
 ):
     usuario = permissions.require_roles(request, db, permissions.ANALISTA)
     expediente = db.get(Expediente, eid)
@@ -715,6 +717,10 @@ async def reenviar_orden_proveedor(
     destinatario = correo_proveedor.strip().lower()
     if not destinatario or len(destinatario) > 254 or parseaddr(destinatario)[1] != destinatario or "@" not in destinatario:
         raise HTTPException(422, "Indique un correo válido para el proveedor ganador.")
+    try:
+        copias = copias_orden.preparar(destinatario, usuario.correo, copiar_analista, correos_copia)
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
     fecha = _fecha_devolucion(fecha_limite_devolucion)
     participante = db.scalar(select(ParticipanteExpediente).where(
         ParticipanteExpediente.expediente_id == eid,
@@ -726,6 +732,7 @@ async def reenviar_orden_proveedor(
     enviado = await graph_mail.send_mail(
         [destinatario], f"AMSAC — Firme y devuelva la orden N.° {orden.numero_orden}",
         _correo_orden_firmada(orden, expediente, enlace, fecha),
+        copias=copias,
     )
     if not enviado:
         flash(request, "No se pudo reenviar la orden. Revise el correo e inténtelo de nuevo.", "error")
@@ -752,6 +759,8 @@ async def close_expediente(
     copia_ssoma: str = Form(""),
     correo_proveedor: str = Form(""),
     fecha_limite_devolucion: str = Form(""),
+    copiar_analista: str = Form("si"),
+    correos_copia: str = Form(""),
 ):
     """Comunica el resultado y cierra el expediente: pasa a ejecución
     contractual. Notifica por correo al área usuaria del ERP y al proveedor
@@ -800,6 +809,11 @@ async def close_expediente(
     if not destinatario or len(destinatario) > 254 or parseaddr(destinatario)[1] != destinatario or "@" not in destinatario:
         flash(request, "Indique un correo válido para enviar la orden al proveedor ganador.", "error")
         return RedirectResponse(f"/expedientes/{eid}#seccion-cierre", status_code=303)
+    try:
+        copias = copias_orden.preparar(destinatario, current_user.correo, copiar_analista, correos_copia)
+    except ValueError as error:
+        flash(request, str(error), "error")
+        return RedirectResponse(f"/expedientes/{eid}#seccion-cierre", status_code=303)
     fecha_limite = _fecha_devolucion(fecha_limite_devolucion)
     participante = db.scalar(select(ParticipanteExpediente).where(
         ParticipanteExpediente.expediente_id == eid,
@@ -814,7 +828,7 @@ async def close_expediente(
 
     enlace = f"{settings.app_base_url.rstrip('/')}/orden-proveedor/{participante.token_portal}"
     cuerpo_proveedor = _correo_orden_firmada(orden, expediente, enlace, fecha_limite)
-    if not await graph_mail.send_mail([destinatario], f"AMSAC — Firme y devuelva la orden N.° {orden.numero_orden}", cuerpo_proveedor):
+    if not await graph_mail.send_mail([destinatario], f"AMSAC — Firme y devuelva la orden N.° {orden.numero_orden}", cuerpo_proveedor, copias=copias):
         db.rollback()
         flash(request, "No se pudo enviar el correo al proveedor. Revise la dirección e inténtelo de nuevo; el expediente sigue pendiente.", "error")
         return RedirectResponse(f"/expedientes/{eid}#seccion-cierre", status_code=303)

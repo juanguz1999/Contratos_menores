@@ -9,12 +9,15 @@ from requerimientos_browser import ROOT, static_asset
 
 def workspace():
     state = fixture()
+    state['isReviewer'] = True
     state['lists']['mis'][0]['title'] = ('SERVICIO DE INTERNET SATELITAL PARA LA SEDE PAMPAS - ÁNCASH '
         'E INTERCONEXIÓN MEDIANTE VPN SITE TO SITE CON SEDE CENTRAL DE ACTIVOS MINEROS SAC')
     state['lists']['mis'][0]['area'] = 'Ingeniería'
     state['lists']['mis'][1].update(caseId=9, caseCode='EXP-QA-9', statusClass='info', providersAttached=True)
     state['lists']['bandeja'] = [{**state['lists']['mis'][0], 'id': 7, 'code': 'TDR-QA-000007',
-                                'canDelete': False, 'status': 'En validación', 'statusClass': 'info'}]
+                                'canDelete': False, 'status': 'En validación', 'statusClass': 'info'},
+                                {**state['lists']['mis'][1], 'id': 9, 'code': 'TDR-QA-000009',
+                                 'canDelete': False, 'status': 'En expediente', 'statusClass': 'info'}]
     state['lists']['firmar'] = [{**state['lists']['mis'][0], 'id': 8, 'code': 'TDR-QA-000008',
                                'canDelete': False, 'status': 'Pendiente de firma', 'action': 'Firmar documento'}]
     state['pagination'] = {'page': 2, 'total_pages': 3, 'total_items': 45, 'has_prev': True, 'has_next': True}
@@ -51,7 +54,9 @@ def exercise(browser, width, output):
     page.locator('.tw-tabs button').filter(has_text='Por firmar').click()
     expect(page.get_by_role('link', name='Firmar documento')).to_be_visible()
     page.evaluate('location.hash = "bandeja"')
-    expect(page.locator('.tw-row')).to_have_count(1)
+    expect(page.locator('.tw-tabs [aria-current="page"]')).to_contain_text('Todos los documentos')
+    expect(page.locator('.tw-row')).to_have_count(2)
+    expect(page.locator('.tw-row').filter(has_text='En expediente')).to_have_count(1)
     expect(page.get_by_role('link', name='Página anterior')).to_have_attribute('href', '/tdr-eett#bandeja')
     page.get_by_role('searchbox', name='Buscar documentos').fill('A&B #texto')
     page.get_by_role('button', name='Buscar', exact=True).click()

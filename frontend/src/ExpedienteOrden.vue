@@ -8,6 +8,8 @@ const s = props.state;
 const springViewer = ref(null);
 const savedOrderViewer = ref(null);
 const providerEmail = ref(s.providerEmail || "");
+const copyAnalyst = ref(s.analystEmail ? 'si' : 'no');
+const extraCopies = ref('');
 const returnDeadline = ref(s.returnDeadline || "");
 const today = new Date().toLocaleDateString('en-CA');
 const orderForm = ref(null);
@@ -119,13 +121,14 @@ async function expandSavedOrderPdf() {
           <div class="exp-order__delivery-body">
             <label class="exp-order__recipient" for="orden-correo-proveedor"><span>Enviar a este correo</span><span class="exp-order__email-field"><Mail :size="18" aria-hidden="true" /><input id="orden-correo-proveedor" v-model.trim="providerEmail" type="email" name="correo_proveedor" maxlength="254" autocomplete="email" placeholder="correo@proveedor.com" required /></span><small>Puede corregir la dirección antes de enviar la orden.</small></label>
             <label class="exp-order__deadline">Fecha límite para devolverla firmada<input v-model="returnDeadline" type="date" name="fecha_limite_devolucion" :min="today" required /></label>
+            <div class="exp-order__copies"><label for="orden-copiar-analista">Copia al analista responsable<select id="orden-copiar-analista" v-model="copyAnalyst" name="copiar_analista"><option value="si">Sí{{ s.analystEmail ? ` · ${s.analystEmail}` : '' }}</option><option value="no">No enviar copia</option></select></label><label for="orden-correos-copia">Otras personas en copia <small>(opcional, máximo 5)</small><textarea id="orden-correos-copia" v-model.trim="extraCopies" name="correos_copia" rows="2" maxlength="1300" placeholder="persona1@empresa.com; persona2@empresa.com" /></label><small>Separe las direcciones con coma o punto y coma.</small></div>
             <div class="exp-order__delivery-info"><strong>¿Qué recibirá el proveedor?</strong><p>Un enlace seguro para abrir la orden firmada por AMSAC y devolver su PDF firmado. El expediente quedará pendiente hasta recibirlo.</p></div>
           </div>
           <div class="exp-order__delivery-footer"><div><small v-if="s.order?.service">El aviso a SSOMA depende de lo solicitado por su revisor al aprobar el TDR y de la configuraci?n del administrador.</small></div><Button type="submit"><Send :size="17" aria-hidden="true" /> Enviar orden al proveedor</Button></div>
         </form>
         <form v-if="s.canResendOrder" :action="s.urls.resend" method="post" class="exp-order__resend-form" @submit="confirmClose">
           <p>Puede reenviar la orden o cambiar el plazo mientras espera la devolución firmada.</p>
-          <div class="exp-order__resend-fields"><label>Correo del proveedor ganador<input v-model.trim="providerEmail" type="email" name="correo_proveedor" maxlength="254" required /></label><label>Fecha límite de devolución<input v-model="returnDeadline" type="date" name="fecha_limite_devolucion" :min="today" required /></label></div>
+          <div class="exp-order__resend-fields"><label>Correo del proveedor ganador<input v-model.trim="providerEmail" type="email" name="correo_proveedor" maxlength="254" required /></label><label>Fecha límite de devolución<input v-model="returnDeadline" type="date" name="fecha_limite_devolucion" :min="today" required /></label><label>Copia al analista<select v-model="copyAnalyst" name="copiar_analista"><option value="si">Sí{{ s.analystEmail ? ` · ${s.analystEmail}` : '' }}</option><option value="no">No enviar copia</option></select></label><label>Otras personas en copia (opcional)<textarea v-model.trim="extraCopies" name="correos_copia" rows="2" maxlength="1300" placeholder="persona1@empresa.com; persona2@empresa.com" /></label></div>
           <Button type="submit" severity="secondary" outlined><Send :size="16" aria-hidden="true" /> Reenviar orden y plazo</Button>
         </form>
         <a v-if="s.supplierSignedUrl" :href="s.supplierSignedUrl" target="_blank" rel="noopener" class="exp-order__returned-link"><FileText :size="18" aria-hidden="true" /> Ver orden devuelta firmada por el proveedor <ArrowUpRight :size="16" aria-hidden="true" /></a>
@@ -140,6 +143,7 @@ async function expandSavedOrderPdf() {
   </Dialog>
   <Dialog v-model:visible="closeConfirmVisible" modal :header="resending ? 'Confirmar reenvío de la orden' : 'Confirmar envío de la orden'" :style="{ width: 'min(500px, 94vw)' }">
     <p>La orden se enviará a <strong>{{ providerEmail }}</strong>. El proveedor podrá descargarla y devolverla firmada hasta el <strong>{{ returnDeadline }}</strong>.</p>
+    <p>En copia: <strong>{{ [copyAnalyst === 'si' ? s.analystEmail : '', ...extraCopies.split(/[,;\n]+/).map(email => email.trim())].filter(Boolean).join(', ') || 'Nadie' }}</strong>.</p>
     <p>El expediente quedará pendiente hasta recibir la orden firmada.</p>
     <template #footer><Button type="button" label="Revisar correo" severity="secondary" text @click="closeConfirmVisible = false" /><Button type="button" :label="resending ? 'Confirmar reenvío' : 'Confirmar envío'" @click="submitClose" /></template>
   </Dialog>

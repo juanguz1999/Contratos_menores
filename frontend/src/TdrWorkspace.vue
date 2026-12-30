@@ -14,7 +14,7 @@ const filtered = computed(() => Object.values(filters.value).some(Boolean));
 const pages = computed(() => Array.from({ length: s.pagination.total_pages || 0 }, (_, i) => i + 1)
   .filter(n => n === 1 || n === s.pagination.total_pages || Math.abs(n - s.pagination.page) <= 1));
 const description = computed(() => ({ mis: 'Sus borradores y documentos enviados, con su estado actual.',
-  bandeja: 'Consulte los documentos y atienda las revisiones que le corresponden.',
+  bandeja: 'Consulte el estado de todos los TDR/EETT, incluidos los vinculados a un expediente.',
   firmar: 'Revise y firme los documentos que requieren su intervención.' })[panel.value]);
 function tabCount(key) { return key === 'bandeja' ? queueTotal.value : lists[key].length; }
 </script>
